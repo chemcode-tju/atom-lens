@@ -19,6 +19,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 @property NSURL *baseURL;
 @property NSArray<NSString *> *pendingFiles;
 @property BOOL ready;
+@property BOOL updateInProgress;
 @end
 
 @implementation AtomLensDesktop
@@ -132,7 +133,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 - (void)openDocument:(id)sender {
     if (self.ready) [self.web evaluateJavaScript:@"window.atomLensOpenLocal?.()" completionHandler:nil];
 }
-- (void)showInstaller:(id)sender { ShowAtomLensInstaller(); }
+- (void)showInstaller:(id)sender { if (!self.updateInProgress) ShowAtomLensInstaller(); }
 - (void)checkForUpdates:(id)sender {
     if (self.ready) [self.web evaluateJavaScript:@"window.atomLensCheckUpdates?.()" completionHandler:nil];
 }
@@ -171,7 +172,21 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
             [self respond:identifier value:@{@"path":response == NSModalResponseOK ? panel.URL.path : @""}];
         }];
     } else if ([action isEqualToString:@"installCodex"]) {
-        ShowAtomLensInstaller(); [self respond:identifier value:@{}];
+        [self showInstaller:nil]; [self respond:identifier value:@{}];
+    } else if ([action isEqualToString:@"prepareUpdate"]) {
+        if (AtomLensInstallationBusy()) {
+            [self respond:identifier value:@{@"error":@"请等待 Codex 插件安装完成后再更新。"}];
+        } else {
+            self.updateInProgress = YES;
+            [self respond:identifier value:@{}];
+        }
+    } else if ([action isEqualToString:@"cancelUpdate"]) {
+        self.updateInProgress = NO;
+        [self respond:identifier value:@{}];
+    } else if ([action isEqualToString:@"restartForUpdate"] && self.updateInProgress) {
+        self.updateInProgress = NO;
+        [self respond:identifier value:@{}];
+        [NSApp terminate:nil];
     }
 }
 - (void)webView:(WKWebView *)webView decidePolicyForNavigationAction:(WKNavigationAction *)action decisionHandler:(void (^)(WKNavigationActionPolicy))decisionHandler {
@@ -194,7 +209,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     [self showError:AtomLensText(@"查看窗口意外退出，请重新打开 Atom Lens。", @"The viewer closed unexpectedly. Reopen Atom Lens.")];
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
-    if (AtomLensInstallationBusy()) { NSBeep(); return NSTerminateCancel; }
+    if (self.updateInProgress || AtomLensInstallationBusy()) { NSBeep(); return NSTerminateCancel; }
     return NSTerminateNow;
 }
 - (void)applicationWillTerminate:(NSNotification *)notification {

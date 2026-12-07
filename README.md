@@ -83,7 +83,7 @@
 
 Download the Windows x64 setup from [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases), run it, then launch **Atom Lens** from Start. Use **Ctrl+O** to open files or choose **Open local folder…** in the **Open and Connect** menu. Remote connections use Windows OpenSSH Client with key or agent authentication. Local animation export uses FFmpeg on your PATH.
 
-To get a newer installer from either desktop app, choose **Check for Updates…** in **Open and Connect**. On macOS it is also in the **Atom Lens** menu.
+Choose **Open and Connect → Check for Updates… → Install and Restart** to update in place. On macOS, **Check for Updates…** is also in the **Atom Lens** menu. If you installed the original v0.0.1, run or copy the current v0.0.1 installer once to enable in-app installation.
 
 ### Remote Linux Servers (via SSH)
 

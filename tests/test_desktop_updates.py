@@ -4,13 +4,14 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 import io
+import hashlib
 import json
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
-from desktop_updates import DesktopUpdates, find_update, release_downloads, version_key
+from desktop_updates import DesktopUpdates, download_installer, find_update, release_downloads, version_key
 
 
 def release(version: str, *installers: str, **attributes: bool) -> dict:
@@ -63,6 +64,37 @@ class UpdateTests(unittest.TestCase):
                     updates.check()
             with self.assertRaisesRegex(ValueError, "请先检查更新"):
                 updates.download()
+
+    def test_same_version_update_requires_a_higher_platform_build(self) -> None:
+        published = release("0.0.1", "Atom-Lens-0.0.1-macOS-arm64.dmg", "Atom-Lens-0.0.1-Windows-x64-Setup.exe")
+        mac, windows = published["assets"]
+        mac.update(label=f"{mac['name']} · Build 2", digest="sha256:" + "a" * 64, size=42)
+        windows["label"] = f"{windows['name']} · Build 1"
+        found = find_update([published], (0, 0, 1), "macOS-arm64", 1)
+        self.assertEqual(found["build"], 2)
+        self.assertEqual(found["sha256"], "a" * 64)
+        self.assertIsNone(find_update([published], (0, 0, 1), "macOS-arm64", 2))
+        self.assertIsNone(find_update([published], (0, 0, 1), "Windows-x64", 1))
+        mac["digest"] = ""
+        self.assertIsNone(find_update([published], (0, 0, 1), "macOS-arm64", 1)["sha256"])
+
+    def test_download_rejects_a_changed_size_or_digest(self) -> None:
+        payload = b"installer bytes"
+        offer = {"url": f"{release_downloads}/v0.0.1/setup.exe", "size": len(payload),
+                 "sha256": hashlib.sha256(payload).hexdigest()}
+        with tempfile.TemporaryDirectory() as folder, patch("desktop_updates.urllib.request.build_opener") as opener:
+            destination = Path(folder) / "installer"
+            opener.return_value.open.return_value = io.BytesIO(payload)
+            download_installer(offer, destination)
+            self.assertEqual(destination.read_bytes(), payload)
+            destination.unlink()
+            opener.return_value.open.return_value = io.BytesIO(payload + b"x")
+            with self.assertRaisesRegex(ValueError, "校验失败"):
+                download_installer(offer, destination)
+            destination.unlink()
+            opener.return_value.open.return_value = io.BytesIO(b"z" * len(payload))
+            with self.assertRaisesRegex(ValueError, "校验失败"):
+                download_installer(offer, destination)
 
 
 if __name__ == "__main__":

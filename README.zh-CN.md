@@ -83,7 +83,7 @@
 
 从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases) 下载并运行 Windows x64 安装包，然后从开始菜单启动 **Atom Lens**。用 **Ctrl+O** 打开文件，或从 **打开与连接** 菜单打开本地目录。连接服务器需启用 Windows OpenSSH 客户端并配置密钥或 SSH agent。本地动画导出需将 FFmpeg 加入 PATH。
 
-桌面版可从 **打开与连接 → 检查更新…** 下载新安装包。macOS 的 **Atom Lens** 菜单也有这个入口。
+桌面版可从 **打开与连接 → 检查更新… → 安装并重启** 原地更新。macOS 的 **Atom Lens** 菜单也有这个入口。如果装的是首次发布的 v0.0.1，请用当前 v0.0.1 安装包覆盖一次，以启用应用内更新。
 
 ### 远程 Linux 服务器（通过 SSH）
 

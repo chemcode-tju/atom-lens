@@ -22,6 +22,8 @@ python3 packaging/verify_macos.py
 
 构建结果位于 `dist/macos-arm64/`，包括应用、DMG 和 SHA256 校验文件。安装包名使用公开 `release_version`，预览构建附加预览修订号。图标修改时需要本机 Inkscape。图标源图、暗色版本和小尺寸加重版本由同一脚本生成，16/32 pt ICNS 图层采用加重版本。`dist/` 已忽略，不应把运行环境二进制提交到源码仓库。
 
+在原 Release 更新安装包时，同步递增两个构建器的 `build_revision`，并把对应安装包资产的 GitHub 标签设为 `文件名 · Build N`。保留安装包文件名，重新生成 `SHA256SUMS.txt`，核对各资产的 GitHub SHA-256 和大小。应用用发布资产的构建号识别同版本更新。
+
 Python 采用 Astral 的 python-build-standalone 官方发布包，固定版本、下载 URL 和 SHA256，校验后才解包。运行时、动态库和原有许可证一并保留。构建器在本机预编译安装界面与保存助手，因此用户安装时无需编译。
 
 内置运行环境的来源及许可记录在应用的 `Contents/Resources/RUNTIME-NOTICE.txt`。目前提供基础标准库运行环境，不把全部科学计算依赖强行打包。

@@ -2,13 +2,14 @@ Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
 !include "WinVer.nsh"
+!include "FileFunc.nsh"
 
 Name "Atom Lens"
 OutFile "${OUTPUT_FILE}"
 InstallDir "$LOCALAPPDATA\Programs\Atom Lens"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "${RELEASE_VERSION}.0"
+VIProductVersion "${RELEASE_VERSION}.${BUILD_REVISION}"
 VIAddVersionKey "ProductName" "Atom Lens"
 VIAddVersionKey "FileDescription" "Atom Lens Windows Setup"
 VIAddVersionKey "FileVersion" "${RELEASE_VERSION}"
@@ -35,12 +36,49 @@ LangString ExistingFolder ${LANG_SIMPCHINESE} "Atom Lens 安装目录已被其�
 LangString CopyFailed ${LANG_ENGLISH} "Atom Lens could not be installed. Check the available space and try again."
 LangString CopyFailed ${LANG_SIMPCHINESE} "Atom Lens 安装失败。请检查磁盘空间后重试。"
 
+Var UpdateParent
+
 Function .onInit
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
     MessageBox MB_ICONSTOP "$(WrongSystem)"
     Abort
   ${EndIf}
+  System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\AtomLensSetup") p.r2 ?e'
+  Pop $3
+  ${If} $2 == 0
+  ${OrIf} $3 == 183
+    MessageBox MB_ICONSTOP "$(AppInUse)"
+    SetErrorLevel 2
+    Abort
+  ${EndIf}
+  ${GetParameters} $0
+  ${GetOptions} $0 "/UPDATE=" $UpdateParent
+  StrCmp $UpdateParent "" ready
+  IntFmt $1 "%u" $UpdateParent
+  StrCmp $1 $UpdateParent 0 blocked
+  IntCmp $1 1 blocked blocked
+  System::Call 'kernel32::OpenProcess(i 0x00100000, i 0, i r1) p.r2 ?e'
+  Pop $3
+  StrCmp $2 0 processGone
+  System::Call 'kernel32::WaitForSingleObject(p r2, i 45000) i.r3'
+  System::Call 'kernel32::CloseHandle(p r2)'
+  StrCmp $3 0 ready blocked
+processGone:
+  StrCmp $3 87 ready
+blocked:
+  MessageBox MB_ICONSTOP "$(AppInUse)"
+  SetErrorLevel 2
+  Abort
+ready:
+  StrCpy $0 ""
+FunctionEnd
+
+Function ReopenAfterUpdate
+  StrCmp $UpdateParent "" done
+  IfFileExists "$INSTDIR\app\AtomLens.exe" 0 done
+  Exec '"$INSTDIR\app\AtomLens.exe" --atom-lens-cleanup "$EXEPATH"'
+done:
 FunctionEnd
 
 Section "Atom Lens"
@@ -48,6 +86,7 @@ Section "Atom Lens"
   IfFileExists "$INSTDIR\Uninstall.exe" recover
   IfFileExists "$INSTDIR\app\*.*" 0 extract
   MessageBox MB_ICONSTOP "$(ExistingFolder)"
+  SetErrorLevel 2
   Abort
 recover:
   IfFileExists "$INSTDIR\app-previous\*.*" 0 extract
@@ -88,6 +127,7 @@ publish:
   WriteRegDWORD HKCU "${APP_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${APP_KEY}" "NoRepair" 1
   RMDir /r "$INSTDIR\app-previous"
+  Call ReopenAfterUpdate
   Goto done
 restore:
   IfFileExists "$INSTDIR\app-previous\*.*" 0 installError
@@ -97,10 +137,14 @@ installError:
   StrCmp $0 "" +2
   RMDir /r "$0"
   MessageBox MB_ICONSTOP "$(CopyFailed)"
+  Call ReopenAfterUpdate
+  SetErrorLevel 2
   Abort
 inUse:
   RMDir /r "$0"
   MessageBox MB_ICONSTOP "$(AppInUse)"
+  Call ReopenAfterUpdate
+  SetErrorLevel 2
   Abort
 done:
 SectionEnd

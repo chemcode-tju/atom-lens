@@ -3,6 +3,7 @@
 const {app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme} = require('electron');
 const {spawn} = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
 
@@ -11,6 +12,26 @@ const python = path.join(resourceRoot, process.platform === 'win32' ? 'python/py
 let backend, baseURL, window, ready = false, stopping = false;
 let language = 'en';
 let pendingPaths = [];
+let updateInProgress = false;
+
+async function cleanupUpdateInstaller(installer) {
+  if (!installer || !path.isAbsolute(installer)) return;
+  const folder = path.dirname(installer);
+  if (path.basename(installer) !== 'AtomLens-Update.exe' ||
+      !/^atomlens-update-[a-z0-9_]{8}$/.test(path.basename(folder)) ||
+      path.relative(os.tmpdir(), path.dirname(folder))) return;
+  // The setup process may still be unwinding as it launches the updated app.
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    try {
+      await fs.promises.rm(installer, {force: true});
+      await fs.promises.rmdir(folder);
+      return;
+    } catch (error) {
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(error.code)) return;
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+  }
+}
 
 function text(zh, en) {
   return language === 'zh-CN' ? zh : en;
@@ -77,6 +98,18 @@ function registerBridge(preferences) {
     if (!contents || event.sender !== contents || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== baseURL) throw new Error('Invalid Atom Lens window.');
     switch (action) {
+      case 'prepareUpdate':
+        updateInProgress = true;
+        return {};
+      case 'cancelUpdate':
+        updateInProgress = false;
+        return {};
+      case 'restartForUpdate':
+        if (updateInProgress) {
+          updateInProgress = false;
+          setImmediate(() => app.quit());
+        }
+        return {};
       case 'openFiles':
       case 'openFolder':
       case 'chooseDirectory':
@@ -156,6 +189,7 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.on('window-all-closed', () => app.quit());
   app.on('before-quit', event => {
+    if (updateInProgress) { event.preventDefault(); return; }
     if (!backend?.pid || backend.exitCode !== null || backend.signalCode !== null) return;
     event.preventDefault();
     if (stopping) return;
@@ -164,7 +198,14 @@ if (!app.requestSingleInstanceLock()) {
     backend.once('close', () => { clearTimeout(timeout); app.quit(); });
     backend.stdin.end();
   });
-  if (app.isPackaged) pendingPaths = process.argv.slice(1).filter(item => path.isAbsolute(item) && fs.existsSync(item));
+  if (app.isPackaged) {
+    const args = process.argv.slice(1);
+    if (args[0] === '--atom-lens-cleanup') {
+      void cleanupUpdateInstaller(args[1]);
+      args.splice(0, 2);
+    }
+    pendingPaths = args.filter(item => path.isAbsolute(item) && fs.existsSync(item));
+  }
   app.whenReady().then(createWindow).catch(error => {
     dialog.showErrorBox('Atom Lens', error.message);
     app.quit();

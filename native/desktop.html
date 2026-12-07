@@ -89,7 +89,8 @@
  <div class="actions">
   <button id="update-close">关闭</button>
   <button id="update-retry" hidden>重试</button>
-  <button id="update-download" class="primary" hidden>下载安装包</button>
+  <button id="update-download" hidden>下载安装包</button>
+  <button id="update-install" class="primary" hidden>安装并重启</button>
  </div>
 </dialog>
 <dialog id="server-dialog" aria-labelledby="server-title">
@@ -134,6 +135,7 @@ const $=id=>document.getElementById(id),viewers=new Map(),lastViewed=new Map();
 let state,nextNative=0,nextTab=0,switching=false,activeTab,shown=[],splitLayout='side';
 let allowStartupFocus=true;
 let checkingUpdate=false;
+let installingUpdate=false;
 let localCodex=null;
 let directoryPage,directoryGeneration=0,browserSession,selected=new Set(),openCandidates;
 let savedProfiles=[],sshHosts=[],selectedProfileId=null,serverSelection='',hostRequest=0,serverListKey='';
@@ -225,14 +227,18 @@ async function refreshCodex(){
 async function checkUpdate(){
  if(checkingUpdate)return;
  checkingUpdate=true;
- $('update-download').hidden=$('update-retry').hidden=true;
+ $('update-install').hidden=$('update-download').hidden=$('update-retry').hidden=true;
  $('update-version').textContent='';
  $('update-status').textContent='正在检查更新…';
  try{
-  const {currentVersion,preview,update}=await api('update-check');
-  $('update-version').textContent=`当前版本：${currentVersion}${preview?' · Preview '+preview:''}`;
-  $('update-status').textContent=update?`发现新版本 ${update.version}`:'当前平台没有可下载的新版本。';
-  $('update-download').hidden=!update;
+  const {currentVersion,preview,build,update}=await api('update-check');
+  const canInstall=!!(update?.canInstall&&(macBridge||windowsBridge));
+  $('update-version').textContent=`当前版本：${currentVersion}${preview?' · Preview '+preview:build?' · Build '+build:''}`;
+  $('update-status').textContent=update
+   ? update.version===currentVersion?`发现 ${update.version} 的新构建（Build ${update.build}）`:`发现新版本 ${update.version}`
+   : '当前平台没有可下载的新版本。';
+  $('update-install').hidden=!canInstall;
+  $('update-download').hidden=!update||canInstall;
  }catch(error){
   $('update-status').textContent=error.message;
   $('update-retry').hidden=false;
@@ -245,7 +251,25 @@ window.atomLensCheckUpdates=()=>{
  return checkUpdate();
 };
 $('update-close').onclick=()=>$('update-dialog').close();
+$('update-dialog').addEventListener('cancel',event=>{if(installingUpdate)event.preventDefault();});
 $('update-retry').onclick=checkUpdate;
+$('update-install').onclick=async()=>{
+ installingUpdate=true;
+ $('update-install').disabled=$('update-download').disabled=$('update-close').disabled=true;
+ $('update-status').textContent='正在下载并验证更新…';
+ try{
+  await native('prepareUpdate');
+  await api('update-install');
+  $('update-status').textContent='正在安装更新…';
+  await native('restartForUpdate');
+ }catch(error){
+  await native('cancelUpdate').catch(()=>{});
+  $('update-status').textContent=error.message;
+  $('update-download').hidden=false;
+  installingUpdate=false;
+  $('update-install').disabled=$('update-download').disabled=$('update-close').disabled=false;
+ }
+};
 $('update-download').onclick=async event=>{
  const button=event.currentTarget;
  button.disabled=true;

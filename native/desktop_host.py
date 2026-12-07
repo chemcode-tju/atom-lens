@@ -166,6 +166,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
             elif route == "update-download":
                 self.server.updates.download()
                 result = {}
+            elif route == "update-install":
+                self.server.updates.install()
+                result = {}
             elif route == "local-codex":
                 result = {"installed": codex_plugin_installed(find_codex())}
             elif route == "location":

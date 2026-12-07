@@ -4,6 +4,7 @@ from __future__ import annotations
 # Configuration
 release_version = "0.0.1"
 preview_revision = None
+build_revision = 2
 electron_version = "45.4.1"
 electron_sha256 = "2ba6223afa9121f42831fefe92c434334907540165294fc56697449d12e7cfe9"
 python_build = "20261026"
@@ -73,6 +74,7 @@ def populate_application(root: Path, app: Path, python_archive: Path) -> None:
     (shell / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     (viewer / "desktop-release.json").write_text(json.dumps({
         "version": release_version, "target": "Windows-x64", "preview": preview_revision,
+        "build": build_revision,
     }) + "\n", encoding="utf-8")
     edition = f" Preview {preview_revision}" if preview_revision is not None else ""
     (viewer / "RUNTIME-NOTICE.txt").write_text(
@@ -116,7 +118,8 @@ def main() -> None:
         switch = "/" if sys.platform == "win32" else "-"
         installer = staging / name
         subprocess.run([compiler, f"{switch}DAPP_DIRECTORY={app}", f"{switch}DOUTPUT_FILE={installer}",
-                        f"{switch}DRELEASE_VERSION={release_version}", str(root / "packaging/windows.nsi")],
+                        f"{switch}DRELEASE_VERSION={release_version}", f"{switch}DBUILD_REVISION={build_revision}",
+                        str(root / "packaging/windows.nsi")],
                        cwd=staging, check=True)
         pending = output / f"{name}.pending"
         shutil.copyfile(installer, pending)
