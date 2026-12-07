@@ -56,14 +56,14 @@ def codex_plugin_installed(executable: str) -> bool | None:
         return None
 
 
-def check() -> dict:
+def check(inspect_codex: bool = True) -> dict:
     target = Path(backend_directory).expanduser()
     version = ""
     manifest = target / "plugin/.codex-plugin/plugin.json"
     if (target / ".atom-lens-managed").is_file() and manifest.is_file():
         version = json.loads(manifest.read_text())["version"]
     reader = target / "plugin/md_import.py"
-    codex = find_codex()
+    codex = find_codex() if inspect_codex else ""
     return {"python": sys.executable, "pythonVersion": platform.python_version(),
             "system": platform.system(), "architecture": platform.machine(),
             "codex": codex, "codexInstalled": codex_plugin_installed(codex), "backend": str(target), "version": version,
@@ -125,7 +125,7 @@ def main() -> None:
         raise RuntimeError("服务器需要 Python 3.9+；可在连接设置中指定已有 Python 的绝对路径")
     request = json.load(sys.stdin)
     if request.get("action") == "check":
-        result = check()
+        result = check(inspect_codex=request.get("inspectCodex", True))
     elif request.get("action") == "install":
         result = install(request)
     else:

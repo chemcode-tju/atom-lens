@@ -24,7 +24,6 @@ function sceneSettings() {
     scale:Number($("radius-scale").value),cell:$("cell").checked,labels:$("labels").checked,
     hbonds:$("hbonds").checked,wrap:$("wrap").checked,drift,display:displayState});
 }
-function displayedFrame() {return StructureScene.transform(frameData,{drift,wrap:$("wrap").checked});}
 function send(method, params) { window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*"); }
 function request(method, params, timeoutMs = 60000) {
   const id = nextId++;
@@ -100,7 +99,7 @@ function updateSelection() {
   $("atom-panel").hidden = count === 0;
   $("atom-title").textContent=selection.length?`已选 ${selection.length}`:'';
   if(!frameData)return;
-  const atoms=displayedFrame().atoms;
+  const atoms=views?.scene?.frame.atoms||frameData.atoms;
   $("measurement").textContent=selection.length>4?StructureSelection.formula(atoms,selection):StructureSelection.measure(atoms,selection);
   $("atom-list").textContent=selection.length===1?(()=>{const i=selection[0],a=atoms[i];return `${a.elem} #${i+1}  (${a.x.toFixed(4)}, ${a.y.toFixed(4)}, ${a.z.toFixed(4)}) Å`;})():selection.length<=4?selection.map(i=>`${atoms[i].elem} #${i+1}`).join(' → '):'';
   $("clear-selection").disabled=!selection.length;

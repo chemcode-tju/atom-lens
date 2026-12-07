@@ -134,7 +134,11 @@ main>header,footer { flex:none; }
 main>header { position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; min-height:32px; gap:8px; }
 .header-tools { display:flex; align-items:center; gap:3px; }
 #desktop-tools { display:flex; align-items:center; gap:4px; margin-inline-end:6px; padding-inline-end:7px; border-inline-end:1px solid var(--border); }
-#desktop-host { max-width:clamp(82px,19vw,180px); min-height:26px; padding:2px 5px; font-size:12px; }
+.desktop-location { position:relative; display:inline-flex; align-items:center; }
+#desktop-host { appearance:none; max-width:clamp(82px,19vw,180px); min-height:26px; padding:2px 8px; font-size:12px; text-overflow:ellipsis; }
+#desktop-host:enabled { padding-inline-end:24px; }
+.desktop-location-chevron { position:absolute; inset-inline-end:7px; width:11px; height:11px; pointer-events:none; }
+#desktop-host:disabled + .desktop-location-chevron { display:none; }
 #workspace-actions { width:min(250px,100%); }
 #workspace-actions .installation-status { margin-inline-start:auto; color:var(--muted); font-size:12px; }
 .header-menu { position:static; }

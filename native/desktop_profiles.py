@@ -3,6 +3,7 @@ from __future__ import annotations
 
 # Configuration
 maximum_profiles = 100
+maximum_remote_connections = 4
 
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -70,7 +71,7 @@ class ProfileStore:
         if self.path.is_symlink():
             raise ValueError("服务器配置文件不能是符号链接")
         if not self.path.exists():
-            return {"version": 1, "profiles": [], "lastConnected": None}
+            return {"version": 1, "profiles": [], "lastConnected": None, "reconnectProfiles": []}
         try:
             if self.path.stat().st_size > 1048576:
                 raise ValueError("配置文件过大")
@@ -87,12 +88,18 @@ class ProfileStore:
                 if valid_directory(item.get("lastDirectory"), remote=True):
                     profile["lastDirectory"] = item["lastDirectory"]
                 profiles.append(profile)
-            if len({item["id"] for item in profiles}) != len(profiles):
+            identifiers = {item["id"] for item in profiles}
+            if len(identifiers) != len(profiles):
                 raise ValueError("服务器标识重复")
-            last = data.get("lastConnected")
+            reconnect = data.get("reconnectProfiles", [data.get("lastConnected")])
+            if not isinstance(reconnect, list):
+                raise ValueError("自动重连列表格式无效")
+            reconnect = list(dict.fromkeys(
+                identifier for identifier in reconnect if isinstance(identifier, str) and identifier in identifiers
+            ))[:maximum_remote_connections]
             local_directory = data.get("lastDirectory")
             data = {"version": 1, "profiles": profiles,
-                    "lastConnected": last if any(item["id"] == last for item in profiles) else None}
+                    "lastConnected": reconnect[0] if reconnect else None, "reconnectProfiles": reconnect}
             if valid_directory(local_directory):
                 data["lastDirectory"] = local_directory
             return data
@@ -102,9 +109,16 @@ class ProfileStore:
     def list(self) -> list[dict[str, Any]]:
         return self.read()["profiles"]
 
-    def last_connected(self) -> dict[str, Any] | None:
+    def reconnect_profiles(self) -> list[dict[str, Any]]:
+        """Return explicitly connected profiles in most-recently-used order."""
         data = self.read()
-        return next((item for item in data["profiles"] if item["id"] == data["lastConnected"]), None)
+        profiles = {item["id"]: item for item in data["profiles"]}
+        return [profiles[identifier] for identifier in data["reconnectProfiles"]]
+
+    @staticmethod
+    def set_reconnect_profiles(data: dict[str, Any], identifiers: list[str]) -> None:
+        data["reconnectProfiles"] = identifiers[:maximum_remote_connections]
+        data["lastConnected"] = identifiers[0] if identifiers else None
 
     @staticmethod
     def location_record(data: dict[str, Any], profile: dict[str, Any] | None) -> dict[str, Any]:
@@ -178,8 +192,8 @@ class ProfileStore:
                     for key in ("codexInstalled", "lastDirectory"):
                         if key in previous:
                             saved[key] = previous[key]
-                elif data["lastConnected"] == identifier:
-                    data["lastConnected"] = None
+                else:
+                    self.set_reconnect_profiles(data, [key for key in data["reconnectProfiles"] if key != identifier])
                 profiles = [saved if item["id"] == identifier else item for item in profiles]
             else:
                 profiles.append(saved)
@@ -195,8 +209,7 @@ class ProfileStore:
             if len(remaining) == len(profiles):
                 raise ValueError("此服务器配置已移除")
             data["profiles"] = remaining
-            if data["lastConnected"] == identifier:
-                data["lastConnected"] = None
+            self.set_reconnect_profiles(data, [key for key in data["reconnectProfiles"] if key != identifier])
             self.write(data)
 
     def record(self, profile: dict[str, Any], installed: bool | None = None, *, connected: bool = False) -> None:
@@ -215,7 +228,10 @@ class ProfileStore:
             if type(installed) is bool:
                 saved["codexInstalled"] = installed
             if connected:
-                data["lastConnected"] = identifier
+                equivalent = {item["id"] for item in data["profiles"] if all(
+                    item[key] == saved[key] for key in ("host", "config", "python")
+                )}
+                self.set_reconnect_profiles(data, [identifier, *(key for key in data["reconnectProfiles"] if key not in equivalent)])
             self.write(data)
 
     def forget_connection(self, identifier: str | None) -> None:
@@ -223,6 +239,6 @@ class ProfileStore:
             return
         with self.locked():
             data = self.read_unlocked()
-            if data["lastConnected"] == identifier:
-                data["lastConnected"] = None
+            if identifier in data["reconnectProfiles"]:
+                self.set_reconnect_profiles(data, [key for key in data["reconnectProfiles"] if key != identifier])
                 self.write(data)

@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from connection import host_aliases
 from desktop_backend import DesktopSessions, bootstrap, root
 from desktop_profiles import ProfileStore, normalize_profile
+from desktop_updates import DesktopUpdates
 from remote_bootstrap import codex_plugin_installed, find_codex
 sys.path.insert(0, str(root / "plugin"))
 from server import localization_js, widget_html
@@ -29,6 +30,7 @@ class DesktopHost(ThreadingHTTPServer):
         self.secret = secrets.token_urlsafe(32)
         self.sessions = DesktopSessions()
         self.profiles = ProfileStore(profiles_path)
+        self.updates = DesktopUpdates(root / "desktop-release.json")
         self.startup_lock = threading.Lock()
         self.started = False
         self.widget = widget_html().encode()
@@ -40,20 +42,28 @@ class DesktopHost(ThreadingHTTPServer):
         self.origin = f"http://127.0.0.1:{self.server_port}"
 
     def startup_state(self) -> dict:
-        """Resolve the initial host once, before creating the first viewer."""
+        """List remembered connections once so the window can restore them independently."""
         with self.startup_lock:
             if self.started:
-                return self.sessions.state()
+                return {}
             self.started = True
-            try:
-                profile = self.profiles.last_connected()
-                if profile:
-                    result = self.sessions.connect(profile, reconnect=True)
-                    self.profiles.record(result["profile"], result.get("codexInstalled"))
-                    return result
-            except (ValueError, RuntimeError, OSError) as error:
-                return {**self.sessions.state(), "startupError": str(error)}
-            return self.sessions.state()
+        return {"restoreProfiles": [
+            {field: profile[field] for field in ("id", "name")} for profile in self.profiles.reconnect_profiles()
+        ]}
+
+    def restore(self, identifier: str) -> dict:
+        profile = next((item for item in self.profiles.reconnect_profiles() if item["id"] == identifier), None)
+        if profile is None:
+            return {}
+        key = self.sessions.connection_key(profile)
+
+        def still_wanted() -> bool:
+            return any(item["id"] == identifier and self.sessions.connection_key(item) == key
+                       for item in self.profiles.reconnect_profiles())
+
+        result = self.sessions.connect(profile, restore_if=still_wanted)
+        result.pop("connections", None)
+        return {"restoredConnection": result} if result else {}
 
     def server_close(self) -> None:
         self.sessions.close()
@@ -149,22 +159,30 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 result = sessions.state()
             elif route == "startup":
                 result = self.server.startup_state()
+            elif route == "restore":
+                result = self.server.restore(request["id"])
+            elif route == "update-check":
+                result = self.server.updates.check()
+            elif route == "update-download":
+                self.server.updates.download()
+                result = {}
             elif route == "local-codex":
                 result = {"installed": codex_plugin_installed(find_codex())}
             elif route == "location":
                 result = {"directory": self.server.opening_directory(request["session"])}
             elif route == "profiles":
                 action = request.get("action", "list")
+                result = {}
                 if action == "save":
-                    saved = self.server.profiles.save(request["profile"])
-                    result = {"saved": saved, "profiles": self.server.profiles.list()}
+                    result["saved"] = self.server.profiles.save(request["profile"])
                 elif action == "remove":
                     self.server.profiles.remove(request["id"])
-                    result = {"profiles": self.server.profiles.list()}
-                elif action == "list":
-                    result = {"profiles": self.server.profiles.list()}
-                else:
+                elif action == "forget":
+                    self.server.profiles.forget_connection(request["id"])
+                elif action != "list":
                     raise ValueError("未知服务器列表操作")
+                saved = self.server.profiles.read()
+                result.update(profiles=saved["profiles"], reconnectIds=saved["reconnectProfiles"])
             elif route == "hosts":
                 path = Path(request.get("config") or "~/.ssh/config").expanduser()
                 result = {"hosts": host_aliases(path) if path.is_file() else [], "config": str(path)}
@@ -183,9 +201,9 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     self.server.profiles.record(result["profile"], connected=True)
             elif route == "disconnect":
                 previous = next((item for item in sessions.state()["connections"] if item["session"] == request["session"]), None)
-                result = sessions.disconnect(request["session"])
                 if previous and not request.get("updating"):
                     self.server.profiles.forget_connection((previous.get("profile") or {}).get("id"))
+                result = sessions.disconnect(request["session"])
             elif route == "rpc":
                 method = request["method"]
                 if method not in {"initialize", "ping", "tools/call", "resources/read", "resources/subscribe", "resources/unsubscribe", "atomlens/list-directory"}:

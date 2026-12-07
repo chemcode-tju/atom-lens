@@ -39,6 +39,8 @@ for test in tests/test_*.cjs; do node "$test" || exit 1; done
 
 Mac DMG 的构建见 [macOS 打包说明](macos-release.md)。
 
+两个桌面构建脚本的 `release_version` 对应公开 GitHub Release 的数字版本号。公开构建将 `preview_revision` 设为 `None`，发布使用匹配的 `vX.Y.Z` 标签和构建生成的安装包名称。内置 Codex 插件的版本独立维护。
+
 ## Windows 打包
 
 构建需要 Python 3.11+ 和 NSIS 3（`makensis` 在 PATH 中）。在 macOS 上可用 `brew install makensis` 安装。在仓库根目录运行：

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 # Configuration
 target_architecture = "arm64"
-preview_revision = 14
+release_version = "0.0.1"
+preview_revision = None
 python_download_url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.11.18%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz"
 python_sha256 = "f3e1cd83a7f1d70e58b0d69102c18bd6867d2f973068dc5cbfd5822e445c66df"
 signing_identity = "-"
@@ -98,8 +99,11 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
     native = resources / "native"
     native.mkdir()
     for filename in ("install_helper.py", "connection.py", "broker.py", "desktop_host.py", "desktop_backend.py",
-                     "desktop_worker.py", "desktop_profiles.py", "remote_bootstrap.py", "desktop.html"):
+                     "desktop_worker.py", "desktop_profiles.py", "desktop_updates.py", "remote_bootstrap.py", "desktop.html"):
         shutil.copy2(root / "native" / filename, native / filename)
+    (resources / "desktop-release.json").write_text(json.dumps({
+        "version": release_version, "target": f"macOS-{target_architecture}", "preview": preview_revision,
+    }) + "\n", encoding="utf-8")
     (resources / "examples").mkdir()
     shutil.copy2(root / "examples/water.xyz", resources / "examples/water.xyz")
     run(["xcrun", "clang", "-arch", target_architecture, "-mmacosx-version-min=12.0", "-fobjc-arc", "-fblocks",
@@ -107,19 +111,21 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
          "-framework", "Cocoa", "-framework", "WebKit"])
     compile_program(root / "native/SnapshotSaver.m", native / "SnapshotSaver", "UniformTypeIdentifiers")
     create_icon(root / "design/app-icon.png", root / "design/app-icon-small.png", contents, staging)
-    manifest = json.loads((root / "plugin/.codex-plugin/plugin.json").read_text())
     info = {"CFBundleName": "Atom Lens", "CFBundleDisplayName": "Atom Lens",
             "CFBundleIdentifier": "org.atom-lens.installer", "CFBundleExecutable": "AtomLens",
-            "CFBundlePackageType": "APPL", "CFBundleShortVersionString": manifest["version"],
-            "CFBundleVersion": manifest["version"], "AtomLensPreviewRevision": preview_revision,
+            "CFBundlePackageType": "APPL", "CFBundleShortVersionString": release_version,
+            "CFBundleVersion": str(preview_revision) if preview_revision is not None else release_version,
             "CFBundleIconFile": "AtomLens",
             "LSMinimumSystemVersion": "12.0", "NSHighResolutionCapable": True,
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
             "CFBundleDocumentTypes": [{"CFBundleTypeName": "Atomic structures", "CFBundleTypeRole": "Viewer",
                 "LSHandlerRank": "Alternate", "CFBundleTypeExtensions": ["xyz", "extxyz", "traj", "vasp", "gro", "lammpstrj", "dump", "trr", "xtc", "cif", "pdb", "svtraj"]}]}
+    if preview_revision is not None:
+        info["AtomLensPreviewRevision"] = preview_revision
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
+    edition = f" Preview {preview_revision}" if preview_revision is not None else ""
     (resources / "RUNTIME-NOTICE.txt").write_text(
-        f"Atom Lens preview revision: {preview_revision}\n"
+        f"Atom Lens {release_version}{edition}\n"
         f"Python runtime: python-build-standalone (Astral)\n{python_download_url}\n"
         f"SHA256: {python_sha256}\nAll bundled Python licenses are retained under python/.\n"
         "Atom Lens: MIT (LICENSE). 3Dmol: plugin/web/vendor/LICENSE-3Dmol.txt.\n"
@@ -154,10 +160,10 @@ def main() -> None:
             "3. 在查看器顶部的服务器图标中打开本地文件或连接服务器。\n"
             "可选：从同一菜单打开“Codex 插件”；服务器面板可勾选远程 Codex 插件。\n\n"
             "独立查看无需 Codex。请保留应用，它包含运行环境。\n"
-            "此本地预览包尚未使用 Developer ID 签名或经 Apple 公证，不作为正式 Release 发布。\n",
+            "此安装包使用 ad-hoc 签名，尚未经过 Apple 公证。\n",
             encoding="utf-8")
-        version = json.loads((root / "plugin/.codex-plugin/plugin.json").read_text())["version"]
-        dmg_name = f"Atom-Lens-{version}-macOS-{target_architecture}-preview-{preview_revision}.dmg"
+        edition = f"-preview-{preview_revision}" if preview_revision is not None else ""
+        dmg_name = f"Atom-Lens-{release_version}-macOS-{target_architecture}{edition}.dmg"
         dmg = staging / dmg_name
         run(["hdiutil", "create", "-volname", "Atom Lens", "-srcfolder", str(image_root),
              "-format", "UDZO", "-ov", str(dmg)])

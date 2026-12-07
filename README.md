@@ -71,7 +71,7 @@
 3. Launch **Atom Lens** from Applications, then click **Open Local…** (or try [examples/water.xyz](examples/water.xyz)).
 4. *(Optional)* To use Atom Lens in Codex chat, open **Codex Plugin → Install to Codex** inside the app and reopen your chat.
 
-> **Note (`v0.0.0` preview):** This initial release is ad-hoc signed and not yet notarized by Apple. If macOS blocks launching it on first open, right-click **Atom Lens** in Applications and choose **Open**, allow it in **System Settings → Privacy & Security**, or run:
+> **Note:** The macOS app is ad-hoc signed and has not been notarized by Apple. If macOS blocks launching it on first open, right-click **Atom Lens** in Applications and choose **Open**, allow it in **System Settings → Privacy & Security**, or run:
 >
 > ```sh
 > xattr -dr com.apple.quarantine "/Applications/Atom Lens.app"
@@ -81,9 +81,9 @@
 
 ### Windows App (Windows 10/11 x64, Preview)
 
-Run the `*-Windows-x64-*-Setup.exe` preview installer, then launch **Atom Lens** from Start. Use **Ctrl+O** to open files or choose **Open local folder…** in the **Open and Connect** menu. For remote connections, enable Windows OpenSSH Client and set up key or agent authentication. Local animation export uses FFmpeg on your PATH.
+Download the Windows x64 setup from [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases), run it, then launch **Atom Lens** from Start. Use **Ctrl+O** to open files or choose **Open local folder…** in the **Open and Connect** menu. Remote connections use Windows OpenSSH Client with key or agent authentication. Local animation export uses FFmpeg on your PATH.
 
-See [build instructions](docs/development.md#windows-打包) for producing the unsigned preview installer.
+To get a newer installer from either desktop app, choose **Check for Updates…** in **Open and Connect**. On macOS it is also in the **Atom Lens** menu.
 
 ### Remote Linux Servers (via SSH)
 

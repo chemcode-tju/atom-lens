@@ -53,42 +53,84 @@ class ProfileTests(unittest.TestCase):
         profile = self.store.save({"host": "nd3", "codex": False})
         self.store.record(profile, True, connected=True)
         restarted = ProfileStore(self.path)
-        saved = restarted.last_connected()
+        saved, = restarted.reconnect_profiles()
         self.assertEqual(saved["id"], profile["id"])
         self.assertTrue(saved["codexInstalled"])
         self.assertFalse(saved["codex"], "Install preference is separate from detected status")
         restarted.record(profile)
-        self.assertTrue(restarted.last_connected()["codexInstalled"], "An unavailable check preserves known status")
+        self.assertTrue(restarted.reconnect_profiles()[0]["codexInstalled"], "An unavailable check preserves known status")
         renamed = restarted.save({**profile, "name": "Lab"})
         self.assertTrue(renamed["codexInstalled"])
         restarted.forget_connection(profile["id"])
-        self.assertIsNone(restarted.last_connected())
+        self.assertEqual(restarted.reconnect_profiles(), [])
         self.assertTrue(restarted.list()[0]["codexInstalled"])
         restarted.record(renamed, True, connected=True)
         changed = restarted.save({**renamed, "host": "nd2"})
         self.assertNotIn("codexInstalled", changed)
-        self.assertIsNone(restarted.last_connected())
+        self.assertEqual(restarted.reconnect_profiles(), [])
 
-    def test_startup_selects_saved_server_once_and_falls_back_if_unreachable(self) -> None:
-        profile = self.store.save({"host": "nd3"})
-        self.store.record(profile, connected=True)
-        with DesktopHost(self.path) as host, patch("desktop_backend.bootstrap", side_effect=RuntimeError("offline")):
-            fallback = host.startup_state()
-            self.assertFalse(fallback["remote"])
-            self.assertEqual(fallback["startupError"], "offline")
-            self.assertEqual(self.store.last_connected()["id"], profile["id"])
+    def test_migrate_legacy_default_and_remember_both_servers(self) -> None:
+        first = self.store.save({"host": "nd2"})
+        second = self.store.save({"host": "nd3"})
+        old_data = self.store.read()
+        old_data.pop("reconnectProfiles")
+        old_data["lastConnected"] = first["id"]
+        self.store.write(old_data)
+        self.assertEqual(self.store.reconnect_profiles(), [first])
+        self.store.record(second, connected=True)
+        restarted = ProfileStore(self.path)
+        self.assertEqual(restarted.reconnect_profiles(), [second, first])
+        restarted.forget_connection(second["id"])
+        self.assertEqual(restarted.reconnect_profiles(), [first])
+        self.assertEqual(restarted.list(), [first, second])
+
+    def test_startup_restores_ready_server_while_another_is_unreachable(self) -> None:
+        fast = self.store.save({"host": "nd2"})
+        slow = self.store.save({"host": "nd3"})
+        for profile in (fast, slow):
+            self.store.record(profile, connected=True)
+        waiting, release = threading.Event(), threading.Event()
+
+        def bootstrap(profile: dict, **_options: object) -> dict:
+            if profile["id"] == slow["id"]:
+                waiting.set()
+                release.wait(timeout=5)
+                raise RuntimeError("offline")
+            return {"version": "test", "python": "python3"}
 
         command = [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
         with DesktopHost(self.path) as host, \
-             patch("desktop_backend.bootstrap", return_value={"version": "test", "python": "python3"}) as bootstrap, \
+             patch("desktop_backend.bootstrap", side_effect=bootstrap), \
              patch("desktop_backend.RPCClient", side_effect=lambda _: RPCClient(command)):
             local = host.sessions.identifier
-            initial = host.startup_state()
-            self.assertTrue(initial["remote"])
-            self.assertEqual(initial["profile"]["id"], profile["id"])
-            host.sessions.activate(local)
-            self.assertEqual(host.startup_state()["session"], local, "Reloading the UI must respect a manual host change")
-            bootstrap.assert_called_once()
+            self.assertEqual([item["id"] for item in host.startup_state()["restoreProfiles"]], [slow["id"], fast["id"]])
+            self.assertEqual(host.startup_state(), {}, "Reloading the UI must not start a second restore")
+            with ThreadPoolExecutor(max_workers=2) as executor:
+                pending = executor.submit(host.restore, slow["id"])
+                try:
+                    self.assertTrue(waiting.wait(timeout=2))
+                    restored = executor.submit(host.restore, fast["id"]).result(timeout=3)["restoredConnection"]
+                    self.assertEqual(restored["profile"]["id"], fast["id"])
+                    self.assertEqual(host.sessions.state()["session"], local)
+                finally:
+                    release.set()
+                with self.assertRaisesRegex(RuntimeError, "offline"):
+                    pending.result(timeout=3)
+            self.assertEqual(self.store.reconnect_profiles(), [slow, fast])
+
+    def test_cancel_restore_before_a_delayed_worker_becomes_available(self) -> None:
+        profile = self.store.save({"host": "nd3"})
+        self.store.record(profile, connected=True)
+
+        def bootstrap(_profile: dict, **_options: object) -> dict:
+            self.store.forget_connection(profile["id"])
+            return {"version": "test", "python": "python3"}
+
+        command = [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
+        with DesktopHost(self.path) as host, patch("desktop_backend.bootstrap", side_effect=bootstrap), \
+             patch("desktop_backend.RPCClient", side_effect=lambda _: RPCClient(command)):
+            self.assertEqual(host.restore(profile["id"]), {})
+            self.assertEqual(len(host.sessions.state()["connections"]), 1)
 
     def test_invalid_input_and_corrupt_file_are_not_silently_overwritten(self) -> None:
         self.store.save({"host": "nd3"})

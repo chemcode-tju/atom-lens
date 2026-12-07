@@ -6,12 +6,16 @@
   <header><h1 id="filename" data-empty-title>结构与轨迹</h1>
     <nav class="header-tools" aria-label="查看器工具">
       <div id="desktop-tools" hidden>
-        <select id="desktop-host" aria-label="查看位置"></select>
+        <span class="desktop-location">
+          <select id="desktop-host" aria-label="查看位置"></select>
+          <svg class="icon desktop-location-chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
+        </span>
         <details id="workspace-menu" class="header-menu"><summary role="button" title="打开与连接" aria-label="打开与连接" aria-controls="workspace-actions"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg></summary>
           <section class="tool-card card-actions" id="workspace-actions" aria-label="打开与连接">
             <button data-close-menu id="local-open">打开本地…</button>
             <button data-close-menu id="browse" hidden>浏览服务器目录</button>
             <button data-close-menu id="servers">服务器…</button>
+            <button data-close-menu id="check-updates">检查更新…</button>
             <button data-close-menu id="codex"><span>Codex 插件…</span><span class="installation-status" id="codex-status"></span></button>
           </section>
         </details>

@@ -71,7 +71,7 @@
 3. 从 Applications 启动 **Atom Lens**，点击 **“打开本地…”** 打开结构文件（可先用 [examples/water.xyz](examples/water.xyz) 体验）。
 4. *（可选）* 如需在 Codex 聊天侧栏使用，在 App 内点击 **“Codex 插件” → “安装到 Codex”**，完成后重新打开聊天即可。
 
-> **说明（`v0.0.0` 预览版）：** 当前安装包采用本地 ad-hoc 签名，尚未经过 Apple 公证。首次打开若遇 macOS 安全拦截，请在 Applications 中右键 **Atom Lens** 选择 **“打开”**，或在 **系统设置 → 隐私与安全性** 中允许运行；也可以在终端执行：
+> **说明：** macOS 安装包采用 ad-hoc 签名，尚未经过 Apple 公证。首次打开若遇 macOS 安全拦截，请在 Applications 中右键 **Atom Lens** 选择 **“打开”**，或在 **系统设置 → 隐私与安全性** 中允许运行。也可以在终端执行：
 >
 > ```sh
 > xattr -dr com.apple.quarantine "/Applications/Atom Lens.app"
@@ -81,9 +81,9 @@
 
 ### Windows 独立 App（Windows 10/11 x64，预览版）
 
-运行 `*-Windows-x64-*-Setup.exe`，然后从开始菜单启动 **Atom Lens**。用 **Ctrl+O** 打开文件，或从 **打开与连接** 菜单打开本地目录。连接服务器需启用 Windows OpenSSH 客户端并配置密钥或 SSH agent。本地动画导出需将 FFmpeg 加入 PATH。
+从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases) 下载并运行 Windows x64 安装包，然后从开始菜单启动 **Atom Lens**。用 **Ctrl+O** 打开文件，或从 **打开与连接** 菜单打开本地目录。连接服务器需启用 Windows OpenSSH 客户端并配置密钥或 SSH agent。本地动画导出需将 FFmpeg 加入 PATH。
 
-未签名的预览安装包可按[构建说明](docs/development.md#windows-打包)生成。
+桌面版可从 **打开与连接 → 检查更新…** 下载新安装包。macOS 的 **Atom Lens** 菜单也有这个入口。
 
 ### 远程 Linux 服务器（通过 SSH）
 

@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 # Configuration
-release_version = "0.0.0"
-preview_revision = 1
+release_version = "0.0.1"
+preview_revision = None
 electron_version = "45.4.1"
 electron_sha256 = "2ba6223afa9121f42831fefe92c434334907540165294fc56697449d12e7cfe9"
 python_build = "20261026"
@@ -58,7 +58,7 @@ def populate_application(root: Path, app: Path, python_archive: Path) -> None:
     shutil.copytree(root / "plugin", viewer / "plugin", ignore=ignore)
     for filename in ("LICENSE", "install.py", ".agents/plugins/marketplace.json", "examples/water.xyz",
                      "native/connection.py", "native/desktop_host.py", "native/desktop_backend.py",
-                     "native/desktop_worker.py", "native/desktop_profiles.py", "native/remote_bootstrap.py",
+                     "native/desktop_worker.py", "native/desktop_profiles.py", "native/desktop_updates.py", "native/remote_bootstrap.py",
                      "native/desktop.html"):
         destination = viewer / filename
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -71,8 +71,12 @@ def populate_application(root: Path, app: Path, python_archive: Path) -> None:
     shutil.copy2(root / "native/windows/AtomLens.ico", viewer)
     manifest = {"name": "atom-lens", "productName": "Atom Lens", "version": release_version, "main": "main.cjs"}
     (shell / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (viewer / "desktop-release.json").write_text(json.dumps({
+        "version": release_version, "target": "Windows-x64", "preview": preview_revision,
+    }) + "\n", encoding="utf-8")
+    edition = f" Preview {preview_revision}" if preview_revision is not None else ""
     (viewer / "RUNTIME-NOTICE.txt").write_text(
-        f"Atom Lens {release_version} Windows preview {preview_revision}\n"
+        f"Atom Lens {release_version}{edition} for Windows\n"
         f"Electron {electron_version}. See LICENSE and LICENSES.chromium.html in the app directory.\n"
         f"Python {python_version} (Astral python-build-standalone {python_build}). "
         "See the notices in the python directory.\n"
@@ -99,7 +103,8 @@ def main() -> None:
                       f"https://github.com/astral-sh/python-build-standalone/releases/download/{python_build}/{python_name}",
                       python_sha256)
 
-    name = f"Atom-Lens-{release_version}-Windows-x64-preview-{preview_revision}-Setup.exe"
+    edition = f"-preview-{preview_revision}" if preview_revision is not None else ""
+    name = f"Atom-Lens-{release_version}-Windows-x64{edition}-Setup.exe"
     with tempfile.TemporaryDirectory(prefix="atomlens-windows-") as temporary:
         staging = Path(temporary)
         app = staging / "app"

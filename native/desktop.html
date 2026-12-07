@@ -65,6 +65,8 @@
 #panes[data-layout=stack] #divider{grid-area:2/1;cursor:row-resize}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
+#update-dialog{width:365px}
+#update-version:empty{display:none}
 </style></head><body>
 
 <p id="notice" role="status">正在启动 Atom Lens…</p>
@@ -80,6 +82,16 @@
  </details>
 </div>
 <div id="panes"><div id="divider" role="separator" aria-label="调整分屏比例" tabindex="0" aria-valuemin="20" aria-valuemax="80" hidden></div></div>
+<dialog id="update-dialog" aria-labelledby="update-title">
+ <h2 id="update-title">检查更新</h2>
+ <p id="update-version" class="muted"></p>
+ <p id="update-status" role="status"></p>
+ <div class="actions">
+  <button id="update-close">关闭</button>
+  <button id="update-retry" hidden>重试</button>
+  <button id="update-download" class="primary" hidden>下载安装包</button>
+ </div>
+</dialog>
 <dialog id="server-dialog" aria-labelledby="server-title">
 <div class="server-heading"><h2 id="server-title">连接服务器</h2><p id="connection-status"></p></div>
 <div class="server-grid">
@@ -120,12 +132,16 @@
 'use strict';
 const $=id=>document.getElementById(id),viewers=new Map(),lastViewed=new Map();
 let state,nextNative=0,nextTab=0,switching=false,activeTab,shown=[],splitLayout='side';
+let allowStartupFocus=true;
+let checkingUpdate=false;
 let localCodex=null;
 let directoryPage,directoryGeneration=0,browserSession,selected=new Set(),openCandidates;
 let savedProfiles=[],sshHosts=[],selectedProfileId=null,serverSelection='',hostRequest=0,serverListKey='';
+let reconnectIds=new Set();
+const restoreErrors=new Map();
 const nativeCalls=new Map();
 const windowsBridge=window.atomLensDesktop,macBridge=window.webkit?.messageHandlers?.atomLens;
-const localLabel=windowsBridge?'本地 Windows':'本地 Mac';
+const localLabel='本地';
 async function api(route,body={}){
  const response=await fetch(new URL(route,location.href),{method:'POST',headers:{'Content-Type':'application/json','X-Atom-Lens':'desktop'},body:JSON.stringify(body)});
  const result=await response.json();if(!response.ok)throw Error(result.error||'请求失败');return result;
@@ -173,16 +189,17 @@ function installViewerTools(context){
  const get=id=>document.getElementById(id);
  const tools=get('desktop-tools'),host=get('desktop-host'),browse=get('browse'),empty=get('open-empty');
  context.controls={host,browse,codexStatus:get('codex-status')};
+ for(const id of ['snapshot-destination','animation-destination'])get(id).options[0].textContent=localLabel;
  get('local-open').onclick=get('open-file').onclick=()=>openLocal();
  empty.onclick=()=>openPicker(context.session);
  browse.onclick=()=>showBrowser(context.session);
  get('servers').onclick=()=>{focusViewer(context);window.atomLensShowServers();};
+ get('check-updates').onclick=()=>window.atomLensCheckUpdates();
  if(windowsBridge){
   const folder=document.createElement('button');
   folder.textContent='打开本地目录…';folder.setAttribute('data-close-menu','');
   folder.onclick=()=>openLocal('openFolder');get('local-open').after(folder);
   get('codex').hidden=true;
-  for(const id of ['snapshot-destination','animation-destination'])get(id).options[0].textContent=localLabel;
   for(const option of get('orientation').options)if(option.dataset.shortcut?.startsWith('⌥'))option.dataset.shortcut=option.dataset.shortcut.replace('⌥','Alt+');
   get('orientation-key').textContent=get('orientation').selectedOptions[0].dataset.shortcut||'';
   document.addEventListener('drop',event=>{
@@ -205,6 +222,37 @@ async function refreshCodex(){
  try{localCodex=(await api('local-codex')).installed;for(const context of viewers.values())syncViewerTools(context);}
  catch{/* The viewer and its Codex installer remain accessible offline. */}
 }
+async function checkUpdate(){
+ if(checkingUpdate)return;
+ checkingUpdate=true;
+ $('update-download').hidden=$('update-retry').hidden=true;
+ $('update-version').textContent='';
+ $('update-status').textContent='正在检查更新…';
+ try{
+  const {currentVersion,preview,update}=await api('update-check');
+  $('update-version').textContent=`当前版本：${currentVersion}${preview?' · Preview '+preview:''}`;
+  $('update-status').textContent=update?`发现新版本 ${update.version}`:'当前平台没有可下载的新版本。';
+  $('update-download').hidden=!update;
+ }catch(error){
+  $('update-status').textContent=error.message;
+  $('update-retry').hidden=false;
+ }finally{checkingUpdate=false;}
+}
+window.atomLensCheckUpdates=()=>{
+ const dialog=$('update-dialog');
+ if(dialog.open)return;
+ dialog.showModal();
+ return checkUpdate();
+};
+$('update-close').onclick=()=>$('update-dialog').close();
+$('update-retry').onclick=checkUpdate;
+$('update-download').onclick=async event=>{
+ const button=event.currentTarget;
+ button.disabled=true;
+ try{await api('update-download');$('update-dialog').close();}
+ catch(error){$('update-status').textContent=error.message;}
+ finally{button.disabled=false;}
+};
 function createViewer(session){
  const frame=document.createElement('iframe'),id=String(++nextTab);
  frame.id='structure-'+id;frame.title='原子结构与轨迹查看器 · '+connectionFor(session).host;frame.hidden=true;
@@ -330,7 +378,10 @@ divider.onkeydown=event=>{
  if(event.key!==before&&event.key!==after)return;
  event.preventDefault();resizeSplit(Number(divider.getAttribute('aria-valuenow'))+(event.key===before?-5:5));
 };
-async function activate(session){state=await api('activate',{session});resetViewer();$('notice').textContent='';}
+async function activate(session){
+ allowStartupFocus=false;
+ state=await api('activate',{session});resetViewer();$('notice').textContent='';
+}
 async function rpc(method,params={},session=currentConnection().session){return api('rpc',{session,method,params});}
 function profile(){return {id:selectedProfileId,name:$('server-name').value.trim(),host:$('ssh-host').value.trim(),config:$('ssh-config').value.trim(),python:$('ssh-python').value.trim(),codex:$('remote-codex').checked};}
 async function openPaths(paths,session){
@@ -340,11 +391,13 @@ async function openPaths(paths,session){
  await openFile(paths[0],[],session);
 }
 function chooseHowToOpen(entries,session){
+ allowStartupFocus=false;
  openCandidates={entries,session};$('primary-error').hidden=true;
  $('primary-path').replaceChildren(...entries.map((item,index)=>dataOption(item.name||item,String(index))));
  $('primary-dialog').showModal();
 }
 function addStructure(session,label,path,method,params){
+ allowStartupFocus=false;
  const context=[...viewers.values()].find(item=>item.session===session&&!item.label)||createViewer(session);
  context.label=label;context.path=path;
  if(context.ready)notify(method,params,context);else context.pendingOpen={method,params};
@@ -354,6 +407,7 @@ function addDropped(files,session){
  addStructure(session,files[0].name,null,'atomlens/import',{files});
 }
 async function openFile(path,companions,session){
+ allowStartupFocus=false;
  const result=await rpc('tools/call',{name:'open_structure_path',arguments:{path,companions}},session);
  if(result.isError)throw Error(result.content?.find(item=>item.text)?.text||'打开失败');
  const {file,choices,directory}=result.structuredContent||{};
@@ -417,6 +471,7 @@ window.addEventListener('message',async event=>{
  if(viewers.has(context.id))source.postMessage(response,location.origin);
 });
 async function openLocal(action='openFiles'){
+ allowStartupFocus=false;
  try{
   const {directory}=await api('location',{session:localSession()});
   const result=await native(action,{directory});await window.atomLensOpenPaths(result.paths);
@@ -433,13 +488,17 @@ function renderServers(){
   for(const item of savedProfiles){
    const connected=state?.connections.find(connection=>sameServer(item,connection.profile)&&item.python===connection.profile.python);
    const label=item.name===item.host?item.name:`${item.name} · ${item.host}`;
-   const suffix=connected?' · '+translated(connected.session===currentConnection().session?'当前查看':'已连接'):'';
-   group.append(dataOption(label+suffix,'saved:'+item.id));
+   const status=connected?(connected.session===currentConnection().session?'当前查看':'已连接')
+       :restoreErrors.has(item.id)?'重连失败':reconnectIds.has(item.id)?'启动时重连':'';
+   const option=dataOption(label+(status?' · '+translated(status):''),'saved:'+item.id);
+   option.title=restoreErrors.get(item.id)||'';
+   group.append(option);
   }options.push(group);
  }
  const aliases=sshHosts.filter(host=>!savedProfiles.some(item=>item.host===host&&item.config===$('ssh-config').value));
  if(aliases.length){const group=document.createElement('optgroup');group.label='SSH 配置中的主机';for(const host of aliases)group.append(dataOption(host,'ssh:'+host));options.push(group);}
- const listKey=JSON.stringify([savedProfiles,sshHosts,$('ssh-config').value,state?.connections,currentConnection()?.session,StructureI18n.language]);
+ const listKey=JSON.stringify([savedProfiles,sshHosts,$('ssh-config').value,state?.connections,currentConnection()?.session,
+  [...reconnectIds],[...restoreErrors],StructureI18n.language]);
  if(listKey!==serverListKey){$('server-list').replaceChildren(...options);serverListKey=listKey;}
  $('server-list').value=serverSelection;
  if(state)$('connection-status').textContent='当前查看：'+connectionLabel();
@@ -453,14 +512,17 @@ async function readHosts(){
  if(request!==hostRequest||config!==$('ssh-config').value)return;
  $('ssh-config').value=result.config;sshHosts=result.hosts;renderServers();
 }
+function readProfiles({profiles,reconnectIds:ids=[]}){
+ savedProfiles=profiles;reconnectIds=new Set(ids);
+}
 async function loadServers(){
- const result=await api('profiles');savedProfiles=result.profiles;
+ readProfiles(await api('profiles'));
  if(selectedProfileId&&!savedProfiles.some(item=>item.id===selectedProfileId)){selectedProfileId=null;serverSelection='';}
  renderServers();await readHosts();
 }
 async function saveProfile(){
  const result=await api('profiles',{action:'save',profile:profile()});
- savedProfiles=result.profiles;selectedProfileId=result.saved.id;serverSelection='saved:'+selectedProfileId;
+ readProfiles(result);selectedProfileId=result.saved.id;serverSelection='saved:'+selectedProfileId;
  fillProfile(result.saved);renderServers();return result.saved;
 }
 function selectedConnection(){const chosen=profile();return state?.connections.find(item=>sameServer(chosen,item.profile)&&chosen.python===item.profile.python);}
@@ -468,7 +530,9 @@ const serverControls=['disconnect','check','deploy','connect','server-close','se
 function updateServerActions(){
  for(const id of ['check','deploy','connect','server-save'])$(id).disabled=switching||!profile().host;
  $('server-remove').disabled=switching||!selectedProfileId;
- $('disconnect').disabled=switching||!selectedConnection();
+ const connected=selectedConnection();
+ $('disconnect').disabled=switching||(!connected&&!reconnectIds.has(selectedProfileId));
+ $('disconnect').textContent=connected?'断开':'取消自动重连';
  const chosen=profile();
  const saved=savedProfiles.find(item=>item.id===selectedProfileId&&sameServer(item,chosen)&&item.python===chosen.python);
  $('remote-codex-status').textContent=saved?.codexInstalled===true?'已安装':saved?.codexInstalled===false?'未安装':'';
@@ -477,17 +541,30 @@ function setServerBusy(busy){switching=busy;for(const id of serverControls)$(id)
 function serverError(error){$('server-status').textContent=error.message;}
 $('server-list').onchange=()=>{
  if(switching)return;serverSelection=$('server-list').value;$('server-status').textContent='';
- if(serverSelection.startsWith('saved:')){selectedProfileId=serverSelection.slice(6);const item=savedProfiles.find(item=>item.id===selectedProfileId);if(!item)return;fillProfile(item);readHosts().catch(serverError);}
+ if(serverSelection.startsWith('saved:')){selectedProfileId=serverSelection.slice(6);const item=savedProfiles.find(item=>item.id===selectedProfileId);if(!item)return;fillProfile(item);$('server-status').textContent=restoreErrors.get(item.id)||'';readHosts().catch(serverError);}
  else if(serverSelection.startsWith('ssh:')){selectedProfileId=null;const host=serverSelection.slice(4);fillProfile({name:host,host,config:$('ssh-config').value});}
  renderServers();
 };
-$('disconnect').onclick=async()=>{const connection=selectedConnection();if(switching||!connection)return;setServerBusy(true);try{state=await api('disconnect',{session:connection.session});resetViewer();$('server-status').textContent='已断开 '+connection.host+'，配置仍保留。';}catch(error){serverError(error);}finally{setServerBusy(false);}};
+$('disconnect').onclick=async()=>{
+ const connection=selectedConnection(),id=connection?.profile?.id||selectedProfileId;
+ if(switching||(!connection&&!reconnectIds.has(id)))return;
+ setServerBusy(true);
+ try{
+  if(connection)state=await api('disconnect',{session:connection.session});
+  else readProfiles(await api('profiles',{action:'forget',id}));
+  restoreErrors.delete(id);reconnectIds.delete(id);resetViewer();
+  $('server-status').textContent=connection?'已断开 '+connection.host+'，配置仍保留。':'已取消自动重连';
+ }catch(error){serverError(error);}finally{setServerBusy(false);}
+};
 for(const id of ['ssh-host','ssh-config','ssh-python'])$(id).addEventListener('input',updateServerActions);
 $('server-new').onclick=newProfile;
 $('server-save').onclick=async()=>{if(switching)return;setServerBusy(true);try{const saved=await saveProfile();$('server-status').textContent='已保存 '+saved.name+'。';}catch(error){serverError(error);}finally{setServerBusy(false);}};
-$('server-remove').onclick=async()=>{if(switching||!selectedProfileId)return;setServerBusy(true);try{const result=await api('profiles',{action:'remove',id:selectedProfileId});savedProfiles=result.profiles;newProfile();$('server-status').textContent='已从本机列表移除配置。';}catch(error){serverError(error);}finally{setServerBusy(false);}};
+$('server-remove').onclick=async()=>{if(switching||!selectedProfileId)return;setServerBusy(true);try{readProfiles(await api('profiles',{action:'remove',id:selectedProfileId}));restoreErrors.delete(selectedProfileId);newProfile();$('server-status').textContent='已从本机列表移除配置。';}catch(error){serverError(error);}finally{setServerBusy(false);}};
 $('refresh-hosts').onclick=()=>readHosts().catch(serverError);
-window.atomLensShowServers=()=>{if(!state||$('server-dialog').open)return;$('server-dialog').showModal();loadServers().catch(serverError);};
+window.atomLensShowServers=()=>{
+ if(!state||$('server-dialog').open)return;
+ allowStartupFocus=false;$('server-dialog').showModal();loadServers().catch(serverError);
+};
 $('server-close').onclick=()=>$('server-dialog').close();
 async function serverAction(action){
  if(switching)return;
@@ -497,12 +574,13 @@ async function serverAction(action){
  try{
   const chosen=action==='check'?profile():await saveProfile();
   if(action==='connect'){
-   state=await api('connect',{profile:chosen});resetViewer();$('server-status').textContent='';$('server-dialog').close();
+   state=await api('connect',{profile:chosen});restoreErrors.delete(chosen.id);reconnectIds.add(chosen.id);
+   resetViewer();$('server-status').textContent='';$('server-dialog').close();
    $('notice').textContent='';
   }else{
    if(action==='install'){for(const item of state.connections){if(sameServer(chosen,item.profile))state=await api('disconnect',{session:item.session,updating:true});}resetViewer();}
    const result=await api('bootstrap',{profile:chosen,install:action==='install',codex:chosen.codex});
-   savedProfiles=(await api('profiles')).profiles;renderServers();
+   readProfiles(await api('profiles'));renderServers();
    const version=result.version ? result.version+(result.trajectoryUpdateAvailable?' · 轨迹读取可更新':'') : '未安装';
    const installed=result.codexInstalled===true?'插件已安装':result.codexInstalled===false?'未安装':result.codex?'安装状态未知':'未检测到';
    $('server-status').textContent=`${result.system} ${result.architecture} · Python ${result.pythonVersion}\n后端：${version}\nCodex：${installed}`;
@@ -621,9 +699,32 @@ const nativeLanguage=(macBridge||windowsBridge)
 function reportAppearance({mode,dark}){notifyNative('setAppearance',{mode,dark});}
 document.addEventListener('atomlens-theme-change',event=>reportAppearance(event.detail));
 if(typeof chemistryTheme!=='undefined')reportAppearance({mode:chemistryTheme.read().mode,dark:document.documentElement.dataset.theme==='dark'});
-Promise.all([api('startup'),nativeLanguage]).then(([{startupError,...result}])=>{
- state=result;resetViewer();if(!windowsBridge)refreshCodex();
- $('notice').textContent=startupError?`无法重连上次的服务器：${startupError}`:'';
+async function restoreServers(){
+ const {restoreProfiles=[]}=await api('startup');
+ const connections=await Promise.all(restoreProfiles.map(async({id})=>{
+  try{
+   const {restoredConnection}=await api('restore',{id});
+   if(!restoredConnection)return null;
+   if(!connectionFor(restoredConnection.session))state.connections.push(restoredConnection);
+   updateHost();
+   return restoredConnection;
+  }catch(error){restoreErrors.set(id,error.message);renderServers();return null;}
+ }));
+ if(!allowStartupFocus)return;
+ const preferred=connections.find(Boolean);
+ if(!preferred){
+  const failed=restoreProfiles.filter(item=>restoreErrors.has(item.id));
+  if(failed.length)showError(Error(`无法重连上次的服务器：${failed.map(item=>item.name).join('、')}`));
+  return;
+ }
+ const restored=await api('activate',{session:preferred.session});
+ // An open action can begin while the activation request is in flight.
+ if(allowStartupFocus){state=restored;resetViewer();}
+}
+Promise.all([api('state'),nativeLanguage]).then(([initial])=>{
+ state=initial;resetViewer();
+ $('notice').textContent='';
  notifyNative('ready');
+ restoreServers().catch(error=>{if(allowStartupFocus)showError(error);});
 }).catch(showError);
 </script></body></html>

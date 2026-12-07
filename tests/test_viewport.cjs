@@ -60,7 +60,16 @@ console.log('Selection updates preserve the atom model and camera, including cle
    addEventListener:(name,fn)=>{(handlers[name]??=[]).push(fn);},setPointerCapture:()=>{}};
  let resizeCallback;
  let viewerCreations=0;
- const fakeViewer={setViewChangeCallback:()=>{},resize:()=>resizes.push([canvas.clientWidth,canvas.clientHeight]),render:()=>paints.push(1),translateScene:(dx,dy)=>translations.push([dx,dy])};
+ const offset={x:0,y:0};
+ const fakeViewer={
+   setViewChangeCallback:()=>{},resize:()=>resizes.push([canvas.clientWidth,canvas.clientHeight]),render:()=>paints.push(1),
+   getView:()=>camera.slice(),rotationGroup:{position:offset},modelToScreen:()=>({x:200,y:300}),screenToModelDistance:()=>1,
+   setView(view){
+     assert.deepEqual(view.slice(0,8),camera,'Panning leaves the rotation center and orientation in place');
+     translations.push([view[8]-offset.x,offset.y-view[9]]);
+     offset.x=view[8];offset.y=view[9];
+   },
+ };
  global.document={createElement:tag=>tag==='section'?element:{},querySelector:()=>({label:'Front · XZ'})};
  global.$3Dmol={createViewer:()=>{viewerCreations++;return fakeViewer;}};
  global.ResizeObserver=class {constructor(callback){resizeCallback=callback;}observe(){}};
@@ -72,9 +81,10 @@ console.log('Selection updates preserve the atom model and camera, including cle
  emit('pointerdown',{button:0,pointerId:1,clientX:10,clientY:20});
  emit('pointermove',{pointerId:1,clientX:30,clientY:40});assert.deepEqual(translations,[]);
  emit('pointerdown',{button:2,pointerId:2,clientX:10,clientY:20});
+ emit('pointermove',{pointerId:2,clientX:12,clientY:20});assert.deepEqual(translations,[]);
  emit('pointermove',{pointerId:2,clientX:30,clientY:15});assert.deepEqual(translations,[[20,-5]]);
  assert.equal(viewerCreations,1);
- emit('pointerup',{pointerId:2});emit('pointermove',{pointerId:2,clientX:40,clientY:20});assert.equal(translations.length,1);
+ emit('lostpointercapture',{pointerId:2});emit('pointermove',{pointerId:2,clientX:40,clientY:20});assert.equal(translations.length,1);
  resizeCallback();resizeCallback();resizeCallback();assert.equal(timers.size,1);assert.equal(resizes.length,0);settle();
  assert.deepEqual(resizes,[[400,600]]);assert.equal(paints.length,0);
  resizeCallback();settle();assert.equal(resizes.length,1);

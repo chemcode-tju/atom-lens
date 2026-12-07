@@ -26,9 +26,11 @@ const initialProfiles=[
 let profiles=structuredClone(initialProfiles),failConnection=false;
 const calls=[],listeners={};
 const notifications=[];
-const localState={host:'本地 Mac',remote:false,session:'local',profile:null};
+const localState={host:'本地',remote:false,session:'local',profile:null};
 let connections=[localState],current=localState;
 const state=()=>({...current,connections});
+let finishStartup;
+const pendingStartup=new Promise(resolve=>{finishStartup=resolve;});
 const context=vm.createContext({
   document:{getElementById:element,createElement:()=>new Element(),createElementNS:()=>new Element(),body:new Element(),addEventListener(){}},
   window:{addEventListener(name,handler){listeners[name]=handler;}},
@@ -38,7 +40,12 @@ const context=vm.createContext({
   fetch:async(url,options)=>{
     const route=url.pathname.split('/').at(-1),body=JSON.parse(options.body);calls.push({route,body});
     let result,ok=true;
-    if(route==='state'||route==='startup')result=state();
+    if(route==='state')result=state();
+    else if(route==='startup')result=await pendingStartup;
+    else if(route==='restore'){
+      const restoredConnection=connections.find(item=>item.profile?.id===body.id);
+      result=restoredConnection?{restoredConnection}:{error:'SSH unavailable'};ok=!!restoredConnection;
+    }
     else if(route==='local-codex')result={installed:null};
     else if(route==='hosts')result={hosts:['nd2','nd3','new-host'],config:'/tmp/ssh-config'};
     else if(route==='profiles'){
@@ -67,7 +74,18 @@ const run=code=>vm.runInContext(code,context);
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
 (async()=>{
-  await settle();element('ssh-config').value='/tmp/ssh-config';
+  await settle();
+  assert.equal(run('activeViewer().session'),'local','The local viewer opens before the SSH restore responds');
+  await context.window.atomLensOpenPaths(['/tmp/early-local.xyz']);
+  const restored={host:'nd3',remote:true,session:'nd3',profile:initialProfiles[0]};
+  connections.push(restored);finishStartup({restoreProfiles:[initialProfiles[0],initialProfiles[1]]});
+  await settle();
+  assert.equal(run('activeViewer().label'),'early-local.xyz','A late reconnect cannot steal a local tab');
+  assert.equal(run("connectionFor('nd3').host"),'nd3','The restored host is available for switching');
+  assert.equal(run("restoreErrors.get('second')"),'SSH unavailable','A failed restore does not hide successful hosts');
+  assert.equal(calls.filter(c=>c.route==='activate'||c.route==='local-codex').length,0);
+  run('closeViewer(activeViewer())');
+  element('ssh-config').value='/tmp/ssh-config';
   await run('loadServers()');
   assert.equal(element('server-list').value,'','Opening the list must not preselect a host');
   assert.equal(calls.filter(c=>c.route==='connect'||c.route==='bootstrap').length,0);
@@ -98,7 +116,7 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
   await context.window.atomLensOpenPaths([]);
   assert.equal(run('state.host'),'nd2','Cancelled native picker must leave the server active');
   await context.window.atomLensOpenPaths(['/tmp/water.xyz']);
-  assert.equal(run('currentConnection().host'),'本地 Mac');
+  assert.equal(run('currentConnection().host'),'本地');
   assert.equal(run('viewers.size'),3,'Local plus both remote views stay alive');
   await run("activate('nd2')");
   assert.equal(run('activeViewer()'),remoteView,'Returning to a server preserves its iframe and frame/camera state');
@@ -110,7 +128,7 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
   await run("activate('nd2')");
   await element('disconnect').onclick();
   assert.equal(run("[...viewers.values()].some(viewer=>viewer.session==='nd2')"),false);
-  assert.equal(run('state.host'),'本地 Mac');
+  assert.equal(run('state.host'),'本地');
   await run("activate('nd3')");
   run('newProfile()');assert.equal(element('ssh-host').value,'');assert.equal(element('ssh-python').value,'python3');
   element('server-name').value='第三台';element('ssh-host').value='user@third';await element('server-save').onclick();

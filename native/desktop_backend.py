@@ -8,6 +8,7 @@ reconnect_timeout_seconds = 20
 from pathlib import Path
 from typing import Any
 from collections import deque
+from collections.abc import Callable
 import base64
 import hashlib
 import io
@@ -29,7 +30,7 @@ hidden_console = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 sys.path.insert(0, str(root / "plugin"))
 from snapshot import save_file
 from trajectory import is_trajectory_index
-from desktop_profiles import normalize_profile
+from desktop_profiles import maximum_remote_connections, normalize_profile
 
 
 def ssh_command(profile: dict[str, Any]) -> list[str]:
@@ -76,8 +77,9 @@ def runtime_bundle(source: Path = root) -> bytes:
 
 
 def bootstrap(profile: dict[str, Any], install: bool = False, codex: bool = False,
-              *, timeout: int = rpc_timeout_seconds) -> dict[str, Any]:
-    request: dict[str, Any] = {"action": "install" if install else "check", "codex": codex}
+              *, timeout: int = rpc_timeout_seconds, inspect_codex: bool = True) -> dict[str, Any]:
+    request: dict[str, Any] = {"action": "install" if install else "check", "codex": codex,
+                               "inspectCodex": inspect_codex}
     if install:
         payload = runtime_bundle()
         request.update(bundle=base64.b64encode(payload).decode("ascii"), sha256=hashlib.sha256(payload).hexdigest())
@@ -191,9 +193,9 @@ class RPCClient:
 class DesktopSessions:
     def __init__(self) -> None:
         self.lock = threading.RLock()
-        self.connect_lock = threading.RLock()
         self.connections: dict[str, dict[str, Any]] = {}
         self.identifier = ""
+        self.closed = False
         self.connect({})
 
     @property
@@ -204,66 +206,77 @@ class DesktopSessions:
     def connection_key(profile: dict[str, Any]) -> tuple[str, str, str]:
         return (profile.get("host", ""), profile.get("config", ""), profile.get("python", ""))
 
-    def connect(self, profile: dict[str, Any], *, reconnect: bool = False) -> dict[str, Any]:
-        """Reuse a live worker so switching views preserves its file tokens."""
-        with self.connect_lock:
-            return self.connect_or_reuse(profile, reconnect=reconnect)
+    def connection_slot(self, key: tuple[str, str, str]) -> str | None:
+        if self.closed:
+            raise ValueError("连接已关闭，请重新连接服务器")
+        existing = next((identifier for identifier, item in self.connections.items() if item["key"] == key), None)
+        if key[0] and existing is None and sum(item["remote"] for item in self.connections.values()) >= maximum_remote_connections:
+            raise ValueError(f"已保留 {maximum_remote_connections} 台服务器连接，请先断开一台再连接新服务器")
+        return existing
 
-    def connect_or_reuse(self, profile: dict[str, Any], *, reconnect: bool) -> dict[str, Any]:
+    def reuse(self, identifier: str | None, profile: dict[str, Any], activate: bool) -> dict[str, Any] | None:
+        if identifier is None or self.connections[identifier]["client"].process.poll() is not None:
+            return None
+        if activate:
+            self.identifier = identifier
+            self.connections[identifier]["profile"] = dict(profile) if profile else None
+        return self.state(identifier)
+
+    def connect(self, profile: dict[str, Any], *, restore_if: Callable[[], bool] | None = None) -> dict[str, Any]:
+        """Run the SSH check and worker handshake outside the lock so hosts can connect independently."""
         remote = bool(profile.get("host"))
+        reconnect = restore_if is not None
         profile_id = profile.get("id")
         profile = normalize_profile(profile) if remote else {}
         if remote and profile_id:
             profile["id"] = profile_id
         key = self.connection_key(profile)
-        replaced = None
         with self.lock:
-            for identifier, connection in list(self.connections.items()):
-                if connection["key"] != key:
-                    continue
-                if connection["client"].process.poll() is None:
-                    self.identifier = identifier
-                    connection["profile"] = dict(profile) if remote else None
-                    return self.state()
-                connection["client"].close()
-                replaced = identifier
-            if remote and replaced is None and sum(item["remote"] for item in self.connections.values()) >= 4:
-                raise ValueError("已保留 4 台服务器连接，请先断开一台再连接新服务器")
+            reused = self.reuse(self.connection_slot(key), profile, not reconnect)
+            if reused:
+                return reused
         if remote:
-            result = bootstrap(profile, timeout=reconnect_timeout_seconds) if reconnect else bootstrap(profile)
+            result = bootstrap(profile, timeout=reconnect_timeout_seconds, inspect_codex=False) if reconnect else bootstrap(profile)
             if not result["version"]:
                 raise ValueError("服务器尚未安装 Atom Lens 后端，请先点击“安装／更新”")
             program = "from pathlib import Path; import runpy; runpy.run_path(str(Path.home()/'.local/share/atom-lens/backend/native/desktop_worker.py'), run_name='__main__')"
             command = [*ssh_command(profile), shlex.join([result["python"], "-X", "utf8", "-B", "-u", "-c", program])]
         else:
             command = [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
-        candidate = RPCClient(command)
+        candidate: RPCClient | None = RPCClient(command)
         try:
             capabilities = candidate.call("initialize", timeout=reconnect_timeout_seconds if reconnect else rpc_timeout_seconds)
-        except Exception:
-            candidate.close()
-            raise
-        with self.lock:
-            if replaced is not None:
-                del self.connections[replaced]
-            identifier = uuid.uuid4().hex
-            self.identifier = identifier
-            self.connections[identifier] = {
-                "session": identifier, "client": candidate, "key": key,
-                "host": profile["host"] if remote else ("本地 Windows" if sys.platform == "win32" else "本地 Mac"),
-                "remote": remote,
-                "profile": dict(profile) if remote else None,
-                "concurrentIndex": capabilities.get("atomLensConcurrentIndex") is True,
-            }
-            if remote and type(result.get("codexInstalled")) is bool:
-                self.connections[identifier]["codexInstalled"] = result["codexInstalled"]
-            return self.state()
+            with self.lock:
+                if restore_if is not None and not restore_if():
+                    return {}
+                replaced = self.connection_slot(key)
+                reused = self.reuse(replaced, profile, not reconnect)
+                if reused:
+                    return reused
+                if replaced is not None:
+                    self.connections.pop(replaced)["client"].close()
+                identifier = uuid.uuid4().hex
+                if not reconnect or self.identifier == replaced:
+                    self.identifier = identifier
+                self.connections[identifier] = {
+                    "session": identifier, "client": candidate, "key": key,
+                    "host": profile["host"] if remote else "本地",
+                    "remote": remote, "profile": dict(profile) if remote else None,
+                    "concurrentIndex": capabilities.get("atomLensConcurrentIndex") is True,
+                }
+                if remote and type(result.get("codexInstalled")) is bool:
+                    self.connections[identifier]["codexInstalled"] = result["codexInstalled"]
+                candidate = None
+                return self.state(identifier)
+        finally:
+            if candidate is not None:
+                candidate.close()
 
-    def state(self) -> dict[str, Any]:
+    def state(self, identifier: str | None = None) -> dict[str, Any]:
         with self.lock:
             items = [{key: value for key, value in item.items() if key not in {"client", "key"}}
                      for item in self.connections.values()]
-            active = next(item for item in items if item["session"] == self.identifier)
+            active = next(item for item in items if item["session"] == (identifier or self.identifier))
             return {**active, "connections": items}
 
     def activate(self, identifier: str) -> dict[str, Any]:
@@ -274,28 +287,27 @@ class DesktopSessions:
             return self.state()
 
     def disconnect(self, identifier: str) -> dict[str, Any]:
-        with self.connect_lock:
-            with self.lock:
-                item = self.connections.get(identifier)
-                if item and not item["remote"]:
-                    raise ValueError("本地会话无需断开")
-                if item:
-                    del self.connections[identifier]
-                    if self.identifier == identifier:
-                        self.identifier = next(key for key, value in self.connections.items() if not value["remote"])
+        with self.lock:
+            item = self.connections.get(identifier)
+            if item and not item["remote"]:
+                raise ValueError("本地会话无需断开")
             if item:
-                item["client"].close()
-            return self.state()
+                del self.connections[identifier]
+                if self.identifier == identifier:
+                    self.identifier = next(key for key, value in self.connections.items() if not value["remote"])
+        if item:
+            item["client"].close()
+        return self.state()
 
     def prepare_update(self, profile: dict[str, Any]) -> None:
         """Close only workers whose backend is about to be replaced."""
         profile = normalize_profile(profile)
-        with self.connect_lock:
+        with self.lock:
             identifiers = [key for key, item in self.connections.items() if item["remote"]
                            and item["profile"]["host"] == profile["host"]
                            and item["profile"]["config"] == profile["config"]]
-            for identifier in identifiers:
-                self.disconnect(identifier)
+        for identifier in identifiers:
+            self.disconnect(identifier)
 
     def call(self, identifier: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
@@ -334,9 +346,9 @@ class DesktopSessions:
             return save_file(output, output.name, {"arguments": {"destination": "server", "directory": directory}})
 
     def close(self) -> None:
-        with self.connect_lock:
-            with self.lock:
-                clients = [item["client"] for item in self.connections.values()]
-                self.connections.clear()
-            for client in clients:
-                client.close()
+        with self.lock:
+            self.closed = True
+            clients = [item["client"] for item in self.connections.values()]
+            self.connections.clear()
+        for client in clients:
+            client.close()

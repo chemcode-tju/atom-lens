@@ -23,6 +23,13 @@ function labelScreenScale(diameter, fontSize, textWidth) {
   if(!Number.isFinite(diameter)||diameter<=0)return 0;
   return Math.min(1,0.85*diameter/Math.max(fontSize,textWidth));
 }
+function cameraView(viewer) {
+  const view=viewer.getView(), offset=viewer.rotationGroup?.position;
+  // The renderer's getView returns eight values. setView also accepts the
+  // screen-plane translation as the ninth and tenth values.
+  if(offset)view.push(offset.x,offset.y);
+  return view;
+}
 class StructureViews {
   constructor(container, onAtom, onBox, comparison = false) {
     this.container = container;
@@ -70,15 +77,18 @@ class StructureViews {
     element.addEventListener('mousedown',event=>{if(event.button===2){event.preventDefault();event.stopImmediatePropagation();}},true);
     element.addEventListener('pointerdown',event=>{
       if(event.button!==2||event.target.closest('button'))return;
-      rightPointer={id:event.pointerId,x:event.clientX,y:event.clientY};
+      rightPointer={id:event.pointerId,x:event.clientX,y:event.clientY,dragged:false};
       element.setPointerCapture(event.pointerId);event.preventDefault();event.stopImmediatePropagation();
     },true);
     element.addEventListener('pointermove',event=>{
       if(!rightPointer||event.pointerId!==rightPointer.id)return;
-      pane.viewer.translateScene(event.clientX-rightPointer.x,event.clientY-rightPointer.y);
+      const dx=event.clientX-rightPointer.x,dy=event.clientY-rightPointer.y;
+      if(!rightPointer.dragged&&Math.hypot(dx,dy)<=4)return;
+      rightPointer.dragged=true;
+      this.pan(pane,dx,dy);
       rightPointer.x=event.clientX;rightPointer.y=event.clientY;event.stopImmediatePropagation();
     },true);
-    for(const name of ['pointerup','pointercancel'])element.addEventListener(name,event=>{
+    for(const name of ['pointerup','pointercancel','lostpointercapture'])element.addEventListener(name,event=>{
       if(rightPointer?.id===event.pointerId){rightPointer=null;event.stopImmediatePropagation();}
     },true);
     const layer = element.querySelector(".pointer-layer");
@@ -93,10 +103,11 @@ class StructureViews {
       if (!pointer || pointer.id !== event.pointerId) return;
       const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
       if(Math.hypot(event.clientX-pointer.startX,event.clientY-pointer.startY)>4)pointer.dragged=true;
+      if(!pointer.dragged)return;
       if(pointer.mode==='box') {
         const rect=layer.getBoundingClientRect(),box=layer.querySelector('.selection-rectangle');
         box.style.cssText=`left:${Math.min(pointer.startX,event.clientX)-rect.left}px;top:${Math.min(pointer.startY,event.clientY)-rect.top}px;width:${Math.abs(event.clientX-pointer.startX)}px;height:${Math.abs(event.clientY-pointer.startY)}px`;
-      } else if (this.mode === "pan") pane.viewer.translateScene(dx, dy);
+      } else if (pointer.mode === "pan") this.pan(pane,dx,dy);
       else pane.viewer.zoom(Math.exp(-dy * 0.012));
       pointer.x = event.clientX; pointer.y = event.clientY;
     };
@@ -276,6 +287,14 @@ class StructureViews {
     this.fit(pane);
   }
   setOrientation(preset) { this.orient(this.panes[this.active], preset); this.activate(this.active); }
+  pan(pane,dx,dy) {
+    const viewer=pane.viewer, view=cameraView(viewer);
+    const center={x:-view[0],y:-view[1],z:-view[2]}, screen=viewer.modelToScreen(center);
+    const unitsPerPixel=viewer.screenToModelDistance({x:screen.x+1,y:screen.y},center);
+    // Move the projected structure while keeping its world-space rotation center.
+    view[8]+=dx*unitsPerPixel;view[9]-=dy*unitsPerPixel;
+    viewer.setView(view);
+  }
   fit(pane = this.panes[this.active]) {
     if (!pane.ready || pane.element.hidden || !this.bounds) return;
     const width=pane.canvas.clientWidth,height=pane.canvas.clientHeight;
@@ -292,6 +311,7 @@ class StructureViews {
     const aspect = pane.canvas.clientWidth / Math.max(1, pane.canvas.clientHeight);
     const distance = pane.preset === "perspective" ? Math.max(halfY, halfX/aspect)/Math.tan(Math.PI/18) + halfZ : Math.max(halfX, halfY*aspect)/Math.tan(Math.PI/9);
     view.splice(0, 4, ...center.map(n => -n), 150 - Math.max(5, distance)*1.15);
+    view[8]=0;view[9]=0;
     pane.viewer.setSlab(-Math.hypot(...max.map((n,i) => n-min[i]))*2, Math.hypot(...max.map((n,i) => n-min[i]))*2);
     pane.viewer.setView(view); pane.viewer.render();
   }
@@ -305,7 +325,7 @@ class StructureViews {
   }
   drawSelection(pane) {
     if(pane.drawingSelection)return;
-    const viewer=pane.viewer,view=viewer.getView(),key=JSON.stringify([view,pane.preset,pane.canvas.clientWidth,pane.canvas.clientHeight]);
+    const viewer=pane.viewer,view=cameraView(viewer),key=JSON.stringify([view,pane.preset,pane.canvas.clientWidth,pane.canvas.clientHeight]);
     // Context recovery recreates label materials and resets sprite scales even
     // when the camera is unchanged. Reapply position/scale in that case.
     const labelMaterial=pane.atomLabels?.[0]?.label.sprite.material;
@@ -378,7 +398,7 @@ class StructureViews {
   captureScene() {
     const pane=this.panes[this.active];
     this.commitResize(pane);
-    return Object.freeze({scene:this.scene,preset:pane.preset,fov:pane.viewer.fov,view:pane.viewer.getView().slice(),
+    return Object.freeze({scene:this.scene,preset:pane.preset,fov:pane.viewer.fov,view:cameraView(pane.viewer),
       width:pane.canvas.clientWidth,height:pane.canvas.clientHeight,
       pixelRatio:pane.canvas.querySelector('canvas').width/pane.canvas.clientWidth});
   }
@@ -432,6 +452,8 @@ class StructureViews {
       if (pane.element.hidden) { pane.stale = true; continue; }
       const viewer = pane.viewer, previous = viewer.getView();
       const initialize = !pane.ready;
+      const wrapped = Boolean(options.wrap);
+      const wrapChanged = !initialize && pane.wrapped !== wrapped;
       this.setLighting(viewer, options.lighting);
       pane.drawingSelection=true;
       pane.markers=[];pane.markerShapes=[];pane.markerView=null;
@@ -485,7 +507,11 @@ class StructureViews {
       });
       this.prepareSelection(pane,frame,options,selected);
       pane.ready = true;
+      pane.wrapped = wrapped;
       if (reset || initialize) this.orient(pane, pane.preset);
+      // Folding periodic images moves the displayed bounds, so the old
+      // rotation center can lie far outside the cell. Refit once per toggle.
+      else if (wrapChanged) this.fit(pane);
       else {
         if (this.follow) previous.splice(0,3,-this.follow.x,-this.follow.y,-this.follow.z);
         viewer.setView(previous);

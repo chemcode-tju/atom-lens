@@ -2,15 +2,22 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 
 
-@interface SnapshotSaver : NSObject <NSApplicationDelegate>
+static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
+
+@interface SnapshotSaver : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @property NSStatusItem *statusItem;
 @property NSTask *connection;
 @property BOOL stopping;
+@property BOOL configuring;
+@property BOOL reconnecting;
 @property NSTextField *configField;
 @property NSComboBox *hostField;
 @property NSTextField *queueField;
-@property NSMenuItem *settingsItem;
+@property NSMenuItem *openItem;
+@property NSMenuItem *serversItem;
+@property NSMenuItem *quitItem;
 @property NSMenu *hostMenu;
+@property (copy) NSArray<NSDictionary *> *hosts;
 
 @end
 
@@ -21,40 +28,85 @@
     python = [python stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
     return [NSURL fileURLWithPath:python.length ? python : @"/usr/bin/python3"];
 }
-- (void)setStatus:(NSString *)title {
-    self.statusItem.button.title = title;
+- (NSURL *)atomLensURL {
+    // Prefer the app that supplied this helper's runtime when several copies are installed.
+    NSString *runtime = self.pythonURL.path;
+    NSRange resources = [runtime rangeOfString:@".app/Contents/Resources/" options:NSBackwardsSearch];
+    if (resources.location != NSNotFound) {
+        NSURL *app = [NSURL fileURLWithPath:[runtime substringToIndex:resources.location + @".app".length]];
+        if ([[NSBundle bundleWithURL:app].bundleIdentifier isEqualToString:AtomLensBundleIdentifier]) return app;
+    }
+    return [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:AtomLensBundleIdentifier];
+}
+- (void)openAtomLens:(id)sender {
+    NSURL *app = [self atomLensURL];
+    if (!app) return;
+    [NSWorkspace.sharedWorkspace openApplicationAtURL:app configuration:[NSWorkspaceOpenConfiguration configuration]
+        completionHandler:^(NSRunningApplication *application, NSError *error) {
+            if (!error) return;
+            dispatch_async(dispatch_get_main_queue(), ^{ [self showError:error.localizedDescription title:@"无法打开 Atom Lens"]; });
+        }];
+}
+- (NSMenuItem *)itemWithTitle:(NSString *)title action:(SEL)action {
+    NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:action keyEquivalent:@""];
+    item.target = self;
+    return item;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
-    self.statusItem = [[NSStatusBar systemStatusBar] statusItemWithLength:NSVariableStatusItemLength];
-    [self setStatus:@"结构快照 · 连接中"];
-    NSMenu *menu = [NSMenu new]; menu.autoenablesItems = NO;
-    self.settingsItem = [[NSMenuItem alloc] initWithTitle:@"添加独立连接…" action:@selector(configure:) keyEquivalent:@""];
-    self.settingsItem.target = self; [menu addItem:self.settingsItem];
+    self.statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
+    NSImage *icon = [NSImage imageWithSystemSymbolName:@"camera" accessibilityDescription:@"Atom Lens 保存助手"];
+    icon.template = YES;
+    self.statusItem.button.image = icon;
+    self.statusItem.button.imagePosition = NSImageOnly;
+    self.statusItem.button.accessibilityLabel = @"Atom Lens 保存助手";
+
+    NSMenu *menu = [NSMenu new];
+    menu.autoenablesItems = NO;
+    menu.delegate = self;
+    self.openItem = [self itemWithTitle:@"打开 Atom Lens" action:@selector(openAtomLens:)];
+    self.serversItem = [[NSMenuItem alloc] initWithTitle:@"远程保存" action:nil keyEquivalent:@""];
     self.hostMenu = [NSMenu new];
-    NSMenuItem *hostList = [[NSMenuItem alloc] initWithTitle:@"服务器" action:nil keyEquivalent:@""];
-    hostList.submenu = self.hostMenu; [menu addItem:hostList];
+    self.hostMenu.autoenablesItems = NO;
+    self.serversItem.submenu = self.hostMenu;
+    self.quitItem = [self itemWithTitle:@"退出保存助手" action:@selector(quitHelper:)];
+    [menu addItem:self.openItem];
     [menu addItem:[NSMenuItem separatorItem]];
-    NSMenuItem *quit = [[NSMenuItem alloc] initWithTitle:@"退出保存助手" action:@selector(quitHelper:) keyEquivalent:@""];
-    quit.target = self; [menu addItem:quit]; self.statusItem.menu = menu;
+    [menu addItem:self.serversItem];
+    [menu addItem:[NSMenuItem separatorItem]];
+    [menu addItem:self.quitItem];
+    self.statusItem.menu = menu;
+    [self menuNeedsUpdate:menu];
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ [self watch]; });
 }
-- (void)showHosts:(NSArray *)hosts {
+- (void)menuNeedsUpdate:(NSMenu *)menu {
+    self.openItem.enabled = [self atomLensURL] != nil;
+    self.openItem.toolTip = self.openItem.enabled ? nil : @"请先安装 Atom Lens。";
+    self.quitItem.enabled = !self.configuring;
     [self.hostMenu removeAllItems];
-    NSMutableArray *online = [NSMutableArray array];
-    for (NSDictionary *profile in hosts) {
+    NSUInteger connected = 0;
+    for (NSDictionary *profile in self.hosts) {
         BOOL ready = [profile[@"ready"] boolValue];
-        NSString *host = profile[@"host"];
-        if (ready) [online addObject:host];
-        NSString *mode = [profile[@"automatic"] boolValue] ? @"自动" : @"独立配置";
+        if (ready) connected++;
         NSString *status = ready ? @"已连接" : [profile[@"missing"] boolValue] ? @"未安装查看器" : @"未连接";
-        NSString *title = [NSString stringWithFormat:@"%@ · %@ · %@",host,mode,status];
-        NSMenuItem *item = [[NSMenuItem alloc] initWithTitle:title action:@selector(configure:) keyEquivalent:@""];
-        item.target = self; item.representedObject = profile; [self.hostMenu addItem:item];
+        NSString *title = [NSString stringWithFormat:@"%@ · %@", profile[@"host"], status];
+        NSMenuItem *item = [self itemWithTitle:title action:@selector(configure:)];
+        item.toolTip = [profile[@"automatic"] boolValue] ? @"Codex 自动识别 · 点击可设置独立连接" : @"点击可管理独立连接";
+        item.representedObject = profile;
+        item.enabled = !self.configuring;
+        [self.hostMenu addItem:item];
     }
-    NSString *summary = online.count==1 ? online.firstObject :
-        online.count ? [NSString stringWithFormat:@"%lu 台已连接",(unsigned long)online.count] : @"等待远程连接";
-    [self setStatus:[@"结构快照 · " stringByAppendingString:summary]];
+    NSString *summary;
+    if (connected) summary = [NSString stringWithFormat:@"%lu 台已连接", (unsigned long)connected];
+    else if (self.hosts.count) summary = @"未连接";
+    else if (self.hosts) summary = @"等待远程连接";
+    else summary = self.reconnecting ? @"正在重新连接…" : @"正在连接…";
+    self.serversItem.title = [@"远程保存 · " stringByAppendingString:summary];
+    if (self.hostMenu.numberOfItems) [self.hostMenu addItem:[NSMenuItem separatorItem]];
+    NSMenuItem *settings = [self itemWithTitle:self.configuring ? @"正在更新连接…" : @"添加独立连接…"
+        action:@selector(configure:)];
+    settings.enabled = !self.configuring;
+    [self.hostMenu addItem:settings];
 }
 - (id)runSetup:(NSDictionary *)request error:(NSString **)message {
     NSTask *task = [NSTask new]; NSPipe *output = [NSPipe pipe], *input = [NSPipe pipe];
@@ -89,11 +141,23 @@
         [self refreshHosts];
     }
 }
-- (void)showError:(NSString *)message {
-    NSAlert *alert = [NSAlert new]; alert.messageText = @"SSH 连接设置失败";
+- (void)showError:(NSString *)message title:(NSString *)title {
+    NSAlert *alert = [NSAlert new]; alert.messageText = title;
     alert.informativeText = message; [NSApp activateIgnoringOtherApps:YES]; [alert runModal];
 }
+- (void)applyConfiguration:(NSDictionary *)request {
+    self.configuring = YES;
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
+        NSString *error = nil;
+        id result = [self runSetup:request error:&error];
+        dispatch_async(dispatch_get_main_queue(), ^{
+            self.configuring = NO;
+            if (!result) [self showError:error title:@"SSH 连接设置失败"];
+        });
+    });
+}
 - (void)configure:(id)sender {
+    if (self.configuring) return;
     NSDictionary *old = [sender representedObject];
     NSAlert *alert = [NSAlert new]; alert.messageText = @"独立 SSH 连接设置";
     alert.informativeText = @"Codex 活跃的远程主机会自动识别。需要固定连接或自定义队列路径时，在这里单独配置该服务器。";
@@ -122,24 +186,19 @@
     [NSApp activateIgnoringOtherApps:YES];
     NSModalResponse choice=[alert runModal];
     if (custom && choice==NSAlertThirdButtonReturn) {
-        NSString *error;
-        if (![self runSetup:@{@"action":@"remove",@"config":old[@"config"],@"host":old[@"host"]} error:&error]) [self showError:error];
+        [self applyConfiguration:@{@"action":@"remove",@"config":old[@"config"],@"host":old[@"host"]}];
         return;
     }
     if (choice != NSAlertFirstButtonReturn) return;
     NSDictionary *request=@{@"action":@"install",@"config":self.configField.stringValue,@"host":self.hostField.stringValue,@"queue":self.queueField.stringValue};
-    self.settingsItem.enabled=NO;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY,0), ^{
-        NSString *error; id installed=[self runSetup:request error:&error];
-        dispatch_async(dispatch_get_main_queue(), ^{
-            self.settingsItem.enabled=YES;
-            if (!installed) [self showError:error];
-        });
-    });
+    [self applyConfiguration:request];
 }
 - (void)configEntered:(id)sender { [self refreshHosts]; }
-- (void)quitHelper:(id)sender { self.stopping = YES; [self.connection terminate]; [NSApp terminate:nil]; }
-- (void)applicationWillTerminate:(NSNotification *)notification { self.stopping = YES; [self.connection terminate]; }
+- (void)quitHelper:(id)sender { [NSApp terminate:sender]; }
+- (void)applicationWillTerminate:(NSNotification *)notification {
+    self.stopping = YES;
+    if (self.connection.running) [self.connection terminate];
+}
 - (NSString *)save:(NSData *)data name:(NSString *)name language:(NSString *)language {
     BOOL english = [language isEqualToString:@"en"];
     [NSApp activateIgnoringOtherApps:YES];
@@ -198,7 +257,8 @@
                             NSDictionary *message = [NSJSONSerialization JSONObjectWithData:line options:0 error:nil];
                             if (![message isKindOfClass:NSDictionary.class]) continue;
                             if ([message[@"kind"] isEqual:@"hosts"]) {
-                                dispatch_async(dispatch_get_main_queue(), ^{ [self showHosts:message[@"hosts"]]; }); continue;
+                                dispatch_async(dispatch_get_main_queue(), ^{ self.hosts = message[@"hosts"]; });
+                                continue;
                             }
                             NSString *identifier = message[@"id"];
                             if (![message[@"kind"] isEqual:@"snapshot"] || ![identifier isKindOfClass:NSString.class] || ![[NSUUID alloc] initWithUUIDString:identifier]) continue;
@@ -214,7 +274,10 @@
                 [task waitUntilExit];
             }
             self.connection = nil;
-            dispatch_async(dispatch_get_main_queue(), ^{ [self setStatus:@"结构快照 · 未连接"]; });
+            dispatch_async(dispatch_get_main_queue(), ^{
+                self.hosts = nil;
+                self.reconnecting = YES;
+            });
             if (!self.stopping) [NSThread sleepForTimeInterval:5];
         }
     }
