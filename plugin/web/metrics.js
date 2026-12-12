@@ -104,12 +104,20 @@
       for(let j=0;j<3;j++)xyz[i+j]=matrix[3*j]*x+matrix[3*j+1]*y+matrix[3*j+2]*z+b[j];
     }
   }
-  function coordinates(frame,indices){
+  // LAMMPS coordinates are stored relative to xlo/ylo/zlo for display.
+  // Comparisons must use one coordinate system even when the cell moves.
+  const zero=[0,0,0];
+  function position(frame,i){
+    const {x,y,z}=frame.atoms[i],o=frame.origin||zero;
+    return [x+o[0],y+o[1],z+o[2]];
+  }
+  function coordinates(frame,indices,origin=zero){
+    const offset=(frame.origin||zero).map((x,k)=>x-origin[k]);
     const xyz=new Float64Array(3*indices.length);
     for(let k=0;k<indices.length;k++){
       const a=frame.atoms[indices[k]];
       if(!a||!Number.isFinite(a.x+a.y+a.z))throw Error('没有可用的原子坐标');
-      xyz[3*k]=a.x;xyz[3*k+1]=a.y;xyz[3*k+2]=a.z;
+      xyz[3*k]=a.x+offset[0];xyz[3*k+1]=a.y+offset[1];xyz[3*k+2]=a.z+offset[2];
     }
     return xyz;
   }
@@ -187,7 +195,7 @@
     const step=10**Math.floor(Math.log10(peak));
     return {positions,line,peak:Math.ceil(peak/step*2)*step/2};
   }
-  const api={Analysis,scope,correspondence,rotation,trace};
+  const api={Analysis,scope,correspondence,rotation,trace,fit,coordinates,position,nearestImages,idMap};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.StructureMetrics=api;
 })(typeof window!=='undefined'?window:globalThis);

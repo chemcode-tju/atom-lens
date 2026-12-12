@@ -21,6 +21,7 @@ from desktop_updates import DesktopUpdates
 from remote_bootstrap import codex_plugin_installed, find_codex, plugin_needs_link
 sys.path.insert(0, str(root / "plugin"))
 from server import localization_js, plugin_version, widget_html
+from desktop_link import SharedTabs, bridge_route, request_limit
 
 
 class DesktopHost(ThreadingHTTPServer):
@@ -44,6 +45,7 @@ class DesktopHost(ThreadingHTTPServer):
                       .replace(b"__ATOM_LENS_VERSION__", plugin_version.encode()))
         super().__init__(("127.0.0.1", port), DesktopHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
+        self.shared = SharedTabs(self.server_port, profiles_path.parent / "mcp-tabs" if profiles_path else None)
 
     def startup_state(self) -> dict:
         """List remembered connections once so the window can restore them independently."""
@@ -82,6 +84,7 @@ class DesktopHost(ThreadingHTTPServer):
         return {"restoredConnection": result} if result else {}
 
     def server_close(self) -> None:
+        self.shared.close()
         self.sessions.close()
         super().server_close()
 
@@ -160,7 +163,26 @@ class DesktopHandler(BaseHTTPRequestHandler):
         else:
             self.json_reply({"error": "Not found"}, 404)
 
+    def shared_call(self) -> None:
+        """A separate, tab-only capability. Never forward to desktop RPC."""
+        token = self.headers.get("X-Atom-Lens-Tab")
+        if (self.headers.get("Host") != self.server.origin.removeprefix("http://") or "Origin" in self.headers
+                or self.headers.get("Content-Type") != "application/json" or not token):
+            self.json_reply({"error": "Unauthorized"}, 403)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if not 0 < length <= request_limit:
+                raise ValueError("Invalid message length.")
+            request = json.loads(self.rfile.read(length))
+            self.json_reply(self.server.shared.call(request["name"], request["arguments"], token))
+        except (ValueError, TypeError, KeyError) as error:
+            self.json_reply({"error": str(error)}, 400)
+
     def do_POST(self) -> None:
+        if self.path == bridge_route:
+            self.shared_call()
+            return
         route = self.route()
         if route is None or self.headers.get("X-Atom-Lens") != "desktop" or not self.headers.get("Content-Type", "").startswith("application/json"):
             self.json_reply({"error": "Unauthorized"}, 403)
@@ -173,6 +195,13 @@ class DesktopHandler(BaseHTTPRequestHandler):
             sessions = self.server.sessions
             if route == "state":
                 result = {**sessions.state(), "preferences": self.server.viewer_preferences()}
+            elif route == "share-tab":
+                result = self.server.shared.share()
+            elif route == "unshare-tab":
+                self.server.shared.revoke(request["session"])
+                result = {}
+            elif route == "sync-tab":
+                result = self.server.shared.sync(request)
             elif route == "player-pin":
                 result = self.server.preferences.update(playerPinned=request.get("pinned"))
             elif route == "appearance":

@@ -1,0 +1,116 @@
+# 用 Codex 操作 Atom Lens
+
+[属性和轨迹指南](property-analysis.md) · [安装与依赖](installation.md) · [MCP 工具定义](../plugin/viewer_schema.py)
+
+插件、桌面应用和无界面查询共用解析、属性、拟合和时间序列代码。以下命令适用于本次源码构建。先让 Codex 使用对应版本的 Atom Lens 插件，旧版插件和已打开的旧会话不会自动增加工具。
+
+本地预览时，在已有改动的仓库根目录运行 `python3 install.py` 可安装这份源码中的插件。安装会更新当前账户的 Codex 插件配置。只想试用桌面分析时，直接打开预览应用即可。如果使用已经安装到「应用程序」的同版 Mac 包，优先从应用内安装，后续更新可共用运行时。
+
+## 先选入口
+
+| 场景 | 操作 |
+| --- | --- |
+| 在 Codex 侧栏打开文件 | Mac 版 **打开与连接 → Codex 插件… → 安装到 Codex**，重新打开聊天。从源码安装见 [README](../README.zh-CN.md#快速安装)。远程聊天在相应服务器上安装或更新插件。 |
+| 继续分析桌面已打开的标签页 | 在当前标签页点 **显示 → 共享给 Codex…** 并确认。让同机、同一用户下的本地插件调用 `list_shared_structures`，再使用返回的 `session`。点 **Codex ×**、关闭标签页或关闭应用即可撤销。 |
+| 只要数值结果 | 给 `inspect_structure` 或 `analyze_structure` 提供插件所在机器上的文件绝对路径。直接模式需要 Node.js 18.13+，可用 `STRUCTURE_VIEWER_NODE` 指定可执行文件。有界面的会话直接在查看器里计算。 |
+
+桌面共享默认关闭。共享后本机同一账户下的客户端可以读取该标签页的结构和轨迹、查询属性、调整画面和获取快照。每个标签页使用独立的临时访问凭据。共享接口只接受本轨迹内的参考帧。远程 Codex 插件不会通过这条本机连接发现你的 Mac 标签页。要比较不同文件，请在插件所在主机上用授权的路径打开侧栏会话。
+
+### 可以直接对 Codex 说
+
+- “列出我共享的 Atom Lens 标签页。检查当前轨迹有哪些逐原子属性和帧属性，告诉我列宽和单位。”
+- “打开 property-wave.extxyz，按 charge 着色并固定在 ±0.45 e，只显示 upper 层，用箭头表示 forces。返回一张带色标的透明 PNG。”
+- “保持我选中的原子，按选择顺序绘制距离、角度或二面角。列出极值对应的帧号，再跳到最大值所在帧。”
+- “统计每一帧 `site` 等于 `bridge` 的原子数，检查它们的配位数。再切换到桥位数量最多的那一帧。”
+- “用第 1 帧做参考，在第 21 帧寻找 Cu 邻居发生交换的原子，截断半径 3.05 Å。列出新增和失去的邻居数，再按新增数着色。”
+
+## 工具与完成状态
+
+工具通过 [MCP Apps](https://apps.extensions.modelcontextprotocol.io/api/documents/overview.html) 的侧栏资源和结构化结果通信。以 `tools/list` 中的输入约束为准。每段 JSON 都是相应工具的参数。替换示例路径和会话标识，帧号、原子行号、视口、参考帧和体数据通道从 1 开始。`offset` 是从 0 开始的分页偏移。原子 `ids` 是文件中的标识符，按字符串输入。
+
+1. `open_structure_path` 打开文件或目录，配套文件放进 `companions`。返回 `session`。如果有初始 `scene`，还会返回 `ticket`。目录存在多个候选时，先在侧栏选定数据。
+2. `get_structure_state` 传 `session` 检查 `connection`、`state.ready`、`revision` 和当前场景。发送下一次修改时可携带 `expectedRevision`，防止覆盖期间用户改变的状态。
+3. 会话模式的 `inspect_structure`、`analyze_structure`、`control_structure` 和 `render_structure` 先返回 `queued`。用同一 `session` 和 `ticket` 再调 `get_structure_state`。`queued` 与 `running` 仍在处理，`applied` 表示界面已确认，`failed` 时查看 `error`。切勿把入队当成执行成功。`pending` 时需等侧栏挂载，`stale` 时先恢复该标签页。失联或关闭后重新获取会话。
+4. 结果在 `structuredContent.result`，PNG 同时出现在 `content` 的图像项里。及时取出图像，后续渲染会替换旧预览。会话在内存中保留最近 24 项命令，空闲一小时过期。路径模式直接返回结果，无需查票据。
+
+### 查字段与取样
+
+`inspect_structure` 可以按 `fieldOffset` 查看更多字段。只查询需要的列。遇到多种格式可先查该文件实际提供的字段。
+
+```json
+{
+  "path": "/absolute/path/property-wave.extxyz",
+  "frame": 9,
+  "selection": {"ids": ["31", "33"]},
+  "fields": ["charge", "forces", "forces:z", "local_order", "energy", "@frame/energy"],
+  "indexAll": true,
+  "limit": 2
+}
+```
+
+`forces` 在取样时返回原始向量，在标量映射或统计时取模长。`forces:x`、`forces:y`、`forces:z` 取单个分量。数字列支持 `mean`、`min`、`max`、`sum`、`rms`、`count`。内置键包括 `@element`、`@index`、`@position:x`、`@cn`、`@gained`、`@lost`、`@deltaCN`、`@displacement`。原始列名以 `@` 开头时再加一个 `@`。字段区分大小写。
+
+### 计算曲线
+
+`analyze_structure` 下例按帧重新筛选上层并计算平均电荷。若要跟踪同一批原子，用外层 `selection` 指定初始帧的原子。可以同时提供固定选择与动态筛选。直接查询数值时使用 `path`，也可替换为 `session` 以显示曲线。会话查询加 `"show": false` 可保留原画面。结果太长时用 `offset` 和 `limit` 分页，`stats` 基于全段有效数据。
+
+```json
+{
+  "path": "/absolute/path/property-wave.extxyz",
+  "analysis": {
+    "kind": "property", "field": "charge", "op": "mean",
+    "filter": {"field": "layer", "equals": "upper"},
+    "first": 1, "last": 41, "step": 1
+  }
+}
+```
+
+| `analysis.kind` | 常用参数 |
+| --- | --- |
+| `property` | 数值列用 `field` 和 `op` 指定统计量。字符串列可用 `"field": "layer", "op": "count", "category": "upper"` 逐帧统计上层原子数。 |
+| `geometry` | 在外层 `selection.indices` 中按测量顺序给出 2、3 或 4 个原子。`periodic` 控制最近镜像。 |
+| `rdf` | `a`、`b`、`rMax`、`bins`。选择限制中心组。检查 `bulk` 后再解读纵轴。 |
+| `rmsd`、`rmsf` | `reference` 或 `referencePath`，统计组 `scope`、拟合组 `align`、`mode`、`pbcMode`。蛋白质 MD 支持 `whole` 重接主链。 |
+| `alignment`、`trails` | 刚体、平移或原始坐标比较。可指定显式原子对 `pairs`。路径选择 1–64 个原子。 |
+| `neighbors`、`section` | 邻居分析给出每个原子的配位数、变化和最多 64 个邻居明细。`section` 接收下文的平面定义，并返回所用坐标系。 |
+| `water`、`contacts`、`volume` | 水离子候选、局部接触、体数据平面平均。`axis` 取 0、1、2 表示 a、b、c。 |
+
+### 控制界面和导出
+
+`control_structure` 只修改传入的场景项。`mapping`、`overlays`、`selection` 在传入时整体替换。传 `"mapping": {}`、`"overlays": []`、`"selection": {"clear": true}`、`"clearSection": true` 或 `"clearTrails": true` 可分别清除。
+
+```json
+{
+  "session": "<session>",
+  "scene": {
+    "frame": 9, "panel": "map", "orientation": "xy", "cell": false, "fit": true,
+    "mapping": {
+      "color": {"field": "charge", "palette": "coolwarm", "min": -0.45, "max": 0.45},
+      "size": {"field": "local_order", "small": 0.52, "large": 0.84},
+      "vector": {"field": "forces", "scale": 2.3, "every": 1},
+      "filter": {"field": "layer", "equals": "upper"}
+    }
+  }
+}
+```
+
+比较两帧，沿 (112) 方向取 3.5 Å 厚的截面。`section.normal` 是三个 Miller 指数，改用 `cartesian` 时输入笛卡尔法向量。
+
+查询截面原子时，`analyze_structure` 的 `analysis.coordinateSpace` 在窗口中默认用 `display`，包含 Wrap 和消漂移效果。按文件路径计算时默认用 `source` 原始坐标。若仅希望应用周期折回，两种入口均可指定 `wrapped`。截面计数先于属性筛选和隐藏操作，可用窗口的 `sectionCount` 核对整帧结果。
+
+```json
+{
+  "session": "<session>",
+  "scene": {
+    "frame": 21, "selection": {"indices": [31, 32, 38]},
+    "overlays": [{"frame": 1, "mode": "rigid", "scope": "all", "periodic": true}],
+    "mapping": {"color": {"field": "@displacement"}},
+    "section": {"normal": [1, 1, 2], "basis": "hkl", "width": 3.5, "guide": true},
+    "panel": "slice", "orientation": "section", "fit": true
+  }
+}
+```
+
+`scene` 还可设置视口、相机、鼠标模式、播放、元素隐藏、选区样式、蛋白质链与配体、邻域、配位、水离子和体数据。参考 [完整场景定义](../plugin/viewer_schema.py)。
+
+用 `render_structure` 请求 `{"session":"<session>","dpi":300,"legend":true,"transparent":true}`。图像超过 3.5 MB 时调低 DPI 或使用导出窗口。`control_structure` 的 `scene.exportDialog` 与 `scene.exportSettings` 可预填图像或动画选项，保存由用户在导出窗口确认。工具没有任意脚本执行、SSH 账户管理或改写输入轨迹的接口。

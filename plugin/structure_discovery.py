@@ -7,7 +7,10 @@ candidate_limit = 32
 header_limit = 8192
 metadata_limit = 1048576
 related_parent_limit = 2
+mac_directory_timeout = 4.0
+mac_pending_limit = 4
 
+from concurrent.futures import Future, TimeoutError as FutureTimeout
 from pathlib import Path
 from typing import Any
 import json
@@ -15,7 +18,9 @@ import os
 import re
 import shlex
 import stat
+import sys
 import tempfile
+import threading
 
 from file_snapshot import binary_read_flags
 from path_access import StructurePaths, is_vasp_grid
@@ -46,7 +51,7 @@ def prefix(path: Path, limit: int = header_limit) -> str:
         return data.decode("utf-8", errors="replace")
 
 
-def files_in(directory: Path) -> list[Path]:
+def _list_files(directory: Path) -> list[Path]:
     result = []
     with os.scandir(safe_path(directory)) as entries:
         for index, entry in enumerate(entries):
@@ -57,6 +62,46 @@ def files_in(directory: Path) -> list[Path]:
             if entry.is_file() and "archive" not in Path(entry.path).resolve().parts:
                 result.append(Path(entry.path))
     return sorted(result, key=lambda path: path.name.casefold())
+
+
+_scans: dict[Path, Future[list[Path]]] = {}
+_scans_lock = threading.Lock()
+_folder_message = "暂时无法读取文件夹。请在“文件 → 打开”中选择计算文件夹，或同时选择轨迹与配套文件。"
+
+
+def _scan_directory(directory: Path, pending: Future[list[Path]]) -> None:
+    """Keep a macOS folder access prompt out of the foreground RPC loop."""
+    try:
+        entries = _list_files(directory)
+    except Exception as error:
+        pending.set_exception(error)
+    else:
+        pending.set_result(entries)
+    finally:
+        with _scans_lock:
+            _scans.pop(directory, None)
+
+
+def files_in(directory: Path) -> list[Path]:
+    """A single-file grant may leave scandir waiting for a separate folder grant."""
+    if sys.platform != "darwin":
+        return _list_files(directory)
+    directory = safe_path(directory)
+    with _scans_lock:
+        pending = _scans.get(directory)
+        if pending is None:
+            if len(_scans) >= mac_pending_limit:
+                raise ValueError(_folder_message)
+            pending = _scans[directory] = Future()
+            try:
+                threading.Thread(target=_scan_directory, args=(directory, pending), daemon=True).start()
+            except RuntimeError:
+                _scans.pop(directory, None)
+                raise
+    try:
+        return pending.result(timeout=mac_directory_timeout)
+    except (FutureTimeout, PermissionError) as error:
+        raise ValueError(_folder_message) from error
 
 
 def format_of(path: Path) -> str | None:

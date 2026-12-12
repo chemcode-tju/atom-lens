@@ -54,7 +54,8 @@
       local=StructureContext.environment(shown,settings.neighborhood);
       if(local)shown=StructureContext.localFrame(shown,local);
     }
-    return Object.freeze({frame:shown,options:Object.freeze({...settings,display,ions,local,cn:coordination})});
+    const labData=settings.lab?StructureFieldRender.build(frame,shown,settings.lab):null;
+    return Object.freeze({frame:shown,options:Object.freeze({...settings,display,ions,local,cn:coordination,labData})});
   }
   const api={settings,build,transform,lights,lightingFor};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StructureScene=api;

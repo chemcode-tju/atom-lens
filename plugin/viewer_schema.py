@@ -1,0 +1,179 @@
+"""Model-visible Atom Lens operations. Validate the same schema we publish.
+
+Input is data only. No command accepts source code, arbitrary DOM selectors,
+a download URL, a credentials field or a filesystem destination.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+Schema = dict[str, Any]
+
+
+def record(fields: Schema, *required: str, description: str = "") -> Schema:
+    result: Schema = {"type": "object", "properties": fields, "additionalProperties": False}
+    if required:
+        result["required"] = list(required)
+    if description:
+        result["description"] = description
+    return result
+
+
+def choice(*values: str) -> Schema:
+    return {"type": "string", "enum": list(values)}
+
+
+def array(items: Schema, maximum: int, minimum: int = 0) -> Schema:
+    return {"type": "array", "items": items, "maxItems": maximum, "minItems": minimum}
+
+
+def number(low: float, high: float, integer: bool = False) -> Schema:
+    return {"type": "integer" if integer else "number", "minimum": low, "maximum": high}
+
+
+def validate(value: Any, schema: Schema, name: str = "arguments") -> None:
+    """Small closed subset of JSON Schema used by the stdio and desktop hosts."""
+    kind = schema["type"]
+    if kind == "object" and isinstance(value, dict):
+        for key in schema.get("required", []):
+            if key not in value:
+                raise ValueError(f"Missing {name}.{key}")
+        for key, nested in value.items():
+            if key not in schema["properties"]:
+                raise ValueError(f"Unknown {name} field: {key}")
+            validate(nested, schema["properties"][key], f"{name}.{key}")
+        return
+    if kind == "array" and isinstance(value, list) and schema["minItems"] <= len(value) <= schema["maxItems"]:
+        for index, item in enumerate(value):
+            validate(item, schema["items"], f"{name}[{index}]")
+        return
+    if kind == "string" and isinstance(value, str):
+        if ("enum" not in schema or value in schema["enum"]) and len(value) <= schema.get("maxLength", 512) and "\x00" not in value:
+            return
+    if kind == "boolean" and isinstance(value, bool):
+        return
+    if (kind == "integer" and type(value) is int) or (kind == "number" and type(value) in (int, float)):
+        if schema["minimum"] <= value <= schema["maximum"] and math.isfinite(value) and value in schema.get("enum", [value]):
+            return
+    raise ValueError(f"Invalid {name} ({kind})")
+
+
+boolean = {"type": "boolean"}
+text = {"type": "string", "maxLength": 256}
+path = {"type": "string", "maxLength": 4096}
+session_id = {**text, "description": "Opaque session returned by open_structure_path."}
+scalar = number(-1e100, 1e100)
+positive = number(1e-12, 1e12)
+index = number(1, 1_000_000_000, True)
+count = number(0, 1_000_000_000, True)
+field = {**text, "description": "Case-sensitive column, vector norm or component (forces:z), @frame/energy, @position:x, @cn, @lost, @gained, @deltaCN, @displacement, @index or @element."}
+bounds = {"field": field, "min": scalar, "max": scalar}
+filter_rule = record({**bounds, "equals": text}, "field", description="Inclusive numeric bounds or exact category match.")
+cutoff = number(.000001, 100)
+neighbors = {"cutoff": cutoff, "neighbor": text}
+scope = choice("all", "selected", "heavy", "ca", "backbone", "protein")
+mode = choice("raw", "translate", "rigid")
+selection = record({
+    "indices": array(index, 10000), "ids": array(text, 10000), "elements": array(text, 118),
+    "chains": array(text, 128), "residues": array(text, 512), "residueIds": array(text, 2048),
+    "names": array(text, 512), "filter": filter_rule, "expand": choice("atom", "residue", "molecule", "chain"),
+    "clear": boolean, **neighbors,
+}, description="One-based atom indices in measurement order OR string IDs. Additional conditions intersect. Empty object selects all real atoms.")
+mapping = record({
+    "color": record({**bounds, "palette": choice("auto", "viridis", "coolwarm", "magma", "gray")}, "field"),
+    "size": record({**bounds, "small": number(.05, 10), "large": number(.05, 10)}, "field"),
+    "vector": record({"field": field, "scale": positive, "every": index}, "field"),
+    "filter": filter_rule, **neighbors
+}, description="Replace property styling. An empty mapping resets the four channels.")
+section = record({"normal": array(scalar, 3, 3), "basis": choice("cartesian", "hkl"), "mode": choice("slab", "above", "below"),
+                  "origin": choice("center", "zero"), "offset": scalar, "width": positive, "guide": boolean},
+                 "normal", description="Plane offset and full thickness in Å, relative to the atom extent center unless origin=zero.")
+alignment = {"mode": mode, "scope": scope, "periodic": boolean, "match": choice("identity", "order", "none"),
+             "pairs": array(array(index, 2, 2), 10000)}
+overlay = record({"frame": index, "path": path, "hidden": boolean, **alignment},
+                 description="Exactly one reference frame or absolute structure path. Fit the reference onto the current frame. Pairs are one-based.")
+sample = {"first": index, "last": index, "step": index, "periodic": boolean}
+dpi = {**number(96, 600, True), "enum": [96, 150, 300, 600]}
+export_settings = record({
+    "format": choice("png", "jpeg", "pdf", "mp4", "mov", "gif"), "dpi": dpi,
+    "legend": boolean, "crop": boolean, "transparent": boolean, "freeze": boolean,
+    "edge": {**number(0, 3840, True), "enum": [0, 1280, 1920, 2560, 3840]},
+    "first": index, "last": index, "step": index, "fps": number(1, 120, True)
+}, description="Prefill an export dialog for user review. Images use dpi/crop/transparent. Movies use edge/first/last/step/fps/freeze. No file is saved.")
+query = record({
+    "kind": choice("property", "geometry", "rdf", "rmsd", "rmsf", "trails", "neighbors", "alignment", "section", "water", "volume", "contacts"),
+    "field": field, "op": choice("mean", "min", "max", "sum", "rms", "count"),
+    "category": {**text, "description": "Count atoms with this exact string value per frame. For categorical fields, use op=count."},
+    "filter": filter_rule, "timeAxis": choice("time", "frame"), "reference": index,
+    "referencePath": path, "scope": scope, "align": scope, "mode": mode, "match": choice("identity", "order"),
+    "pairs": alignment["pairs"],
+    "pbcMode": {**choice("raw", "nearest", "whole"),
+                "description": "RMSD/F only. Choose raw coordinates, nearest reference image or reconnect periodic protein chains. Defaults to whole for protein MD, raw otherwise."},
+    "a": text, "b": text, "bins": number(1, 4096, True), "rMax": cutoff, "section": section,
+    "coordinateSpace": {**choice("source", "wrapped", "display"),
+                        "description": "Section only. Defaults to display for mounted sessions (including Wrap and drift correction) and source for paths. Use wrapped for cell-wrapped source coordinates."},
+    "channel": index, "axis": number(0, 2, True), **sample, **neighbors,
+}, "kind", description="Geometry uses 2–4 ordered atoms. Frame ranges inclusive. RDF uses a/b element symbols, radius in Å. channel is 1-based. axis 0/1/2 is a/b/c.")
+style = {"style": choice("sphere", "stick", "ballstick", "cartoon", "ribbon", "trace"),
+         "palette": choice("jmol", "rasmol", "vesta"), "scale": number(.05, 5), "labels": boolean}
+scene = record({
+    "frame": index, "selection": selection, "mapping": mapping, "section": section, "clearSection": boolean,
+    "overlays": array(overlay, 8), "trails": record(sample), "clearTrails": boolean, **style,
+    "selectedStyle": record({**style, "visible": boolean}), "resetStyles": boolean, "hiddenElements": array(text, 118),
+    "layout": choice("single", "dual", "quad"), "orientation": choice("xy", "xz", "yz", "bottom", "right", "back", "perspective", "section"),
+    "light": choice("studio", "matte", "gloss", "side", "depth"), "fit": boolean, "focus": boolean,
+    "camera": array(number(-1e8, 1e8), 10, 8), "pane": number(1, 4, True),
+    "mouse": choice("select", "rotate", "zoom", "pan"), "wrap": boolean, "hbonds": boolean, "cell": boolean,
+    "measurePbc": boolean,
+    "protein": record({"color": choice("chain", "structure", "sequence", "element"), "chain": text,
+                       "ligands": boolean, "sidechains": boolean, "water": boolean, "hydrogens": boolean, "whole": boolean}),
+    "neighborhood": record({"enabled": boolean, "radius": number(.5, 20), "only": boolean, "water": boolean, "fixed": boolean}),
+    "ions": record({"enabled": boolean, "cutoff": number(1, 2), "only": boolean}),
+    "coordination": record({"enabled": boolean, "element": text, "side": choice("top", "bottom", "both", "all"),
+                            "axis": number(0, 2, True), "bulk": number(1, 100, True), "filter": count, "only": boolean, **neighbors}),
+    "volume": record({"channel": index, "level": scalar, "opacity": number(.1, 1), "visible": boolean, "both": boolean,
+                      "guide": boolean, "atoms": boolean, "fine": boolean, "axis": number(0, 2, True), "plane": count,
+                      "view": choice("slice", "mean")}),
+    "playback": record({"play": boolean, "speed": {**positive, "enum": [.25, .5, 1, 2, 5, 10, 20]},
+                        "fps": number(1, 120, True), "step": number(1, 10000, True), "loop": boolean}),
+    "panel": choice("map", "plot", "compare", "slice", "particles", "types", "cell", "sequence", "coordination",
+                    "ions", "metrics", "volume", "closed"),
+    "exportDialog": choice("image", "animation"), "exportSettings": export_settings,
+}, description="Scene patch. Frame, atom, pane and reference indices are one-based. Style applies globally, selectedStyle only to the selection. Paths must be user-authorized.")
+revision = {"expectedRevision": count}
+target = {"session": session_id, "path": path, "companions": array(path, 31), "frame": index, "selection": selection,
+          "offset": count, "limit": number(1, 1024, True), **revision}
+read = {"readOnlyHint": True, "openWorldHint": False, "destructiveHint": False}
+
+
+def descriptor(name: str, title: str, description: str, schema: Schema, *, edits_view: bool = False) -> Schema:
+    return {"name": name, "title": title, "description": description, "inputSchema": schema,
+            "annotations": {**read, "readOnlyHint": not edits_view}, "_meta": {"ui": {"visibility": ["model"]}}}
+
+
+tools = [
+    descriptor("inspect_structure", "Inspect atoms and fields",
+               "Discover fields, cell, atom IDs, protein chains and a bounded property sample. Use either a path (headless) or a viewer session. Selections and fields are optional. Atom indices are one-based.",
+               record({**target, "fields": array(field, 16), "fieldOffset": count, "indexAll": boolean})),
+    descriptor("analyze_structure", "Analyze a structure or trajectory",
+               "Calculate a property series, geometry, coordination changes, RDF, RMSD/F, contacts or trails. Supply path for a direct result or session for a live plot. Poll get_structure_state with the returned ticket. Use offset/limit for more samples.",
+               record({**target, "analysis": query, "show": boolean}, "analysis"), edits_view=True),
+    descriptor("control_structure", "Control an open Atom Lens viewer",
+               "Apply a typed view patch to a specific live session. Replaces supplied selection, mapping, layers or slice. Opens export dialogs only. Check the ticket with get_structure_state before claiming success.",
+               record({"session": session_id, "scene": scene, **revision}, "session", "scene"), edits_view=True),
+    descriptor("render_structure", "Render the current structure",
+               "Queue an in-memory PNG including analysis layers. Optional dpi, numeric color legend, crop and transparency. Retrieve via get_structure_state with its ticket. Default preview up to 1280 px. Use the export dialog for larger than 3.5 MB.",
+               record({"session": session_id, "crop": boolean, "transparent": boolean, "legend": boolean,
+                       "dpi": dpi, **revision}, "session")),
+    descriptor("get_structure_state", "Read an Atom Lens session",
+               "Get the last acknowledged viewer state and optional ticket result or PNG. Queued and running commands have not been confirmed.",
+               record({"session": session_id, "ticket": text}, "session")),
+]
+by_name = {tool["name"]: tool for tool in tools}
+sync_tool = {
+    "name": "structure_session_sync", "title": "Sync Atom Lens viewer", "description": "Mounted widget only.",
+    "inputSchema": record({"session": session_id, "client": text, "state": {"type": "object"},
+                           "ack": {"type": "object"}, "close": boolean}, "session", "client"),
+    "annotations": read, "_meta": {"ui": {"visibility": ["app"]}},
+}

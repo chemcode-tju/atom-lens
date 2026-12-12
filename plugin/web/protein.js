@@ -611,6 +611,10 @@
       // addAtoms remaps the source bond indices for this subset. Cartoon
       // tessellation mutates its working copy, never the frame-store atoms.
       const label=cartoon&&!nucleic&&['O1','OT1'].includes(atom.name)?'O':atom.atom;
+      if(rule.sizeFactor){
+        if(style.stick)style.stick.radius*=rule.sizeFactor;
+        if(style.cartoon)style.cartoon.thickness*=rule.sizeFactor;
+      }
       atoms.push({...atom,index,atom:label,chain:atom.segment??atom.chain,hetflag:polymer?false:atom.hetflag,style});indices.push(index);
     }
     segmentCartoons(atoms,rules);

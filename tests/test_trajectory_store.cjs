@@ -12,8 +12,20 @@ async function main(){
   for(const i of [119,48,6,95,0])assert.equal((await store.get(i)).frame.atoms[0].x,i);
   assert.equal(store.cache.size,3);assert(!store.cache.has(48));
   assert.equal((await store.get(48)).text,frame(48)); // exact refetch after eviction
+  const stream=store.seriesReader(117,1);
+  for(let i=0;i<=117;i++)assert.equal((await stream(i)).text,frame(i),'Multi-byte UTF-8 and CRLF must survive batch splitting');
+  assert.equal(store.cache.size,3);
   const limited=await local(blob,'sample.xyz',{maxBytes:1});
   await limited.scan(()=>{});await limited.get(8);assert.equal(limited.cache.size,1);
+  const wide='1\nProperties=species:S:1:pos:R:3:tensor:R:100\nH 0 0 0'+' 1'.repeat(100)+'\n';
+  const stages=new FrameStore('extra.extxyz',{count:2,complete:true,modelNumbers:[10,20]},{maxBytes:4600});
+  stages.put(0,wide,false);stages.put(1,wide,false);
+  assert.equal(stages.cache.size,2);
+  const materialized=await stages.get(1);
+  assert.equal(materialized.frame.modelNumber,20);
+  assert(materialized.bytes>wide.length*2+512+1024+799);
+  assert.equal(stages.cache.size,1);
+  assert.equal(stages.bytes,materialized.bytes);
   const broken=await local(new Blob([frame(0),'broken trailing frame']),'x.xyz');
   assert.equal(broken.count,1);await assert.rejects(broken.scan(()=>{}));
   assert.equal((await broken.get(0)).frame.atoms.length,1);
@@ -61,6 +73,29 @@ async function main(){
   for(let i=28;i>=21;i--)assert.equal((await buffered.get(i)).frame.atoms[0].x,i);
   await buffered.prefetch(0,-1);
   assert.equal(batches.length,3,'Reverse playback does not prefetch before frame zero');
+  const seriesCalls=[];
+  const large=host('pass.extxyz',async args=>{
+    const from=args.offset/100;
+    seriesCalls.push([from,args.frameLimit]);
+    assert.equal(args.version,'stable');
+    // The transport can return fewer frames than requested due to a byte budget.
+    const count=Math.min(11,args.frameLimit);
+    return {text:Array.from({length:count},(_,k)=>frame(from+k)).join('')};
+  },{offsets:Array.from({length:137},(_,i)=>100*i),text:frame(0),nextOffset:13700,version:'stable',eof:true},{maxFrames:2});
+  const read=large.seriesReader(98,1);
+  for(let i=0;i<=98;i++)assert.equal((await read(i)).frame.atoms[0].x,i);
+  assert.equal(seriesCalls.length,9);
+  assert(seriesCalls.every(([from,n])=>from+n<=99&&n<=32));
+  assert.equal(large.cache.size,2);
+  const sparse=large.seriesReader(136,10);
+  await sparse(110);await sparse(120);
+  assert.deepEqual(seriesCalls.slice(-2),[[110,1],[120,1]]);
+  let done;
+  const disposable=new FrameStore('pass.xyz',{count:10,complete:true,readMany:()=>new Promise(resolve=>{done=resolve;})});
+  const interrupted=disposable.seriesReader(9,1)(0);
+  disposable.dispose();done([frame(0)]);
+  await assert.rejects(interrupted,/关闭/);
+  assert.equal(disposable.cache.size,0);
   const vaspHeader='Cu\n1\n10 0 0\n0 10 0\n0 0 10\nCu\n1\n';
   const vasp=host('XDATCAR',async args=>({text:vaspHeader+Array.from({length:args.frameLimit},(_,i)=>`Direct configuration= ${i+2}\n${(i+1)/10} 0 0\n`).join('')}),
     {offsets:[0,100,200],headerOffsets:[0,0,0],text:vaspHeader+'Direct configuration= 1\n0 0 0\n',nextOffset:300,eof:true});

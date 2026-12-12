@@ -296,6 +296,20 @@ class StructureViews {
     this.fit(pane);
   }
   setOrientation(preset) { this.orient(this.panes[this.active], preset); this.activate(this.active); }
+  refitForControls() {
+    const pane=this.panes[this.active];
+    if(this.layout==='single'&&pane?.ready&&!this.comparison&&pane.fitBounds&&atFittedView(pane))
+      this.fit(pane,pane.fitBounds);
+  }
+  faceNormal(normal) {
+    const pane=this.panes[this.active],view=pane.viewer.getView();
+    view.splice(4,4,...StructureLayers.orientation(normal));
+    pane.viewer.setProjection('orthographic');
+    pane.preset='xy';
+    pane.viewer.setView(view);
+    pane.element.querySelector('.view-title').textContent=StructureI18n.translate('截面',StructureI18n.language);
+    this.fit(pane);this.activate(this.active);
+  }
   pan(pane,dx,dy) {
     const viewer=pane.viewer, view=cameraView(viewer);
     const center={x:-view[0],y:-view[1],z:-view[2]}, screen=viewer.modelToScreen(center);
@@ -324,8 +338,15 @@ class StructureViews {
     const pinned=this.layout==='single'&&owner?.getElementById?.('pin-player')?.getAttribute('aria-pressed')==='true';
     const inset=pinned?Math.min(height*.3,(owner.getElementById('bottom-toolbar')?.offsetHeight||0)+16):0;
     const selection=owner?.getElementById?.('atom-panel');
-    const top=this.layout==='single'&&width<940&&selection?.classList.contains('near')&&!selection.hidden?
-      Math.min(height*.47,selection.offsetTop+selection.offsetHeight+6):0;
+    const legend=owner?.getElementById?.('lab-legend');
+    let top=0;
+    if(this.layout==='single'){
+      const fittedWidth=Math.min(width,(height-inset)*halfX/Math.max(.001,halfY))/1.15;
+      if(legend&&!legend.hidden&&legend.offsetLeft+legend.offsetWidth+8>(width-fittedWidth)/2)
+        top=Math.min(height*.2,legend.offsetTop+legend.offsetHeight+4);
+      if(selection&&!selection.hidden&&(width<940||selection.offsetWidth>width*.31))
+        top=Math.max(top,Math.min(height*.40,selection.offsetTop+selection.offsetHeight+6));
+    }
     const usable=Math.max(1,height-inset-top),aspect=width/usable;
     const distance = pane.preset === "perspective" ? Math.max(halfY, halfX/aspect)*height/usable/Math.tan(Math.PI/18) + halfZ : Math.max(halfX, halfY*aspect)/Math.tan(Math.PI/9);
     view.splice(0, 4, ...center.map(n => -n), 150 - Math.max(5, distance)*1.15);
@@ -459,8 +480,11 @@ class StructureViews {
       return {atom,radius:rule.markerRadius??(rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*(rule.scale??options.scale)*(rule.style==='ballstick'?.45:1))};
     });
     pane.measureShapes=[];
-    if(selected.length>=2&&selected.length<=4)for(let j=1;j<selected.length;j++) {
-      if(visible(selected[j-1])&&visible(selected[j]))pane.measureShapes.push(pane.viewer.addLine({start:frame.atoms[selected[j-1]],end:frame.atoms[selected[j]],color:'#087d79',linewidth:2}));
+    if(selected.length>=2&&selected.length<=4){
+      const image=options.measurePbc?StructureFields.image(frame,true):undefined;
+      const edges=StructureSelection.links(frame.atoms,selected,image);
+      for(const {from,to,start,end,dashed} of edges)if(visible(from)&&visible(to))
+        pane.measureShapes.push(pane.viewer.addLine({start,end,dashed,dashLength:.12,gapLength:.08,color:'#087d79',linewidth:2}));
     }
   }
   get cellColor() { return this.dark ? "#c6cbd2" : "#333333"; }
@@ -534,6 +558,7 @@ class StructureViews {
   prepareModel(frame,options,rules) {
     const groups=new Map(),palettes=new Map(),lines=[];
     const molecular=frame.bonded?[]:null;
+    const styles=options.labData?.colors||options.labData?.sizes?[]:null;
     let assignBonds=false;
     this.visibleIndices=[];
     for(let index=0;index<rules.length;index++){
@@ -541,7 +566,7 @@ class StructureViews {
       if(!rule.visible)continue;
       const {elem,x,y,z}=frame.atoms[index];
       const highlight=rule.color??options.ions?.marks.get(index);
-      const key=rule.style+'|'+rule.palette+'|'+rule.scale+'|'+elem+'|'+(highlight??'');
+      const key=styles?null:rule.style+'|'+rule.palette+'|'+rule.scale+'|'+elem+'|'+(highlight??'');
       let group=groups.get(key);
       if(!group){
         if(!palettes.has(rule.palette))palettes.set(rule.palette,StructureAppearance.palette(rule.palette,$3Dmol.elementColors));
@@ -549,9 +574,10 @@ class StructureViews {
         const color=highlight??palettes.get(rule.palette)[symbol]??0xff1493;
         const radius=StructureAppearance.radius(symbol)*(rule.scale??options.scale);
         const style=rule.style==='sphere'?{sphere:{radius,color}}:rule.style==='stick'?{stick:{radius:.16,color}}:{sphere:{radius:radius*.45,color},stick:{radius:.10,color}};
-        group={style,members:new Set()};
+        if(style.stick&&rule.sizeFactor)style.stick.radius*=rule.sizeFactor;
+        group={style,members:styles?null:new Set()};
         if(options.ions?.marks.has(index)&&elem==='O')style.sphere={radius:rule.markerRadius,color};
-        groups.set(key,group);
+        if(!styles)groups.set(key,group);
         if(rule.style!=='sphere')assignBonds=true;
       }
       this.visibleIndices.push(index);
@@ -559,14 +585,15 @@ class StructureViews {
         molecular.push({...frame.atoms[index],index,style:{...group.style}});
         continue;
       }
-      group.members.add(lines.length);
+      if(styles)styles.push(group.style);
+      else group.members.add(lines.length);
       lines.push(`${elem} ${x} ${y} ${z}`);
     }
     if(molecular){
       StructureProtein.visibleConnectivity(molecular,rules,frame.atoms.length);
       return {atoms:molecular};
     }
-    return {xyz:`${lines.length}\n\n${lines.join("\n")}\n`,groups,assignBonds};
+    return {xyz:`${lines.length}\n\n${lines.join("\n")}\n`,groups,styles,assignBonds};
   }
   render(frame, options, selected, reset) {
     const extentChanged=proteinExtentChanged(this.latest?.[1],options);
@@ -592,12 +619,13 @@ class StructureViews {
         else {rule.color=this.dark?0x535e69:0xc2cad0;rule.scale*=.6;}
       }
     }
+    if(options.labData)StructureFieldRender.apply(options.labData,rules);
     if(selected.length>256){
       for(const i of selected){
         if(!rules[i])continue;
         // A large selection is painted without thousands of extra rings.
         // The displayed CN must continue to match its color key.
-        if(cn?.active[i]&&(options.coordination.filter==null||options.coordination.filter===cn.counts[i]))
+        if(options.labData?.colors||cn?.active[i]&&(options.coordination.filter==null||options.coordination.filter===cn.counts[i]))
           rules[i].scale*=1.08;
         else rules[i].color=StructureSelection.selectionColor;
       }
@@ -625,6 +653,7 @@ class StructureViews {
     };
     for(const index of this.visibleIndices)includePoint(frame.atoms[index],rules[index].scale??options.scale);
     vertices.forEach(includePoint);
+    const extras=options.labData?StructureFieldRender.prepare(options.labData,frame,this.visibleIndices,rules,this.dark,includePoint):null;
     if(options.volume&&vertices.length&&this.visibleIndices.length<10000){
       const points=vertices.map(a=>[a.x,a.y,a.z]);
       for(const i of this.visibleIndices){
@@ -655,10 +684,15 @@ class StructureViews {
           model.addAtoms(modelData.atoms);
           model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
         } else {
-          const {xyz,groups,assignBonds}=modelData;
+          const {xyz,groups,styles,assignBonds}=modelData;
           const model = viewer.addModel(xyz, "xyz", {assignBonds});
-          model.selectedAtoms({}).forEach((atom,index)=>{atom.index=index;});
-          viewer.setStyle({},{});
+          model.selectedAtoms({}).forEach((atom,index)=>{
+            atom.index=index;
+            // Continuous fields may give every atom its own RGB and radius.
+            // Assign in one linear pass instead of one selection per style.
+            if(styles)atom.style=styles[index];
+          });
+          if(!styles)viewer.setStyle({},{});
           // 3Dmol checks index arrays linearly for every atom. Set membership
           // keeps each style pass linear, including for large water boxes.
           for(const {style,members} of groups.values()){
@@ -667,6 +701,7 @@ class StructureViews {
           model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
         }
       }
+      if(extras)StructureFieldRender.draw(viewer,extras);
       if(options.volume)StructureIsoSurface.draw(viewer,frame,options.volume);
       if(options.volume?.plane){
         const {axis,depth}=options.volume.plane;

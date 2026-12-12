@@ -185,6 +185,10 @@ class RPCClient:
                 stream.close()
 
 
+def local_worker_command() -> list[str]:
+    return [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
+
+
 class DesktopSessions:
     def __init__(self) -> None:
         self.lock = threading.RLock()
@@ -237,7 +241,7 @@ class DesktopSessions:
             program = "from pathlib import Path; import runpy; runpy.run_path(str(Path.home()/'.local/share/atom-lens/backend/native/desktop_worker.py'), run_name='__main__')"
             command = [*ssh_command(profile), shlex.join([result["python"], "-X", "utf8", "-B", "-u", "-c", program])]
         else:
-            command = [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
+            command = local_worker_command()
         candidate: RPCClient | None = RPCClient(command)
         try:
             capabilities = candidate.call("initialize", timeout=reconnect_timeout_seconds if reconnect else rpc_timeout_seconds)
@@ -304,12 +308,35 @@ class DesktopSessions:
         for identifier in identifiers:
             self.disconnect(identifier)
 
+    def _recover_local_worker(self, identifier: str, old: RPCClient) -> RPCClient:
+        """Restart only on a new local open. Never replay an old token or an export."""
+        candidate = RPCClient(local_worker_command())
+        try:
+            capabilities = candidate.call("initialize", timeout=reconnect_timeout_seconds)
+            with self.lock:
+                item = self.connections.get(identifier)
+                if self.closed or not item or item["remote"]:
+                    raise ValueError("连接已关闭，请重新打开文件")
+                if item["client"] is not old:
+                    return item["client"]
+                item["client"] = candidate
+                item["concurrentIndex"] = capabilities.get("atomLensConcurrentIndex") is True
+                candidate = None
+            old.close()
+            return item["client"]
+        finally:
+            if candidate is not None:
+                candidate.close()
+
     def call(self, identifier: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
         with self.lock:
             connection = self.connections.get(identifier)
             if not connection:
                 raise ValueError("连接已关闭，请重新打开文件")
             client = connection["client"]
+        if (not connection["remote"] and method == "tools/call" and params.get("name") == "open_structure_path"
+                and (client.disconnected.is_set() or client.process.poll() is not None)):
+            client = self._recover_local_worker(identifier, client)
         # An inactive server's slow request must not block the local worker.
         if method == "tools/call" and params.get("name") == "structure_media_export":
             arguments = params.get("arguments", {})

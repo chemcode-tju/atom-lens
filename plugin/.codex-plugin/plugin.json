@@ -1,7 +1,7 @@
 {
   "name": "structure-viewer",
   "version": "0.13.4",
-  "description": "Atom Lens: atomic structures and trajectories in the Codex sidebar on Mac, from local files or a connected server.",
+  "description": "Open, analyze and render atomic structures in Codex. Map custom properties, plot trajectories and control explicitly shared Atom Lens tabs.",
   "author": {
     "name": "liyang-tju"
   },
@@ -9,8 +9,8 @@
   "mcpServers": "./.mcp.json",
   "interface": {
     "displayName": "Atom Lens",
-    "shortDescription": "原子结构与轨迹查看、选择与测量",
-    "longDescription": "View atomic structures and MD trajectories in the Codex sidebar. Open local Mac files or files on a connected server, select atoms, measure geometry, and export snapshots and animations. Formerly Structure Viewer.",
+    "shortDescription": "原子结构、属性映射与轨迹分析",
+    "longDescription": "Inspect files, plot geometry, RDF, RMSD or custom extxyz fields, and align structures. Apply colors, filters, vectors and slices, then request a PNG or prepare a movie export. Work in the Codex sidebar or with a desktop tab you choose to share. Formerly Structure Viewer.",
     "category": "Education & Research",
     "capabilities": [
       "Interactive",

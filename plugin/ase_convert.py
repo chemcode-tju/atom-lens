@@ -52,7 +52,7 @@ def frame_text(atoms: Atoms) -> str:
               (("atom_type", "type"), ("atom_name", "atomtypes"), ("residue", "residuenames"), ("residue_id", "residuenumbers"), ("charge", "initial_charges"))
               if source in atoms.arrays and atoms.arrays[source].ndim == 1]
     properties = "species:S:1:pos:R:3:mass:R:1" + (":id:I:1" if identifiers is not None else "")
-    properties += "".join(f":{name}:S:1" for name, _ in extras)
+    properties += "".join(f":{name}:{'R' if name == 'charge' else 'S'}:1" for name, _ in extras)
     origin = " ".join(str(value) for value in atoms.info.get("cell_origin", [0, 0, 0]))
     lines = [str(len(atoms)), f'Lattice="{lattice}" Properties={properties} pbc="{periodic}" cell_origin="{origin}"']
     for index, (symbol, position, mass) in enumerate(
@@ -60,7 +60,8 @@ def frame_text(atoms: Atoms) -> str:
     ):
         coordinates = " ".join(f"{value:.12g}" for value in position)
         identifier = f" {int(identifiers[index])}" if identifiers is not None else ""
-        extra = "".join(f" {json.dumps(str(values[index]))}" for _, values in extras)
+        extra = "".join(f" {values[index]}" if name == "charge" else f" {json.dumps(str(values[index]))}"
+                        for name, values in extras)
         lines.append(f"{symbol} {coordinates} {mass:.12g}{identifier}{extra}")
     return "\n".join(lines) + "\n"
 

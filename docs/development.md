@@ -13,6 +13,10 @@ macOS 与 Windows 独立 App、Codex 侧栏插件和 Linux 远程后端共用核
 | `native/Installer.m` / `packaging/build_macos.py` | 可选本地插件安装器与内置运行环境的 DMG 构建 |
 | `native/windows/` / `packaging/build_windows.py` | Windows 原生文件面板与窗口宿主，以及带运行时的 NSIS 安装包构建 |
 | `plugin/` | MCP 服务、格式解析、导出和 WebGL 界面。独立应用和 Codex 均由 server.widget_html() 生成查看器 |
+| `plugin/web/fields.js` · `layers.js` · `series.js` | 属性与映射、参考层和截面、时间序列和 RDF。桌面、MCP 侧栏与直接查询共用数值实现 |
+| `plugin/web/workbench.js` · `lab-charts.js` · `field-render.js` | 分析面板的状态、图表交互、三维图层及导出 |
+| `plugin/viewer_schema.py` · `viewer_sessions.py` · `desktop_link.py` | [MCP 控制](mcp.md)的类型约束、状态与确认、桌面单标签页共享 |
+| `plugin/analysis_service.py` · `analysis_worker.cjs` · `web/structure-query.js` | 通过受限文件句柄读取指定数据，在 Node.js 或会话内运行同一套查询 |
 | `.agents/plugins/marketplace.json` | 仓库市场清单 |
 | `native/` | 可选的 Mac 保存助手与 SSH 导出队列连接 |
 | `examples/` | 小型结构及配套文件示例 |
@@ -28,6 +32,8 @@ macOS 与 Windows 独立 App、Codex 侧栏插件和 Linux 远程后端共用核
 python3 -m unittest discover -s tests -p 'test_*.py'
 for test in tests/test_*.cjs; do node "$test" || exit 1; done
 ```
+
+安装 ASE、NumPy 和 Node.js 18.13+ 后，Python 回归还会执行斜晶胞下的独立参考测试。浏览器验收需要 Chrome 和可由 Node 加载的 Playwright。用 `node tests/browser_mcp.cjs` 验证真实 STDIO 服务、侧栏会话、文档样例、图层及 300 DPI 图像。安装 FFmpeg 后可用 `ATOM_LENS_TEST_MOVIE=1 node tests/browser_mcp.cjs` 检查 MP4 编码，结果保存在 `output/playwright/analysis/`。
 
 动画测试需要可用的 FFmpeg/ffprobe。安装器测试在临时目录中检查完整运行包、缺失资源、重复安装和失败恢复，不修改用户真实 Codex 配置。
 

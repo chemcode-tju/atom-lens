@@ -86,10 +86,11 @@ def prepare_package(source: Path, staged: Path, python: Path, *, shared_runtime:
     environment["PYTHONUTF8"] = "1"
     environment["PYTHONDONTWRITEBYTECODE"] = "1"
     for key in ("STRUCTURE_VIEWER_ASE_PYTHON", "STRUCTURE_VIEWER_MDA_PYTHON",
-                "STRUCTURE_VIEWER_GMX", "STRUCTURE_VIEWER_FFMPEG", "GMXLIB"):
+                "STRUCTURE_VIEWER_GMX", "STRUCTURE_VIEWER_FFMPEG", "STRUCTURE_VIEWER_NODE", "GMXLIB"):
         if os.environ.get(key):
             environment[key] = os.environ[key]
-    for key, program in (("STRUCTURE_VIEWER_FFMPEG", "ffmpeg"), ("STRUCTURE_VIEWER_GMX", "gmx")):
+    for key, program in (("STRUCTURE_VIEWER_FFMPEG", "ffmpeg"), ("STRUCTURE_VIEWER_GMX", "gmx"),
+                         ("STRUCTURE_VIEWER_NODE", "node")):
         if key not in environment and (executable := shutil.which(program)):
             environment[key] = executable
     config_path.write_text(json.dumps(config, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")

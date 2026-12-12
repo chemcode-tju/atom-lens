@@ -37,10 +37,16 @@
 
 ## 结构分析预览
 
-当前源码版在结构详情里增加了四项工具。已发布的 v0.0.2 安装包暂未包含这些功能。
+**把自己的指标直接画在原子上。** 用源码版打开 [41 帧 Cu 样例](examples/property-wave.extxyz)，进入 **显示 → 属性与分析**。按 `charge` 着色，用 `local_order` 调整半径，用 `forces` 画箭头，把 `layer` 筛选为 `upper`。在直方图上拖选数值范围，可以[跟踪同一个原子](docs/images/analysis-charge.png)，也可以逐帧重新筛选。
+
+[![按电荷着色、按局域指标调整大小、叠加力矢量的 Cu 表层](docs/images/analysis-properties.png)](docs/property-analysis.md)
+
+样例是为演示设计的合成数据。下列分析工具和 [Codex MCP 控制](docs/mcp.md)随源码提供，已发布的 v0.0.2 安装包暂未包含这些功能。
 
 | 想看什么 | 怎么操作 |
 | --- | --- |
+| 哪一帧发生了键角变化？ | [按顺序选择 2–4 个原子](docs/property-analysis.md)，绘制距离、夹角或有符号二面角曲线，点击曲线跳转到相应帧。 |
+| 哪些原子发生了移动？ | 叠加并对齐多个结构，显示位移矢量和跨周期的运动轨迹。输入法向量或晶面指数查看截面。 |
 | 铜表面哪里发生重构？ | [按配位数着色](docs/images/analysis-copper.png)，点击直方图筛选位点，复制对应原子编号和坐标。 |
 | 金属中心周围有哪些残基？ | [展开 5 Å 邻域](docs/images/analysis-site.png)，联动查看完整残基、附近水分子与序列。 |
 | 哪一帧、哪个原子变化最大？ | [点击 RMSD 或 RMSF 曲线](docs/images/analysis-rmsd.png)跳到对应帧或选中原子。拟合组与统计组可以分开选择。 |

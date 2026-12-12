@@ -5,7 +5,6 @@
   const $=id=>document.getElementById(id);
   const ui=s=>StructureI18n.translate(s,StructureI18n.language);
   const format=x=>Number(x.toPrecision(4)).toString();
-  const yieldTask=()=>new Promise(resolve=>setTimeout(resolve,0));
   class MetricPanel {
     constructor(app){
       this.app=app;this.canvas=$('metric-chart');
@@ -69,34 +68,13 @@
       try{
         if(!Number.isInteger(ref)||ref<0||ref>=store.count)throw Error('参考帧超出范围');
         if(!Number.isInteger(stride)||stride<1||stride>=store.count)throw Error('步长至少应覆盖两帧');
-        const {frame:reference}=await store.get(ref);
-        if(ticket!==this.ticket)return;
-        const needsSelected=measure==='selected'||(align==='selected'&&mode!=='raw');
-        const mapped=needsSelected?StructureMetrics.correspondence(current,reference,selected):[];
-        const ids=StructureMetrics.scope(reference,measure,mapped);
-        const fit=align==='same'?ids:StructureMetrics.scope(reference,align,mapped);
-        if(mode==='rigid'&&fit.length&&fit.length<3)throw Error('刚体拟合至少需要 3 个原子，请扩大拟合组或改用仅平移');
-        const analysis=new StructureMetrics.Analysis(reference,{measure:ids,align:fit,mode,periodic});
-        const rmsd=[],frames=[],times=[];
-        let last=performance.now();
-        for(let i=0;i<store.count;i+=stride){
-          frameIndex=i;
-          const {frame}=await store.get(i);
-          if(this.ticket!==ticket)return;
-          rmsd.push(analysis.add(frame));frames.push(i);
-          times.push(/^GROMACS /.test(frame.info?.source_format||'')?Number(frame.info?.time):NaN);
-          if(performance.now()-last>42){
-            this.progress=rmsd.length+' / '+Math.ceil(store.count/stride);
-            this.draw();await yieldTask();
-            if(this.ticket!==ticket)return;
-            last=performance.now();
-          }
-        }
-        const timed=times.every((t,i)=>Number.isFinite(t)&&(!i||t>times[i-1]));
-        const model=store.source.modelNumbers;
-        const axis=timed?times:frames.map(i=>model?.[i]??i+1);
-        this.result={reference,ids,frames,rmsd,rmsf:analysis.fluctuations(),axis,model:!!model,timed,
-          breaks:analysis.breaks,ref,fit:mode==='raw'?0:fit.length,periodic,mode,stride,measure,align};
+        const result=await StructureSeries.analyze(store,current,selected,
+          {kind:'rmsd',reference:ref+1,step:stride,scope:measure,align,mode,periodic},{
+            cancelled:()=>this.ticket!==ticket,
+            frame:index=>{frameIndex=index;},
+            progress:(n,total)=>{this.progress=n+' / '+total;this.draw();}
+          });
+        if(ticket===this.ticket)this.result=result.metricsResult;
       }catch(error){
         if(this.ticket!==ticket)return;
         this.message=(this.progress?'#'+(frameIndex+1)+' · ':'')+ui(error.message);
@@ -108,7 +86,7 @@
     cursor(){
       if(this.hover!=null)return this.hover;
       const r=this.result;
-      if(this.mode==='rmsd')return Math.max(0,Math.min(r.frames.length-1,Math.round(this.app.index/r.stride)));
+      if(this.mode==='rmsd')return Math.max(0,Math.min(r.frames.length-1,Math.round((this.app.index-r.frames[0])/r.stride)));
       const i=this.app.selection.at(-1);
       if(i==null)return 0;
       const atom=this.app.frame.atoms[i];
@@ -154,7 +132,8 @@
           '计算前请确认拓扑和轨迹的原子顺序一致':'计算相对参考帧的 RMSD 和各原子的 RMSF');
       $('metric-value').textContent='';
       const info=$('metric-info');
-      info.textContent=r?this.message||(r.breaks?'主链存在断点 · '+r.breaks:r.ids.length+' 个原子 · '+r.rmsd.length+' 帧'):'';
+      info.textContent=r?this.message||[r.external?ui('外部参考结构'):'',
+        r.breaks?ui('主链存在断点 · '+r.breaks):ui(r.ids.length+' 个原子 · '+r.rmsd.length+' 帧')].filter(Boolean).join(' · '):'';
       if(r)this.plot();
     }
     plot(){
@@ -181,7 +160,7 @@
         ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();
         ctx.fillText(format(v),left-7,yy+3);
       }
-      const xname=rmsd?(r.timed?'ps':ui(r.model?'模型':'帧')):ui('统计组序号');
+      const xname=rmsd?(r.timed?r.timeUnit||ui('时间'):ui(r.model?'模型':'帧')):ui('统计组序号');
       ctx.textAlign='left';ctx.fillText('Å',6,top+3);ctx.fillText(format(axis(0)),left,h-5);
       ctx.textAlign='right';if(n>1)ctx.fillText(format(axis(n-1)),right,h-5);
       ctx.textAlign='center';ctx.fillText(xname,(right+left)/2,h-5);
@@ -194,14 +173,14 @@
       ctx.strokeStyle=muted;ctx.lineWidth=1;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(px,top);ctx.lineTo(px,bottom);ctx.stroke();
       ctx.setLineDash([]);ctx.fillStyle=text;ctx.beginPath();ctx.arc(px,py,3.5,0,Math.PI*2);ctx.fill();
       const atom=rmsd?null:r.reference.atoms[r.ids[k]];
-      const label=rmsd?(r.timed?format(axis(k))+' ps · #'+(r.frames[k]+1):'#'+axis(k)):
+      const label=rmsd?(r.timed?format(axis(k))+' '+r.timeUnit+' · #'+(r.frames[k]+1):'#'+axis(k)):
         [atom.chain,atom.residue&&atom.residue+atom.resid,atom.name||atom.elem,'#'+(r.ids[k]+1)].filter(Boolean).join(' ');
       $('metric-value').textContent=label+' · '+values[k].toFixed(4)+' Å';
     }
     async copy(){
       const r=this.result;if(!r)return;
-      const common=[r.ref+1,r.measure,r.ids.length,r.mode,r.align,r.fit,r.periodic||'none',r.stride];
-      const lines=[(this.mode==='rmsd'?['frame',r.timed?'time_ps':r.model?'model':'index','RMSD_A']:['position','reference_atom','RMSF_A'])
+      const common=[r.external?'external':r.ref+1,r.measure,r.ids.length,r.mode,r.align,r.fit,r.periodic||'none',r.stride];
+      const lines=[(this.mode==='rmsd'?['frame',r.timed?'time'+(r.timeUnit?'_'+r.timeUnit:''):r.model?'model':'index','RMSD_A']:['position','reference_atom','RMSF_A'])
         .concat(['reference_frame','group','atoms','transform','fit_group','fit_atoms','pbc','stride']).join('\t')];
       const values=this.data();
       for(let i=0;i<values.length;i++){

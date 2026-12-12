@@ -45,6 +45,10 @@ async function saveMedia(id,host,prefix){
 let animationHost=null,animationBusy=false,animationCancelled=false;
 $('animation-export').onclick=async()=>{
   if(!doc||!views)return;
+  const data=views.scene.options.labData;
+  $('animation-legend').parentElement.hidden=!StructureSnapshot.hasScale(views.scene);
+  $('animation-freeze').parentElement.hidden=!(StructureSnapshot.hasScale(views.scene)||data?.sizeDomain||data?.arrowStats);
+  animationHost=null;
   stop();$('animation-start').value=1;$('animation-end').value=doc.count;
   $('animation-rate').value=playback.fps;$('animation-stride').value=playback.step;
   $('animation-name').value=$('filename').textContent.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_ .()\-]/gu,'_')+'-trajectory';
@@ -65,17 +69,25 @@ $('animation-save').onclick=async()=>{
   const encodedRate=format==='gif'?100/Math.max(1,Math.round(100/rate)):rate;
   const exportDoc=doc,generation=readGeneration;
   let job;const settings=sceneSettings(),capture=views.captureScene();
+  const edge=Number($('animation-edge').value);
+  const dpi=edge?96*edge/Math.max(capture.width,capture.height):96;
+  const legend=$('animation-legend').checked&&!$('animation-legend').parentElement.hidden;
+  const lab=settings.lab&&$('animation-freeze').checked?
+    {...settings.lab,mapping:StructureFieldRender.freeze(settings.lab.mapping,capture.scene.options.labData)}:settings.lab;
   animationBusy=true;animationCancelled=false;$('animation-save').disabled=true;$('animation-fields').disabled=true;$('animation-close').textContent='取消导出';
   try{
     job=await mediaCall({action:'begin',kind:'animation',name,fps:encodedRate});
     let count=0,total=Math.floor((end-start)/stride)+1;
+    const read=exportDoc.seriesReader?.(end,stride)??(i=>exportDoc.get(i));
     for(let index=start;index<=end;index+=stride){
       if(animationCancelled)throw Error('已取消导出');
       if(doc!==exportDoc||readGeneration!==generation)throw Error('结构文件在导出期间改变，请重新导出');
-      const record=await exportDoc.get(index);
+      const record=await read(index);
       if(doc!==exportDoc||readGeneration!==generation)throw Error('结构文件在导出期间改变，请重新导出');
-      const scene=StructureScene.build(record.frame,settings);
-      const image=await StructureSnapshot.capture(views,{dpi:96,crop:false,transparent:false,format:'png'},{...capture,scene});
+      const scene=StructureScene.build(record.frame,lab?{...settings,lab:{...lab,index}}:settings);
+      const issue=scene.options.labData?.errors?.[0];
+      if(issue)throw Error(StructureI18n.translate('帧',StructureI18n.language)+' '+(index+1)+' · '+issue);
+      const image=await StructureSnapshot.capture(views,{dpi,crop:false,transparent:false,format:'png',legend,encodeOnly:true},{...capture,scene});
       await uploadMedia(job.id,image.bytes,()=>animationCancelled);
       $('animation-result').textContent=`渲染 ${++count} / ${total}`;
       await new Promise(resolve=>setTimeout(resolve,0));

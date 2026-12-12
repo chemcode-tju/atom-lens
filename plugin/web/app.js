@@ -191,7 +191,9 @@ function describeSelection(atoms,indices) {
   const first=atoms[indices[0]];
   const identity=a=>a.kind?[a.chain,a.residue+a.resid,a.name].filter(Boolean).join(" · "):null;
   title.textContent=single?identity(first)||`${first.elem} #${indices[0]+1}`:group?`已选 ${count}`:'';
-  measurement.textContent=single||group?'':StructureSelection.measure(atoms,indices);
+  const pbc=views.scene?.options.measurePbc;
+  measurement.textContent=single||group?'':StructureSelection.measure(frameData.atoms,indices,StructureFields.image(frameData,pbc));
+  measurement.title=pbc?'按最近周期镜像测量':'按原始坐标测量';
   if(single){
     if(panel.dataset.kind!=='atom'){
       list.replaceChildren(...['X','Y','Z'].map(axis=>{
@@ -200,7 +202,7 @@ function describeSelection(atoms,indices) {
         pair.append(label,document.createTextNode(''));return pair;
       }),document.createTextNode('Å'));
     }
-    ['x','y','z'].forEach((axis,i)=>{list.children[i].lastChild.data=first[axis].toFixed(4);});
+    ['x','y','z'].forEach((axis,i)=>{list.children[i].lastChild.data=(first[axis]+(frameData.origin?.[i]??0)).toFixed(4);});
   }else{
     list.textContent=group?StructureSelection.formula(atoms,indices):
       indices.map(i=>identity(atoms[i])||`${atoms[i].elem} #${i+1}`).join('  →  ');
@@ -251,7 +253,17 @@ function syncDisplayControls(){
     if(control.type==="checkbox"){
       control.indeterminate=value==="mixed";
       control.checked=value===true;
-    }else control.value=String(value);
+    }else{
+      if(field==='scale'&&control.options){
+        const custom=control.querySelector('option[data-custom]');
+        if(custom&&custom.value!==String(value))custom.remove();
+        if(Number.isFinite(value)&&![...control.options].some(o=>o.value===String(value))){
+          const option=new Option(Number((value*100).toPrecision(5))+'%',String(value));
+          option.dataset.custom='';control.append(option);
+        }
+      }
+      control.value=String(value);
+    }
   }
   if(savedAtomicControls)syncProteinControls();
   if(!local&&frameData)populateElements();
@@ -342,6 +354,7 @@ async function go(index) {
   return navigationTask;
 }
 function discardDocument() {
+  StructureViewerSync.close();
   ionScope=null;
   $("ion-enabled").checked=$("ion-only").checked=false;
   $("ion-controls").hidden=$("ion-summary").hidden=$("ion-options").hidden=true;
@@ -463,7 +476,10 @@ window.addEventListener("message", event => {
     const result=message.params?.structuredContent;
     if(result?.host){hostName=result.host;$("path-host").textContent=`${hostName} 上的完整路径`;}
     if(result?.file || result?.choices)openSelectionResult(result);
-    else if(result?.browser&&!doc)$("path-dialog").showModal();
+    else if(result?.browser&&!doc){
+      browserSession=result.session;
+      $("path-dialog").showModal();
+    }
   }
   if (message.method === "notifications/resources/updated" && message.params?.uri === fileRef?.resourceUri) {
     // Keep this opening fixed. A growing source must not reset its index/camera.
@@ -704,6 +720,7 @@ request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "Atom
   .then(result => {
     concurrentIndex=result?.hostCapabilities?.atomLensConcurrentIndex===true;
     desktopTabs=result?.hostCapabilities?.atomLensTabs===true;
+    if(desktopTabs&&result?.hostCapabilities?.atomLensShareTab)StructureViewerSync.enableSharing();
     if(!desktopTabs){
       try{player.setPinned(localStorage.getItem('atomLens.playerPinned')==='true');}catch{}
     }
@@ -767,7 +784,11 @@ document.addEventListener("drop", event => {
   }
 });
 window.addEventListener("pagehide", () => { stop(); discardDocument(); });
-function snapshotOptions(){return {dpi:Number($("snapshot-dpi").value),format:$("snapshot-format").value,transparent:$("snapshot-transparent").checked,crop:$("snapshot-crop").checked};}
+function snapshotOptions(){
+  return {dpi:Number($("snapshot-dpi").value),format:$("snapshot-format").value,
+    transparent:$("snapshot-transparent").checked,crop:$("snapshot-crop").checked,
+    legend:!$("snapshot-legend").parentElement.hidden&&$("snapshot-legend").checked};
+}
 function syncSnapshotButton() {
   const button=$("snapshot-save");
   button.disabled=snapshotSaving||!snapshotHost||!snapshotData;
@@ -796,6 +817,7 @@ $("snapshot").onclick=async()=>{
   if(!views||!doc)return;stop();$("snapshot-name").value=$("filename").textContent.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_ .()\-]/gu,'_')+'-frame-'+(frameIndex+1);
   const ticket=++snapshotTicket;
   snapshotData=null;snapshotSaving=false;$("snapshot-controls").disabled=true;$("snapshot-preview").hidden=true;
+  $("snapshot-legend").parentElement.hidden=!StructureSnapshot.hasScale(views.scene);
   $("snapshot-dialog").showModal();snapshotHost=null;
   $("snapshot-result").textContent='';syncSnapshotButton();
   try {
@@ -812,7 +834,7 @@ $("snapshot").onclick=async()=>{
     $("snapshot-controls").disabled=false;updateSnapshotDestination();refreshSnapshot();
   }catch(error){if(ticket===snapshotTicket)$("snapshot-result").textContent=error.message;}
 };
-for(const id of ["snapshot-format","snapshot-dpi","snapshot-transparent","snapshot-crop"])$(id).onchange=()=>{
+for(const id of ["snapshot-format","snapshot-dpi","snapshot-transparent","snapshot-crop","snapshot-legend"])$(id).onchange=()=>{
   $("snapshot-transparent").disabled=$("snapshot-format").value!=='png';refreshSnapshot();
 };
 $("snapshot-close").onclick=()=>$("snapshot-dialog").close();
@@ -856,7 +878,15 @@ $("path-load").onclick=async()=>{
     const result=desktopTabs?await request('atomlens/open-path',args):await request('tools/call',{name:'open_structure_path',arguments:args});
     if(result.isError)throw Error(result.content?.find(c=>c.text)?.text||'打开失败');
     if(!result.structuredContent?.file && !result.structuredContent?.choices)throw Error('未返回结构文件');
-    $("path-dialog").close();if(!desktopTabs)await openSelectionResult(result.structuredContent);
+    $("path-dialog").close();
+    if(!desktopTabs){
+      const data=result.structuredContent;
+      // An MCP open without a path returned its session before the file picker.
+      // Keep that original handle so the caller can still control this view.
+      if(!doc&&browserSession)data.session=browserSession;
+      browserSession=undefined;
+      await openSelectionResult(data);
+    }
   }catch(e){$("path-error").textContent=e.message;}finally{$("path-load").disabled=false;}
 };
 $("structure-path").onkeydown=event=>{if(event.key==='Enter'){event.preventDefault();$("path-load").click();}};
@@ -873,8 +903,15 @@ function discoveryRow(item,index){
   row.ondblclick=()=>{radio.checked=true;$("discovery-open").click();};
   return row;
 }
+async function mountSelection(file,session){
+  const task=loadFile(file),generation=readGeneration;
+  await task;
+  if(generation===readGeneration&&session&&!desktopTabs)StructureViewerSync.connect(session);
+}
+let discoveredSession,browserSession;
 async function openSelectionResult(result){
-  if(result.file)return loadFile(result.file);
+  if(result.file)return mountSelection(result.file,result.session);
+  discoveredSession=result.session;
   discoveredChoices=result.choices||[];
   if(!discoveredChoices.length)return;
   $("discovery-path").textContent=result.directory||'';
@@ -888,7 +925,7 @@ $("discovery-options").onkeydown=event=>{
 $("discovery-close").onclick=()=>$("discovery-dialog").close();
 $("discovery-open").onclick=()=>{
   const choice=discoveredChoices[$("discovery-options").querySelector(':checked')?.value];
-  if(choice){$("discovery-dialog").close();loadFile(choice.file);}
+  if(choice){$("discovery-dialog").close();mountSelection(choice.file,discoveredSession);}
 };
 
 const headerMenus = [...document.querySelectorAll(".header-menu,.bottom-menu")];
@@ -902,6 +939,7 @@ function installPlayer(stage,bar) {
     pin.setAttribute('aria-pressed',String(pinned));
     pin.title=pinned?'取消固定工具栏':'固定工具栏';
     if(pinned)show();else delayHide();
+    if(typeof views!=='undefined')views?.refitForControls?.();
   }
   pin.onclick=()=>{
     setPinned(!pinned);

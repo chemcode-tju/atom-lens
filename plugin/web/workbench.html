@@ -1,0 +1,144 @@
+<section class="analysis-panel" id="workbench-panel" hidden>
+  <nav id="lab-nav" aria-label="分析工具">
+    <button data-lab="map" aria-pressed="true"><svg class="icon"><use href="#i-fields"/></svg>属性</button>
+    <button data-lab="plot" aria-pressed="false"><svg class="icon"><use href="#i-plot"/></svg>曲线</button>
+    <button data-lab="compare" aria-pressed="false"><svg class="icon"><use href="#i-overlay"/></svg>叠加</button>
+    <button data-lab="slice" aria-pressed="false"><svg class="icon"><use href="#i-slice"/></svg>切片</button>
+  </nav>
+  <div class="lab-page" id="lab-map">
+    <div class="lab-form">
+      <div class="lab-row">
+        <label for="lab-color">着色</label><select id="lab-color"></select>
+        <select id="lab-palette" aria-label="色阶"><option value="auto">自动色阶</option><option value="viridis">Viridis</option><option value="coolwarm">冷暖</option><option value="magma">Magma</option><option value="gray">灰度</option></select>
+      </div>
+      <div class="lab-row">
+        <label for="lab-size">大小</label><select id="lab-size"></select>
+        <div class="lab-pair"><input id="lab-small" type="number" min=".05" max="10" step=".05" value="0.5" aria-label="最小半径倍数" title="最小半径倍数"><span>–</span><input id="lab-large" type="number" min=".05" max="10" step=".05" value="1.65" aria-label="最大半径倍数" title="最大半径倍数"></div>
+      </div>
+      <div class="lab-row">
+        <label for="lab-vector">矢量</label><select id="lab-vector"></select>
+        <div class="lab-pair"><input id="lab-scale" type="number" placeholder="自动" min=".000001" step="any" title="矢量长度倍数" aria-label="矢量长度倍数"><span>间隔</span><input id="lab-every" type="number" min="1" step="1" value="1" aria-label="每隔几个可见原子绘制" title="每隔几个可见原子绘制"></div>
+      </div>
+      <div class="lab-row">
+        <label for="lab-filter">筛选</label><select id="lab-filter"></select>
+        <div class="lab-pair" id="lab-bounds"><input id="lab-min" type="number" step="any" placeholder="下限" aria-label="筛选下限"><span>–</span><input id="lab-max" type="number" step="any" placeholder="上限" aria-label="筛选上限"></div>
+        <select id="lab-equals" aria-label="分类值" hidden></select>
+        <input id="lab-category" type="text" list="lab-categories" placeholder="输入分类值" aria-label="分类值" hidden>
+        <datalist id="lab-categories"></datalist>
+      </div>
+      <div class="lab-inline" id="lab-cn-controls" hidden>
+        <label>截断 (Å)<input type="number" id="lab-cutoff" min=".001" max="100" step=".05" value="3.05"></label>
+        <label>邻居<select id="lab-neighbor"></select></label>
+      </div>
+      <div class="lab-inline" id="lab-relative" hidden>
+        <span id="lab-relative-name" class="lab-stat" data-no-i18n></span>
+        <button id="lab-change-ref">设置参考</button>
+      </div>
+    </div>
+    <div class="lab-preview">
+      <div class="lab-inline"><select id="lab-distribution" aria-label="分布属性"></select><span class="lab-stat" id="lab-stats" data-no-i18n></span>
+        <button id="lab-to-plot" title="绘制属性曲线" aria-label="绘制属性曲线" class="lab-icon"><svg class="icon"><use href="#i-plot"/></svg></button>
+      </div>
+      <div id="lab-histogram">
+        <canvas id="lab-hist" class="lab-canvas" aria-label="当前帧属性分布" title="点选柱形或拖动筛选范围，双击清除筛选" tabindex="0"></canvas>
+        <div id="lab-brush" hidden></div>
+      </div>
+      <div class="lab-inline">
+        <div class="lab-pair" id="lab-domain"><input id="lab-low" type="number" step="any" title="色阶下限" aria-label="色阶下限"><span>–</span><input id="lab-high" type="number" step="any" title="色阶上限" aria-label="色阶上限"></div>
+        <button id="lab-freeze" aria-pressed="false" title="固定当前颜色、大小与矢量的映射范围">固定范围</button>
+        <span class="lab-flex"></span><button id="lab-select">选中匹配项</button><button id="lab-reset">重置</button>
+      </div>
+    </div>
+  </div>
+  <div class="lab-page" id="lab-plot" hidden>
+    <div class="lab-form">
+      <div class="lab-inline">
+        <select id="lab-kind" aria-label="分析类型">
+          <option value="property">属性曲线</option><option value="geometry">几何测量</option><option value="rdf">RDF</option>
+          <option value="rmsd">RMSD / RMSF</option>
+        </select>
+        <select class="lab-fill" id="lab-field" aria-label="绘图属性"></select>
+        <span class="lab-stat" id="lab-geometry"></span>
+        <select id="lab-a" aria-label="中心元素" hidden></select><select id="lab-b" aria-label="邻居元素" hidden></select>
+      </div>
+      <div class="lab-inline">
+        <select id="lab-scope" aria-label="统计范围"><option value="all">全部原子</option><option value="selected">已选原子</option><option value="filter">按筛选条件</option><option value="intersection">选中且匹配</option></select>
+        <select id="lab-op" aria-label="统计方法"><option value="mean">平均值</option><option value="min">最小值</option><option value="max">最大值</option><option value="sum">求和</option><option value="rms">均方根</option><option value="count">数量</option></select>
+        <label id="lab-count-group" hidden>计数
+          <select id="lab-count-value" aria-label="要统计的类别"></select>
+          <input id="lab-count-search" type="text" list="lab-count-list" placeholder="全部类别" aria-label="要统计的类别" hidden>
+          <datalist id="lab-count-list"></datalist>
+        </label>
+        <label id="lab-radius">R (Å)<input id="lab-rmax" type="number" min=".001" max="100" step="any" value="5"></label>
+        <label id="lab-bin-field">分箱<input id="lab-bins" type="number" min="1" max="4096" value="100"></label>
+        <label id="lab-centers" hidden><input id="lab-selected-centers" type="checkbox">仅选中中心</label>
+        <label><input id="lab-pbc" type="checkbox">PBC</label>
+        <button id="lab-pick" hidden>选择原子</button>
+      </div>
+      <div id="lab-plot-range" class="lab-inline lab-range"><label>帧<input id="lab-first" type="number" value="1" min="1" aria-label="起始帧"></label><span>–</span><input id="lab-last" type="number" min="1" aria-label="结束帧"><label>步长<input id="lab-step" type="number" min="1" value="1"></label></div>
+      <div class="lab-inline">
+        <button id="lab-run" class="lab-primary">绘制曲线</button>
+        <button id="lab-copy" disabled>复制 CSV</button>
+        <span class="lab-stat" id="lab-progress" role="status"></span>
+      </div>
+    </div>
+    <div class="lab-preview">
+      <div class="lab-inline"><strong id="lab-curve-title" data-no-i18n></strong><span id="lab-probe" class="lab-stat" data-no-i18n></span></div>
+      <canvas id="lab-curve" tabindex="0" class="lab-canvas" aria-label="分析曲线"></canvas>
+    </div>
+  </div>
+  <div class="lab-page" id="lab-compare" hidden>
+    <div class="lab-form">
+      <div class="lab-inline">
+        <label>参考帧<input type="number" min="1" id="lab-ref" value="1"></label>
+        <button class="lab-primary" id="lab-add">叠加帧</button>
+        <button id="lab-load">打开结构…</button><input type="file" id="lab-files" multiple hidden>
+      </div>
+      <div class="lab-inline">
+        <select id="lab-fit" aria-label="对齐方式"><option value="raw">原始坐标</option><option value="rigid">旋转与平移</option><option value="translate">仅平移</option></select>
+        <select id="lab-group" aria-label="对齐组"><option value="all">全部原子</option><option value="selected">已选原子</option><option value="heavy">重原子</option><option value="ca">Cα</option><option value="backbone">主链</option></select>
+        <select id="lab-match" aria-label="原子匹配"><option value="identity">按身份</option><option value="order">按顺序</option><option value="none">仅叠加</option></select>
+      </div>
+      <div class="lab-inline">
+        <label><input id="lab-image" type="checkbox">最近镜像</label>
+        <button id="lab-delta" aria-pressed="false">位移矢量</button>
+        <button id="lab-clear-ref">清除叠加</button>
+      </div>
+      <div class="lab-inline lab-range">
+        <button id="lab-trails" aria-pressed="false">轨迹线</button>
+        <input id="lab-from" type="number" value="1" min="1" aria-label="轨迹线起始帧"><span>–</span><input id="lab-to" type="number" min="1" aria-label="轨迹线结束帧">
+        <label>步长<input id="lab-stride" type="number" min="1" value="1"></label>
+      </div>
+    </div>
+    <div class="lab-preview">
+      <div class="lab-inline"><strong>参考结构</strong><span class="lab-stat" id="lab-ref-stat"></span></div>
+      <div id="lab-layers"></div>
+      <div id="lab-trail-info" class="lab-stat" role="status"></div>
+    </div>
+  </div>
+  <div class="lab-page" id="lab-slice" hidden>
+    <div class="lab-form">
+      <div class="lab-inline"><label><input id="lab-enabled" type="checkbox">启用切片</label>
+        <select id="lab-basis" aria-label="法向量类型"><option value="cartesian">笛卡尔坐标</option><option value="hkl">晶面 (hkl)</option></select>
+        <select id="lab-side" aria-label="保留区域"><option value="slab">薄层</option><option value="above">正侧</option><option value="below">负侧</option></select>
+      </div>
+      <div class="lab-inline"><span>法向量</span>
+        <input type="number" id="lab-nx" value="0" step="any" aria-label="法向量 X">
+        <input type="number" id="lab-ny" value="0" step="any" aria-label="法向量 Y">
+        <input type="number" id="lab-nz" value="1" step="any" aria-label="法向量 Z">
+        <button id="lab-face">正视截面</button>
+      </div>
+      <div class="lab-inline"><label>位置 (Å)<input type="number" id="lab-offset" value="0" step="any"></label>
+        <input class="lab-fill" type="range" id="lab-shift" min="-10" max="10" value="0" step=".01" aria-label="移动切片">
+      </div>
+      <div class="lab-inline"><label>厚度 (Å)<input type="number" id="lab-width" min=".001" value="2" step=".1"></label>
+        <label><input id="lab-guide" type="checkbox" checked>边界</label><button id="lab-cross-select">选中截面</button>
+      </div>
+    </div>
+    <div class="lab-preview">
+      <div class="lab-inline"><strong>截面投影</strong><span class="lab-stat" id="lab-slice-count"></span></div>
+      <canvas id="lab-cut" class="lab-canvas" aria-label="截面投影"></canvas>
+    </div>
+  </div>
+  <output id="lab-message" hidden role="status"></output>
+</section>

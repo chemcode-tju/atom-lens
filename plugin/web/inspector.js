@@ -160,6 +160,23 @@
         this.page=Math.max(0,Math.min(this.page,Math.ceil(rows.length/this.limit)-1));
         const start=this.page*this.limit,visible=indices.slice(start,start+this.limit);
         const values=visible.map(i=>{const a=atomList[i];return [i+1,a.sourceId??a.id??'—',a.type||'—',a.elem,...[a.x,a.y,a.z].map((v,j)=>number(v+origin[j])),mass(a),a.name||'—',a.residue?`${a.chain?a.chain+' · ':''}${a.residue} ${a.resid??''}`:'—',number(a.charge)];});
+        // Render only this page of auxiliary columns. Keep vector components
+        // together so a tensor does not add dozens of separate table columns.
+        const known=new Set(['id','atom_id','identifier','type','atom_type','atomtype','charge','q','initial_charges',
+          'name','atom_name','residue','resname','residue_id','resid','mass','Mass','masses']);
+        for(const {name,width,type,data} of this.frame.fields?.values()||[]){
+          if(width===1&&known.has(name))continue;
+          const unit=this.frame.info[name+'_unit']||this.frame.info[name+'_units'];
+          headings.push(name+(unit?' ('+unit+')':''));
+          for(const [row,i] of visible.entries()){
+            const parts=[];
+            for(let k=0;k<width;k++){
+              const v=data[i*width+k];
+              parts.push(type==='S'?v:Number.isFinite(v)&&v!==0&&Math.abs(v)<1e-6?v.toExponential(4):number(v));
+            }
+            values[row].push(parts.join('  '));
+          }
+        }
         const cn=this.analysis?.coordination.current();
         if(cn){
           headings.splice(4,0,'CN');

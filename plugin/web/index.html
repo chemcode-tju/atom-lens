@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atom Lens</title>
-<script>/*__THEME_JS__*/</script><style>/*__THEME_CSS__*/</style><style>/*__STYLE__*/</style><style>/*__SHELL_THEME__*/</style><style>/*__CHOICES_CSS__*/</style><style>/*__ANALYSIS_CSS__*/</style></head>
+<script>/*__THEME_JS__*/</script><style>/*__THEME_CSS__*/</style><style>/*__STYLE__*/</style><style>/*__SHELL_THEME__*/</style><style>/*__CHOICES_CSS__*/</style><style>/*__ANALYSIS_CSS__*/</style><style>/*__WORKBENCH_CSS__*/</style></head>
 <body><!--__ICON_SPRITE__-->
 <main>
   <header><h1 id="filename" data-empty-title>结构与轨迹</h1>
@@ -56,10 +56,12 @@
           <div id="hbond-feedback" role="status" hidden></div>
           <label id="whole-field" class="ion-switch" hidden><input type="checkbox" id="protein-whole">接回主链</label>
           <div id="analysis-shortcuts" class="card-divider" hidden>
+            <button data-close-menu data-analysis="workbench" hidden>属性与分析</button>
             <button data-close-menu data-analysis="sequence" hidden>序列</button>
             <button data-close-menu data-analysis="coordination" hidden>表面配位</button>
             <button data-close-menu data-analysis="metrics" hidden>RMSD / RMSF</button>
             <button data-close-menu data-analysis="volume" hidden>体数据</button>
+            <button id="share-tab" data-close-menu hidden>共享给 Codex…</button>
           </div>
           <div id="ion-controls" class="card-divider" hidden>
             <label class="ion-switch"><input id="ion-enabled" type="checkbox">水离子候选<span data-no-i18n>H₃O⁺ · OH⁻</span></label>
@@ -93,12 +95,16 @@
       <span data-no-i18n>H₃O⁺ <b id="ion-plus"></b></span><span data-no-i18n>OH⁻ <b id="ion-minus"></b></span><span>共享氢 <b id="ion-shared"></b></span>
     </button>
     <button id="cn-legend" hidden title="查看配位分布" aria-controls="structure-inspector"></button>
+    <button id="lab-legend" hidden title="属性与分析" aria-controls="structure-inspector" data-no-i18n></button>
+    <button id="stop-sharing" title="停止共享此标签页" aria-label="停止共享此标签页" hidden>Codex <svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
     <div id="viewports" class="viewports" data-layout="single" data-mode="rotate">
       <section id="atom-panel" hidden>
         <strong id="atom-title"></strong><output id="measurement"></output>
         <span id="atom-list"></span>
         <span id="atom-actions">
-          <button id="near-open" title="显示完整邻近残基">周围 5 Å</button>
+          <button id="measure-pbc" title="按最近周期镜像测量" aria-pressed="false" hidden>PBC</button>
+          <button id="plot-selection" title="测量曲线" aria-label="测量曲线" hidden><svg class="icon" aria-hidden="true"><use href="#i-plot"/></svg></button>
+          <button id="near-open" title="显示完整邻近残基" aria-label="周围 5 Å"><span>周围 5 Å</span><svg class="icon" aria-hidden="true"><use href="#i-find"/></svg></button>
           <button id="focus-selection" title="聚焦选择" aria-label="聚焦选择"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
         </span>
         <div id="near-options" hidden>
@@ -188,6 +194,7 @@
         <button id="particles-tab" role="tab" aria-selected="true" aria-controls="inspector-content" data-inspector-tab="particles">粒子</button>
         <button id="types-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="types" tabindex="-1">类型</button>
         <button id="cell-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="cell" tabindex="-1">晶胞</button>
+        <button id="workbench-tab" role="tab" aria-selected="false" aria-controls="analysis-content" data-inspector-tab="workbench" tabindex="-1" hidden>分析</button>
         <button id="ions-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="ions" tabindex="-1" hidden>水离子</button>
         <button id="sequence-tab" role="tab" aria-selected="false" aria-controls="analysis-content" data-inspector-tab="sequence" tabindex="-1" hidden>序列</button>
         <button id="coordination-tab" role="tab" aria-selected="false" aria-controls="analysis-content" data-inspector-tab="coordination" tabindex="-1" hidden>配位</button>
@@ -203,6 +210,7 @@
       </div>
       <div id="inspector-content" role="tabpanel" aria-labelledby="particles-tab" tabindex="0"></div>
       <div id="analysis-content" role="tabpanel" hidden>
+        <!--__WORKBENCH__-->
         <section class="analysis-panel" id="sequence-panel" hidden>
           <div class="analysis-tools">
             <select id="sequence-chain" aria-label="序列链"></select>
@@ -332,12 +340,21 @@
   <div id="discovery-options" role="radiogroup" aria-label="自动识别结果" data-no-i18n></div>
   <div class="dialog-actions"><button id="discovery-close">取消</button><button id="discovery-open">打开</button></div>
 </dialog>
+<dialog id="share-dialog" aria-labelledby="share-title">
+  <h2 id="share-title">将此标签页共享给 Codex</h2>
+  <strong id="share-name" data-no-i18n></strong>
+  <p>本机同一账户下的 Atom Lens MCP 客户端可以读取此标签页的结构和轨迹、计算属性、调整视图并获取快照。</p>
+  <p>其他标签页保持私有。点击视图上的 Codex × 或关闭标签页即可停止共享。</p>
+  <output id="share-message" role="status"></output>
+  <div class="dialog-actions"><button id="share-cancel">取消</button><button id="share-accept">共享此标签页</button></div>
+</dialog>
 <dialog id="snapshot-dialog">
   <h2>保存快照</h2>
   <div class="snapshot-preview"><img id="snapshot-preview" alt="当前构型快照" hidden></div>
   <fieldset id="snapshot-controls"><div class="export-fields"><label>文件名 <input id="snapshot-name" value="structure" maxlength="80"></label><label>格式 <select id="snapshot-format"><option value="png">PNG</option><option value="jpeg">JPEG</option><option value="pdf">PDF</option></select></label>
   <label>DPI <select id="snapshot-dpi"><option value="96">96</option><option value="150">150</option><option value="300" selected>300</option><option value="600">600</option></select></label>
-  <label class="check-row"><input id="snapshot-transparent" type="checkbox" checked>透明背景（PNG）</label><label class="check-row"><input id="snapshot-crop" type="checkbox">裁去四周空白</label></div>
+  <label class="check-row"><input id="snapshot-transparent" type="checkbox" checked>透明背景（PNG）</label><label class="check-row"><input id="snapshot-crop" type="checkbox">裁去四周空白</label>
+  <label class="check-row" hidden><input id="snapshot-legend" type="checkbox">包含属性色标</label></div>
   <div class="export-fields"><label>保存到 <select id="snapshot-destination"><option value="local">本地 Mac</option><option value="server">服务器</option></select></label>
   <label id="snapshot-directory-row" hidden>目录 <input id="snapshot-directory" placeholder="结构所在目录"></label></div>
   </fieldset><output id="snapshot-result" aria-live="polite"></output><div class="dialog-actions"><button id="snapshot-close">关闭</button><button id="snapshot-save">保存</button></div>
@@ -345,6 +362,9 @@
 <dialog id="animation-dialog"><h2>导出动画</h2>
 <fieldset id="animation-fields"><label>文件名<input id="animation-name" value="trajectory" maxlength="80"></label>
 <label>格式<select id="animation-format"><option value="mp4">MP4</option><option value="mov">MOV</option><option value="gif">GIF</option></select></label>
+<label>长边分辨率<select id="animation-edge"><option value="0">视口尺寸</option><option value="1280">1280 px</option><option value="1920">1920 px</option><option value="2560">2560 px</option><option value="3840">3840 px</option></select></label>
+<label class="check-row" hidden><input id="animation-legend" type="checkbox">包含属性色标</label>
+<label class="check-row" hidden><input id="animation-freeze" type="checkbox" checked>固定当前颜色、大小与矢量的映射范围</label>
 <label>起始帧（从 1 开始）<input id="animation-start" type="number" min="1" value="1"></label>
 <label>结束帧<input id="animation-end" type="number" min="1" value="1"></label>
 <label>每隔 N 帧导出<input id="animation-stride" type="number" min="1" value="1"></label>
@@ -354,5 +374,5 @@
 <label id="animation-directory-row">目录<input id="animation-directory" placeholder="结构所在目录"></label></fieldset>
 <output id="animation-result"></output><div class="dialog-actions"><button id="animation-close">关闭</button><button id="animation-save">导出并保存</button></div></dialog>
 <script>/*__I18N__*/</script><script>/*__3DMOL__*/</script><script>/*__PARSER__*/</script><script>/*__APPEARANCE__*/</script><script>/*__GEOMETRY__*/</script><script>/*__SPATIAL__*/</script><script>/*__METRICS__*/</script><script>/*__WATER_IONS__*/</script><script>/*__ASE_TRAJ__*/
-/*__VASP_STREAM__*/</script><script>/*__TRAJECTORY_STORE__*/</script><script>/*__DENSITY__*/</script><script>/*__ISOSURFACE__*/</script><script>/*__SNAPSHOT__*/</script><script>/*__SELECTION__*/</script><script>/*__CONTEXT__*/</script><script>/*__PROTEIN_BONDS__*/</script><script>/*__TOPOLOGY__*/</script><script>/*__SCENE__*/</script><script>/*__VIEWPORT__*/</script><script>/*__CONTROLS__*/</script><script>/*__INSPECTOR__*/</script><script>/*__LAMMPS__*/</script><script>/*__MD__*/</script><script>/*__XTC_DECODER__*/</script><script>/*__XTC__*/</script><script>/*__PAIRED__*/</script><script>/*__PROTEIN__*/</script><script>/*__IMPORT__*/</script><script>/*__HOST_FILES__*/</script><script>/*__METRIC_PANEL__*/</script><script>/*__VOLUME_PANEL__*/</script><script>/*__ANALYSIS__*/</script><script>/*__APP__*/</script><script>/*__ANIMATION__*/</script>
+/*__VASP_STREAM__*/</script><script>/*__TRAJECTORY_STORE__*/</script><script>/*__DENSITY__*/</script><script>/*__ISOSURFACE__*/</script><script>/*__SNAPSHOT__*/</script><script>/*__SELECTION__*/</script><script>/*__CONTEXT__*/</script><script>/*__PROTEIN_BONDS__*/</script><script>/*__TOPOLOGY__*/</script><script>/*__FIELDS__*/</script><script>/*__LAYERS__*/</script><script>/*__SERIES__*/</script><script>/*__FIELD_RENDER__*/</script><script>/*__SCENE__*/</script><script>/*__VIEWPORT__*/</script><script>/*__CONTROLS__*/</script><script>/*__INSPECTOR__*/</script><script>/*__LAMMPS__*/</script><script>/*__MD__*/</script><script>/*__XTC_DECODER__*/</script><script>/*__XTC__*/</script><script>/*__PAIRED__*/</script><script>/*__PROTEIN__*/</script><script>/*__IMPORT__*/</script><script>/*__HOST_FILES__*/</script><script>/*__METRIC_PANEL__*/</script><script>/*__VOLUME_PANEL__*/</script><script>/*__LAB_CHARTS__*/</script><script>/*__WORKBENCH_JS__*/</script><script>/*__ANALYSIS__*/</script><script>/*__QUERY__*/</script><script>/*__VIEWER_SYNC__*/</script><script>/*__APP__*/</script><script>/*__ANIMATION__*/</script>
 <script type="module">/*__CHOICES_JS__*/</script></body></html>

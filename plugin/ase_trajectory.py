@@ -26,7 +26,7 @@ def metadata(stream: BinaryIO, table: int, index: int) -> dict[str, Any]:
 def array(stream: BinaryIO, data: dict[str, Any], key: str) -> list[Any]:
     shape, dtype, offset = data[f"{key}."]["ndarray"]
     formats = {"int64": "q", "int32": "i", "float64": "d", "float32": "f"}
-    if dtype not in formats or not shape or any(type(n) is not int or n < 0 for n in shape):
+    if dtype not in formats or not shape or any(type(n) is not int or n <= 0 for n in shape):
         raise ValueError(f"不支持的 ASE 数组类型：{key} {dtype}")
     count = math.prod(shape)
     fmt = ("<" if data.get("_little_endian", True) else ">") + formats[dtype]
@@ -38,8 +38,45 @@ def array(stream: BinaryIO, data: dict[str, Any], key: str) -> list[Any]:
     return [values[i:i + shape[1]] for i in range(0, count, shape[1])]
 
 
+def analysis_columns(stream: BinaryIO, data: dict[str, Any], count: int) -> tuple[str, str, list[list[Any]]]:
+    """Read only numerical result arrays. Never import or reconstruct a calculator."""
+    calculator = data.get("calculator.") or {}
+    columns: list[list[Any]] = []
+    properties = ""
+    attributes = ""
+    for source, key, name, unit in (
+        (data, "charges", "initial_charges", "e"),
+        (data, "magmoms", "initial_magmoms", "μB"),
+        (data, "tags", "tags", ""),
+        (data, "momenta", "momenta", ""),
+        (calculator, "forces", "forces", "eV/Å"),
+        (calculator, "charges", "charge", "e"),
+        (calculator, "magmoms", "magmoms", "μB"),
+        (calculator, "energies", "energies", "eV"),
+    ):
+        if f"{key}." not in source:
+            continue
+        shape = source[f"{key}."]["ndarray"][0]
+        if shape not in ([count], [count, 3]):
+            raise ValueError(f"Invalid ASE property shape: {key}")
+        columns.append(array(stream, {**source, "_little_endian": data.get("_little_endian", True)}, key))
+        properties += f":{name}:R:{1 if len(shape) == 1 else 3}"
+        if unit:
+            attributes += f' {name}_unit="{unit}"'
+    info = data.get("info", {})
+    for source, key in ((calculator, "energy"), (calculator, "free_energy"), (info, "time"), (info, "step")):
+        value = source.get(key)
+        if type(value) in (int, float) and math.isfinite(value):
+            attributes += f" {key}={value}"
+            if source is calculator:
+                attributes += f" {key}_unit=eV"
+    if info.get("time_unit") in ("fs", "ps", "ns", "μs", "ms", "s"):
+        attributes += f" time_unit={info['time_unit']}"
+    return properties, attributes, columns
+
+
 def read_batch(stream: BinaryIO, start: int, limit: int, index_only: bool = False) -> dict[str, Any]:
-    """Use ULM's offset table for bounded frame access; ignore calculator payloads."""
+    """Use ULM's offset table to load just the requested frames."""
     header = read_at(stream, 0, 48)
     if header[:8] not in {b"- of Ulm", b"AFFormat"} or header[8:24].strip() != b"ASE-Trajectory":
         raise ValueError("需要现代 ASE .traj 文件；不读取旧版 pickle 轨迹")
@@ -70,11 +107,18 @@ def read_batch(stream: BinaryIO, start: int, limit: int, index_only: bool = Fals
         lattice = " ".join(str(v) for row in cell for v in row)
         periodic = " ".join("T" if value else "F" for value in pbc)
         properties = "species:S:1:pos:R:3" + (":mass:R:1" if masses is not None else "")
-        rows = [str(len(numbers)), f'Lattice="{lattice}" Properties={properties} pbc="{periodic}"']
+        extra, attributes, columns = analysis_columns(stream, data, len(numbers))
+        rows = [str(len(numbers)), f'Lattice="{lattice}" Properties={properties}{extra} pbc="{periodic}"{attributes}']
         for atom_index, (number, position) in enumerate(zip(numbers, positions)):
             if type(number) is not int or not 1 <= number < len(symbols) or len(position) != 3 or not all(math.isfinite(v) for v in position):
                 raise ValueError("ASE 元素或坐标无效")
-            rows.append(f"{symbols[number]} {' '.join(str(v) for v in position)}" + (f" {masses[atom_index]}" if masses is not None else ""))
+            row = [symbols[number], *position]
+            if masses is not None:
+                row.append(masses[atom_index])
+            for column in columns:
+                value = column[atom_index]
+                row.extend(value if isinstance(value, list) else [value])
+            rows.append(" ".join(str(v) for v in row))
         block = "\n".join(rows) + "\n"
         blocks.append(block)
         size += len(block)

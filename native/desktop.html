@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atom Lens</title>
-<script src="theme.js"></script><link rel="stylesheet" href="theme.css">
+<link rel="icon" href="data:,"><script src="theme.js"></script><link rel="stylesheet" href="theme.css">
 <style>
 :root{font:13px var(--font-ui);background:var(--surface);color:var(--text)}
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px;line-height:1.4}
@@ -10,6 +10,10 @@ button:disabled{cursor:default}
 .spacer{flex:1}.muted{color:var(--muted)}
 #notice{flex-shrink:0;max-height:100px;overflow:auto;margin:0;padding:8px 16px;border-bottom:1px solid var(--border);white-space:pre-wrap}
 #notice:empty,iframe[hidden]{display:none}
+#opening{position:fixed;top:50px;left:50%;transform:translateX(-50%);z-index:4;pointer-events:none;
+ max-width:80vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:6px 12px;
+ background:var(--glass-dialog);backdrop-filter:blur(20px);border:1px solid var(--glass-edge);border-radius:var(--radius-inner)}
+#opening:empty{display:none}
 iframe{display:block;border:0;width:100%;flex:1;min-height:0}
 dialog{padding:22px;width:620px;max-width:92vw;max-height:88vh}
 h2{font-size:17px;font-weight:600;margin:0 0 16px}
@@ -158,6 +162,7 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
 </style></head><body>
 
 <p id="notice" role="status"></p>
+<span id="opening" role="status" data-no-i18n></span>
 <div hidden><!--desktop-icons--></div>
 <div id="tab-strip">
  <h1 id="workspace-title">Atom Lens</h1>
@@ -275,6 +280,27 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
    <p>查看蛋白质时，在「序列」中选择金属或配体，点「周围 5 Å」查看邻近残基。按 Esc 返回原视角。</p>
    <p>打开 CHGCAR 后，在「体数据」里调整等值面，拖动滑块逐层查看切片。</p>
   </article>
+  <article id="guide-properties" hidden>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 400 146" fill="none" stroke="currentColor" stroke-width="1.6">
+     <g stroke="none">
+      <g fill="#4778bb"><circle cx="53" cy="48" r="14"/><circle cx="89" cy="48" r="11"/><circle cx="70" cy="83" r="11"/></g>
+      <g fill="#a1abb8"><circle cx="125" cy="48" r="9"/><circle cx="106" cy="83" r="9"/><circle cx="89" cy="111" r="8"/></g>
+      <g fill="#d06047"><circle cx="159" cy="48" r="11"/><circle cx="142" cy="83" r="14"/><circle cx="125" cy="111" r="11"/></g>
+      <rect x="271" y="34" width="44" height="76" rx="4" fill="currentColor" opacity=".09"/>
+     </g>
+     <path d="M41 34 27 18m0 8v-8h8M83 38l-8-15m-3 8 3-8 8 3M154 70l16-17m-8 0h8v8M138 118l14 10m-8 1 8-1-1-8"/>
+     <path d="M190 73h25l-6-6m6 6-6 6M233 36v74h137" opacity=".4"/>
+     <path d="M239 89c19-3 29-35 47-35s20 34 43 34 25-22 38-29" stroke-width="2.4"/>
+     <path d="M286 54v56" opacity=".5" stroke-dasharray="2 4"/>
+     <circle cx="286" cy="54" r="4.2" fill="currentColor"/>
+    </svg>
+   </div>
+   <h2>把原子属性画在结构上</h2>
+   <p>打开「显示 → 属性与分析」。用 charge 着色，用 forces 画箭头。自定义的 extxyz 列也会出现在列表里。</p>
+   <p>在分布图上拖选范围，双击清除。查看「曲线」时，选「已选原子」跟踪同一组原子，选「按筛选条件」逐帧重新筛选。</p>
+   <p>在「叠加」中对齐参考结构或画运动轨迹。在「切片」中输入法向量或晶面指数，查看截面。</p>
+  </article>
   <article id="guide-keys" hidden>
    <h2>常用快捷键</h2>
    <dl>
@@ -303,7 +329,8 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
     </svg>
    </div>
    <h2>在 Codex 侧栏查看结构</h2>
-   <p>试着说“用 Atom Lens 打开这个目录下的 POSCAR”。在聊天旁就能播放轨迹、切换光影、测量原子间距，还能导出快照和动画。</p>
+   <p>试着说“用 Atom Lens 打开这条轨迹，按电荷着色，画出前两个原子之间的距离曲线”。</p>
+   <p>要分析已打开的标签页，请选「显示 → 共享给 Codex…」。只有这一个标签页会共享给本机插件，点击 Codex 旁的 × 即可停止。</p>
    <p id="guide-codex-local">点下方按钮安装插件，然后重新打开聊天。以后更新这台 Mac 上的 Atom Lens，插件会一起更新。</p>
    <p id="guide-codex-remote" hidden>在下一步配置服务器时，勾选“同时安装服务器 Codex 插件”。安装后在 Codex 中重新连接这台服务器。</p>
   </article>
@@ -714,6 +741,7 @@ function viewerFor(session){
  return viewers.get(lastViewed.get(session))||[...viewers.values()].reverse().find(item=>item.session===session)||createViewer(session);
 }
 function removeViewer(context){
+ if(context.shared)api('unshare-tab',{session:context.shared}).catch(()=>{});
  if(playbackOwner?.context===context){playbackOwner=null;notifyNative('closePlayback');}
  if(lastViewed.get(context.session)===context.id)lastViewed.delete(context.session);
  context.frame.remove();viewers.delete(context.id);
@@ -825,12 +853,43 @@ async function openPaths(paths,session){
  if(!paths?.length)return;
  if(paths.length>32)throw Error('一次最多打开 32 个主文件及配套文件');
  if(paths.length>1){chooseHowToOpen(paths,session);return;}
- await openFile(paths[0],[],session);
+ await openFromPicker(paths[0],[],session);
+}
+const pendingOpens=new Map();
+function fileLabel(path){return path.split(/[\\/]/).filter(Boolean).at(-1)||path;}
+function openingStatus(){
+ const visible=[...pendingOpens.values()].filter(item=>item.waiting&&item.wanted()).at(-1);
+ $('opening').textContent=visible?translated('正在打开文件…')+' '+fileLabel(visible.path):'';
+}
+function openFromPicker(path,companions,session,wanted=()=>true){
+ // A slow directory grant or SSH lookup may outlive a second picker request.
+ // Share identical requests. A changed companion list supersedes the old one.
+ const key=JSON.stringify([session,path]),files=JSON.stringify(companions);
+ const previous=pendingOpens.get(key);
+ if(previous?.files===files&&previous.wanted())return previous.promise;
+ const item={path,files,wanted,waiting:false};
+ pendingOpens.set(key,item);
+ const current=()=>pendingOpens.get(key)===item&&wanted();
+ const timer=setTimeout(()=>{item.waiting=companions.length===0;openingStatus();},250);
+ item.promise=openFile(path,companions,session,current).catch(error=>{
+  if(current())throw error;
+ }).finally(()=>{
+  clearTimeout(timer);
+  if(pendingOpens.get(key)===item)pendingOpens.delete(key);
+  openingStatus();
+ });
+ return item.promise;
 }
 function chooseHowToOpen(entries,session){
  allowStartupFocus=false;
  openCandidates={entries,session};$('primary-error').hidden=true;
- $('primary-path').replaceChildren(...entries.map((item,index)=>dataOption(item.name||item,String(index))));
+ const names=entries.map(item=>item.name||fileLabel(item));
+ $('primary-path').replaceChildren(...entries.map((item,index)=>{
+  const full=item.name||item,label=names[index];
+  const option=dataOption(names.indexOf(label)===names.lastIndexOf(label)?label:full,String(index));
+  option.title=full;return option;
+ }));
+ $('primary-open').disabled=$('primary-path').disabled=$('separate-open').disabled=false;
  $('primary-dialog').showModal();notifyNative('documentReady');
 }
 function addStructure(session,label,path,method,params){
@@ -909,7 +968,23 @@ window.addEventListener('message',async event=>{
  let response;
  try{
   let result;
-  if(message.method==='ui/initialize')result={protocolVersion:'2026-01-26',hostInfo:{name:'Atom Lens Desktop',version:'__ATOM_LENS_VERSION__'},hostCapabilities:{atomLensConcurrentIndex:connectionFor(session)?.concurrentIndex,atomLensTabs:true},hostContext:{displayMode:'fullscreen',atomLensLanguage:StructureI18n.language}};
+  if(message.method==='ui/initialize')result={protocolVersion:'2026-01-26',hostInfo:{name:'Atom Lens Desktop',version:'__ATOM_LENS_VERSION__'},hostCapabilities:{atomLensConcurrentIndex:connectionFor(session)?.concurrentIndex,atomLensTabs:true,atomLensShareTab:true},hostContext:{displayMode:'fullscreen',atomLensLanguage:StructureI18n.language}};
+  else if(message.method==='atomlens/share-tab'){
+   if(context.shared)await api('unshare-tab',{session:context.shared});
+   result=await api('share-tab',{});
+   if(viewers.has(context.id))context.shared=result.session;
+   else await api('unshare-tab',{session:result.session});
+  }
+  else if(message.method==='atomlens/unshare-tab'){
+   if(context.shared&&context.shared===message.params.session){
+    context.shared=null;await api('unshare-tab',message.params);
+   }
+   result={};
+  }
+  else if(message.method==='atomlens/sync-tab'){
+   if(!context.shared||context.shared!==message.params.session)throw Error('Tab is no longer shared.');
+   result=await api('sync-tab',message.params);
+  }
   else if(message.method==='atomlens/open-path')result=await openFile(message.params.path,message.params.companions,session);
   else if(message.method==='atomlens/location')result=await api('location',{session});
   else {
@@ -1192,22 +1267,28 @@ $('browser-folder').onclick=()=>openBrowserPath(directoryPage?.path);
 
 $('primary-close').onclick=()=>$('primary-dialog').close();
 $('primary-open').onclick=async()=>{
- const button=$('primary-open'),index=Number($('primary-path').value),{entries,session}=openCandidates;
+ const request=openCandidates,index=Number($('primary-path').value),{entries,session}=request;
+ const current=()=>request===openCandidates&&$('primary-dialog').open;
  const primary=entries[index],rest=entries.filter((_,i)=>i!==index);
- button.disabled=true;$('separate-open').disabled=true;
+ $('primary-open').disabled=$('primary-path').disabled=$('separate-open').disabled=true;
+ const feedback=$('primary-error');feedback.hidden=true;
+ const timer=setTimeout(()=>{if(current()){feedback.textContent=translated('正在打开文件…');feedback.hidden=false;}},250);
  try{
-  if(typeof primary==='string')await openFile(primary,rest,session);else addDropped([primary,...rest],session);
-  $('primary-dialog').close();
+  if(typeof primary==='string')await openFromPicker(primary,rest,session,current);else addDropped([primary,...rest],session);
+  if(current())$('primary-dialog').close();
  }
- catch(error){$('primary-error').textContent=error.message;$('primary-error').hidden=false;}
- finally{button.disabled=false;$('separate-open').disabled=false;}
+ catch(error){if(current()){feedback.textContent=error.message;feedback.hidden=false;}}
+ finally{
+  clearTimeout(timer);
+  if(request===openCandidates)$('primary-open').disabled=$('primary-path').disabled=$('separate-open').disabled=false;
+ }
 };
 $('separate-open').onclick=async()=>{
  const {entries,session}=openCandidates,errors=[];
  $('primary-dialog').close();
  for(const item of entries){
   try{
-   if(typeof item==='string')await openFile(item,[],session);else addDropped([item],session);
+   if(typeof item==='string')await openFromPicker(item,[],session);else addDropped([item],session);
   }catch(error){errors.push(error.message);}
  }
  if(errors.length)showError(Error(errors.join('\n')));

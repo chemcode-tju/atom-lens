@@ -1,6 +1,6 @@
 # 用 Atom Lens 查看位点、轨迹和电荷密度
 
-[桌面版指南](desktop.md) · [文件配对](usage.md) · [返回项目](../README.zh-CN.md)
+[属性映射与动态曲线](property-analysis.md) · [Codex 控制](mcp.md) · [桌面版指南](desktop.md) · [文件配对](usage.md) · [返回项目](../README.zh-CN.md)
 
 本文对应当前源码和本地分析预览版。GitHub 上的 v0.0.2 安装包尚未包含以下功能。输出均为查看时的计算结果，操作不会改写源文件。
 

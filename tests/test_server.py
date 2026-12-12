@@ -44,6 +44,7 @@ class ServerTests(unittest.TestCase):
                                 text=True, capture_output=True, check=True)
         replies = [json.loads(line) for line in result.stdout.splitlines()]
         self.assertEqual([reply["id"] for reply in replies], [1, 2])
+        self.assertIn("get_structure_state", replies[0]["result"]["instructions"])
         self.assertIn("tools", replies[1]["result"])
 
 

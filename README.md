@@ -37,10 +37,16 @@
 
 ## Analysis preview
 
-The current source build adds four tools to the structure inspector. These features are not included in the v0.0.2 downloads.
+**Bring your own atom properties.** Open the [41-frame Cu demo](examples/property-wave.extxyz) in the source build, then choose **Display → Properties & analysis**. Set color to `charge`, size to `local_order`, arrows to `forces` and filter `layer` to `upper`. Drag across the histogram to narrow the range. [Track one atom over time](docs/images/analysis-charge.png) or reapply a filter at every frame.
+
+[![A Cu layer colored by charge, sized by a custom property and annotated with force vectors](docs/images/analysis-properties.png)](docs/property-analysis.md)
+
+The synthetic demo illustrates the display controls. The analysis tools below and the [new MCP controls](docs/mcp.md) are in the source build, ahead of the v0.0.2 downloads.
 
 | Question | Try this |
 | --- | --- |
+| When did a bond angle change? | [Select 2–4 atoms in order](docs/property-analysis.md), plot distance, angle or signed dihedral and click the curve to revisit a frame. |
+| Which atoms moved? | Align reference structures, map displacement or draw periodic motion paths. Cut the view with a plane normal or Miller indices. |
 | Where did the surface reconstruct? | [Color Cu by coordination](docs/images/analysis-copper.png), then click a histogram bar to isolate one group or copy its atom IDs and coordinates. |
 | What surrounds a metal center? | [Open a 5 Å neighborhood](docs/images/analysis-site.png) with complete residues, nearby waters and a linked sequence. |
 | Which frame or atom moved most? | [Click an RMSD or RMSF plot](docs/images/analysis-rmsd.png) to jump to a frame or select an atom. Fit and measure different groups. |

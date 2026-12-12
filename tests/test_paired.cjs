@@ -25,12 +25,29 @@ function trrFrame(step,width,{coords=true,n=1}={}){
   await r.store.scan(()=>{});
   assert.deepEqual((await r.store.get(0)).frame.cell,[[2,0,0],[0,3,0],[0,.2,4]]);
   assert.equal((await r.store.get(1)).frame.cell[0][0],5);
+  const xyzMany=new File([xyz,'1\n i = 31, time = 2\nC 7 8 9\n'],'pos.xyz');
+  const paired=await open([xyzMany,cell(row(30,5)+row(31,6)+row(28,2))]);
+  await paired.store.scan(()=>{});
+  const readPair=paired.store.seriesReader(2,1);
+  assert.equal((await readPair(1)).frame.cell[0][0],5);
+  assert.equal((await readPair(2)).frame.cell[0][0],6);
   await assert.rejects(open([xyz,cell(row(29,2))]),/No CELL row.*28/);
   await assert.rejects(open([xyz,cell(row(28,2)+row(28,3))]),/Duplicate/);
 
   global.StructureHostFiles={call:async()=>({atoms:[{number:6,mass:13,type:'0',typeName:'CT',name:'C1',residue:'MOL',resid:2,charge:.25}],pbc:[true,true,false]})};
   const tpr=new File(['metadata tested independently with gmx dump'],'top.tpr');
   const trr=(...parts)=>new File(parts,'sim.trr');
+  for(const width of [4,8]){
+    const original=trrFrame(1,width);
+    original.writeInt32BE(3*width,56);original.writeInt32BE(3*width,60);
+    const payload=Buffer.alloc(6*width);
+    [1.25,.5,-.5,12,13,14].forEach((v,i)=>payload[width===4?'writeFloatBE':'writeDoubleBE'](v,i*width));
+    const data=await open([tpr,trr(original,payload)]);
+    const model=(await data.store.get(0)).frame;
+    assert.deepEqual([...model.fields.get('velocity').data],[1.25,.5,-.5]);
+    assert.deepEqual([...model.fields.get('forces').data],[12,13,14]);
+    assert.equal(model.info.forces_unit,'kJ/(mol nm)');
+  }
   const b=await open([tpr,trr(trrFrame(5,4),trrFrame(6,8,{coords:false}),trrFrame(7,8))]);
   await b.store.scan(()=>{});
   assert.equal(b.store.count,2);

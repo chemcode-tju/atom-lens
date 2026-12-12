@@ -12,21 +12,26 @@
   const cartesian = (position, cell) => [0, 1, 2].map(j => position.reduce((sum, value, i) => sum + value * cell[i][j], 0));
   function attributes(header) {
     const result = {};
-    const pattern = /([A-Za-z_][\w.-]*)=("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\{[^}]*\}|\[[^\]]*\]|[^\s]+)/g;
+    const pattern = /([A-Za-z_][\w.-]*)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\{[^}]*\}|\[[^\]]*\]|[^\s]+)/g;
     for (const match of header.matchAll(pattern)) {
       const value = match[2];
       result[match[1]] = /^["'\[{]/.test(value) ? value.slice(1, -1) : value;
     }
     return result;
   }
-  function columns(header) {
-    const props = attributes(header).Properties;
+  function columns(header,info=attributes(header)) {
+    const props = info.Properties??info.properties;
     if (!props) return { species: 0, position: 1, width: 4 };
-    const fields = props.split(":"), result = { species: null, position: null, width: 0 };
+    const fields = props.split(":"), result = { species: null, position: null, width: 0, fields:[] };
+    const names=new Set();
     if (fields.length % 3) throw Error("Properties 定义不完整");
     for (let i = 0; i < fields.length; i += 3) {
       const width = number(fields[i + 2]);
-      if (!Number.isInteger(width) || width < 1) throw Error("Properties 列数无效");
+      const name=fields[i],type=fields[i+1].toUpperCase();
+      if (!Number.isSafeInteger(width) || width < 1) throw Error("Properties 列数无效");
+      if(!name||names.has(name)||!['S','I','R','L'].includes(type))throw Error('Properties 字段无效或重复');
+      names.add(name);
+      if(!['species','pos','Z'].includes(name))result.fields.push({name,type,width,offset:result.width});
       if (fields[i] === "species" || fields[i] === "Z") { result.species = result.width; result.atomicNumber = fields[i] === "Z"; }
       if (["id", "atom_id", "identifier"].includes(fields[i]) && width === 1) result.id = result.width;
       if (["mass", "masses", "Mass"].includes(fields[i]) && width === 1) result.mass = result.width;
@@ -37,6 +42,27 @@
     }
     if (result.species === null || result.position === null) throw Error("Properties 缺少 species/Z 或 pos 字段");
     return result;
+  }
+  // Auxiliary columns are kept once per decoded frame, never as a dictionary
+  // on every atom. A missing auxiliary value is not a zero or a bad position.
+  const missingScalar=value=>/^(?:""|' '|''|[.?]|[-+]?nan|[-+]?inf(?:inity)?|na|null)$/i.test(value);
+  const unquote=token=>token.startsWith('"')?JSON.parse(token):token.replace(/^'|'$/g,'');
+  function readColumn(field,values,row){
+    const {data,offset,type,width}=field;
+    for(let k=0;k<width;k++){
+      const token=values[offset+k],i=row*width+k;
+      if(type==='S'){
+        data[i]=unquote(token);
+      }else if(missingScalar(token))data[i]=NaN;
+      else if(type==='L'){
+        if(!/^(?:T|F|true|false|1|0)$/i.test(token))throw Error('Properties 逻辑值无效');
+        data[i]=/^(?:T|true|1)$/i.test(token)?1:0;
+      }else{
+        const value=number(token);
+        if(type==='I'&&!Number.isInteger(value))throw Error('Properties 整数值无效');
+        data[i]=value;
+      }
+    }
   }
   function indexXYZ(lines) {
     const frames = [];
@@ -55,7 +81,8 @@
   }
   const virtualWater=(name,residue)=>/^(?:MW|M|EP[12]?|LP[12]?)$/i.test(name)&&/^(?:SOL|HOH|TIP[45]P?|WAT|H2O)$/i.test(residue);
   function parseXYZ(lines, frame) {
-    const header = lines[frame.start + 1], info = attributes(header), layout = columns(header);
+    const header = lines[frame.start + 1], info = attributes(header), layout = columns(header,info);
+    const fields=new Map();
     const cellValues = info.Lattice ? info.Lattice.trim().split(/\s+/).map(number) : null;
     if (cellValues && cellValues.length !== 9) throw Error("Lattice 必须有 9 个分量");
     const cell = cellValues ? [cellValues.slice(0, 3), cellValues.slice(3, 6), cellValues.slice(6, 9)] : null;
@@ -66,14 +93,32 @@
     for (let i = 0; i < frame.count; i++) {
       const values = tokens(lines[frame.start + 2 + i]);
       if (values.length < layout.width) throw Error(`原子 ${i + 1} 的属性列不完整`);
+      if(!i&&layout.fields?.length){
+        // Check unusually wide headers against actual rows before allocating.
+        if(layout.width*frame.count>4e6){
+          for(let j=1;j<frame.count;j++)if(lines[frame.start+2+j].length<2*layout.width-1)
+            throw Error("Properties 数据列不完整");
+        }
+        for(const f of layout.fields){
+          const count=f.width*frame.count;
+          const data=f.type==='S'?new Array(count):new Float64Array(count);
+          fields.set(f.name,{...f,data});
+        }
+      }
+      for(const field of fields.values())readColumn(field,values,i);
       const elem = layout.atomicNumber ? elements[number(values[layout.species])] : values[layout.species].replace(/^['"]|['"]$/g, "");
       if (!elements.includes(elem)) throw Error(`未知元素：${elem}`);
       const [x, y, z] = values.slice(layout.position, layout.position + 3).map(number);
-      const atom={ elem, x, y, z, serial: i + 1, ...(layout.mass == null||values[layout.mass]==='""' ? {} : {mass: number(values[layout.mass])}), ...(layout.id == null ? {} : {id: values[layout.id]}) };
+      const atom={elem,x,y,z,serial:i+1};
+      if(layout.mass!=null&&!missingScalar(values[layout.mass]))atom.mass=number(unquote(values[layout.mass]));
+      if(layout.id!=null&&!missingScalar(values[layout.id]))atom.id=unquote(values[layout.id]);
       for(const key of ['type','typeName','name','residue','resid','sourceId','charge','molecule'])if(layout[key]!=null){
-        const value=values[layout[key]];
-        if(key==='charge'&&value==='""')continue;
-        atom[key]=key==='charge'?number(value):value.startsWith('"')?JSON.parse(value):value.replace(/^'|'$/g,'');
+        const value=unquote(values[layout[key]]);
+        // Older ASE exports stored quoted charges as strings. Keep genuine
+        // categories in the column, only expose finite numeric atom charges.
+        if(key==='charge'){
+          if(value.trim()!==''&&Number.isFinite(Number(value.replace(/[dD]/,'e'))))atom.charge=number(value);
+        }else atom[key]=value;
       }
       if(elem==="X"){
         if(!virtualWater(atom.name,atom.residue))throw Error("未知元素：X");
@@ -83,18 +128,26 @@
     }
     const origin=info.cell_origin?info.cell_origin.split(/\s+/).map(number):[0,0,0];
     if(origin.length!==3)throw Error('Cell origin requires three components');
-    return { atoms, cell, pbc, info, header, layout,origin };
+    return { atoms, cell, pbc, info, header, layout,origin,fields };
   }
-  function serializeFrame(atoms,cell,pbc,info={}) {
+  function serializeFrame(atoms,cell,pbc,info={},extra=[]) {
     // Preserve source identities through the common XYZ transport. Force-field
     // types remain distinct even when several types describe the same element.
     const strings=[['type','atom_type'],['typeName','type_name'],['name','atom_name'],['residue','residue'],['resid','residue_id'],['sourceId','source_id'],['molecule','molecule_id']].filter(([key])=>atoms.some(a=>a[key]!=null));
     const numbers=['mass','charge'].filter(key=>atoms.some(a=>Number.isFinite(a[key])));
+    if(numbers.length)info={...(numbers.includes('charge')?{charge_unit:'e'}:{}),
+      ...(numbers.includes('mass')?{mass_unit:'u'}:{}),...info};
     const ids=atoms.every(a=>a.id!=null);
-    const properties='species:S:1:pos:R:3'+(ids?':id:I:1':'')+numbers.map(key=>`:${key}:${atoms.every(a=>Number.isFinite(a[key]))?'R':'S'}:1`).join('')+strings.map(([,key])=>`:${key}:S:1`).join('');
+    const properties='species:S:1:pos:R:3'+(ids?':id:I:1':'')+numbers.map(key=>`:${key}:R:1`).join('')+
+      strings.map(([,key])=>`:${key}:S:1`).join('')+extra.map(({name,width})=>`:${name}:R:${width}`).join('');
     const header=(cell?'Lattice="'+cell.flat().join(' ')+'" ':'')+`Properties=${properties} pbc="${pbc.map(v=>v?'T':'F').join(' ')}"`;
     const attributes=Object.entries(info).map(([key,value])=>`${key}=${JSON.stringify(Array.isArray(value)?value.join(' '):String(value))}`).join(' ');
-    const rows=atoms.map(a=>[a.elem,...(a.position||[a.x,a.y,a.z]),...(ids?[a.id]:[]),...numbers.map(key=>Number.isFinite(a[key])?a[key]:'""'),...strings.map(([key])=>JSON.stringify(String(a[key]??'')))].join(' '));
+    const rows=atoms.map((a,i)=>{
+      const values=[a.elem,...(a.position||[a.x,a.y,a.z]),...(ids?[a.id]:[]),...numbers.map(key=>Number.isFinite(a[key])?a[key]:'NaN'),
+        ...strings.map(([key])=>JSON.stringify(String(a[key]??'')))];
+      for(const field of extra)for(let k=0;k<field.width;k++)values.push(field.read(a,i,k));
+      return values.join(' ');
+    });
     return `${atoms.length}\n${header} ${attributes}\n${rows.join('\n')}\n`;
   }
   function parseVASP(lines, trajectory) {

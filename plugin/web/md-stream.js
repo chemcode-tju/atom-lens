@@ -26,13 +26,21 @@
       const atomName=line.slice(10,15).trim(), expected=topology?.[i];
       if(expected && (expected.name.slice(0,5)!==atomName || expected.residue.slice(0,5)!==line.slice(5,10).trim()))
         throw Error("GRO/TOP atom order or name mismatch at atom "+(i+1));
-      return {...expected,elem:expected?expected.symbol:groElement(atomName,line.slice(5,10).trim()),id:i+1,sourceId:line.slice(15,20).trim(),name:expected?.name||atomName,residue:expected?.residue||line.slice(5,10).trim(),resid:expected?.resid??line.slice(0,5).trim(),position:[0,1,2].map(i=>number(line.slice(20+i*width,20+(i+1)*width))*10)};
+      const velocity=decimals.length>=6?[3,4,5].map(j=>number(line.slice(20+j*width,20+(j+1)*width))):null;
+      return {...expected,elem:expected?expected.symbol:groElement(atomName,line.slice(5,10).trim()),id:i+1,sourceId:line.slice(15,20).trim(),name:expected?.name||atomName,residue:expected?.residue||line.slice(5,10).trim(),resid:expected?.resid??line.slice(0,5).trim(),velocity,position:[0,1,2].map(i=>number(line.slice(20+i*width,20+(i+1)*width))*10)};
     });
     const box=lines[n+2].trim().split(/\s+/).map(number);
     if(![3,9].includes(box.length))throw Error('GRO 晶胞必须包含 3 或 9 个数值');
     const cell=[[box[0],box[3]||0,box[4]||0],[box[5]||0,box[1],box[6]||0],[box[7]||0,box[8]||0,box[2]]].map(row=>row.map(v=>v*10));
     const periodic=box.some(v=>v!==0);
-    return StructureParser.serializeFrame(atoms,cell,[periodic,periodic,periodic],{source_format:'GROMACS GRO',...(lines[0].match(/\bt\s*=\s*([\d.eE+-]+)/)?{time:lines[0].match(/\bt\s*=\s*([\d.eE+-]+)/)[1]}:{})});
+    const info={source_format:'GROMACS GRO'},time=lines[0].match(/\bt\s*=\s*([\d.eE+-]+)/);
+    if(time)info.time=time[1];
+    const extra=[];
+    if(atoms.some(a=>a.velocity)){
+      extra.push({name:'velocity',width:3,read:(a,i,k)=>a.velocity?.[k]??NaN});
+      info.velocity_unit='nm/ps';
+    }
+    return StructureParser.serializeFrame(atoms,cell,[periodic,periodic,periodic],info,extra);
   }
   function dumpHeader(text) {
     const lines=text.replace(/\r/g,'').trimEnd().split('\n');
@@ -67,6 +75,34 @@
     const unitsIndex=data.lines.indexOf('ITEM: UNITS');
     if(unitsIndex>=0)metadata+=`units ${data.lines[unitsIndex+1]}\n`;
     return {types:[...types],text:metadata,elementMap:Object.fromEntries(mappings),timestep:data.timestep};
+  }
+  // Keep the values in their dump units. Atom sorting happens later, so
+  // look up every custom property through the original row on the atom.
+  function dumpFields(columns,rows,coordinates,info){
+    const skip=new Set([...coordinates,'element','typelabel','mol','type','mass','id','q']);
+    const available=new Set(columns.filter(k=>!skip.has(k)&&/^[A-Za-z_][A-Za-z0-9_.\[\]-]*$/.test(k)));
+    const used=new Set(['species','pos','id','Z','charge','mass','atom_type','type_name','molecule_id']);
+    const extra=[];
+    function add(name,keys){
+      if(!keys.every(k=>available.has(k)))return;
+      const positions=keys.map(k=>columns.indexOf(k));
+      for(const j of positions)if(rows.some(row=>!Number.isFinite(Number(row[j]))&&!/^(?:[-+]?nan|[-+]?inf(?:inity)?)$/i.test(row[j])))return;
+      while(used.has(name))name='dump_'+name;
+      used.add(name);keys.forEach(k=>available.delete(k));
+      extra.push({name,width:keys.length,read:(a,i,k)=>a.row[positions[k]]});
+    }
+    for(const [name,prefix] of [['forces','f'],['velocity','v'],['dipole','mu'],['omega','omega'],['torque','tq'],['angular_momentum','angmom']])
+      add(name,['x','y','z'].map(axis=>prefix+axis));
+    // A compute array called c_order[1..3] is also available as a vector.
+    for(const k of available)if(k.endsWith('[1]')){
+      const name=k.slice(0,-3);
+      if(!available.has(name+'[4]'))add(name,[1,2,3].map(n=>name+'['+n+']'));
+    }
+    for(const key of available)add(key,[key]);
+    const units=info.source_units;
+    if(units&&used.has('forces'))info.forces_unit=units==='metal'?'eV/Å':'kcal/(mol Å)';
+    if(units&&used.has('velocity'))info.velocity_unit=units==='metal'?'Å/ps':'Å/fs';
+    return extra;
   }
   function parseDump(text, metadata) {
     const {lines,columns,rows,boxIndex,timestep}=dumpHeader(text);
@@ -113,10 +149,19 @@
       const id=hasIds?number(field('id')):index+1;
       if(hasIds&&(!Number.isSafeInteger(id)||id<=0||seen.has(id)))throw Error('原子 ID 必须是唯一的正安全整数');seen.add(id);
       const mass=hasMass?number(field('mass')):metadata.masses[type]||StructureLammps.weights[symbol];
-      return {elem:symbol,position,...(hasIds?{id}:{}),mass,type,molecule:field('mol'),typeName:label||typeNames.get(type),...(hasCharge?{charge:number(field('q'))}:{})};
+      return {elem:symbol,position,row,...(hasIds?{id}:{}),mass,type,molecule:field('mol'),typeName:label||typeNames.get(type),...(hasCharge?{charge:number(field('q'))}:{})};
     });
     if(hasIds)atoms.sort((a,b)=>a.id-b.id);
-    return StructureParser.serializeFrame(atoms,cell.map(row=>row.map(v=>v*scale)),pbc,{source_format:'LAMMPS dump',step:timestep,cell_origin:origin.map(v=>v*scale),source_units:metadata.units||'metal'});
+    const info={source_format:'LAMMPS dump',step:timestep,cell_origin:origin.map(v=>v*scale)};
+    const timeIndex=lines.indexOf('ITEM: TIME');
+    const units=metadata.unitsKnown===false&&unitsIndex<0?undefined:metadata.units;
+    if(units)info.source_units=units;
+    if(timeIndex>=0){
+      info.time=number(lines[timeIndex+1]);
+      if(units)info.time_unit=units==='metal'?'ps':'fs';
+    }
+    const extra=dumpFields(columns,rows,fields,info);
+    return StructureParser.serializeFrame(atoms,cell.map(row=>row.map(v=>v*scale)),pbc,info,extra);
   }
   class MDSource {
     constructor(file,format,metadata={}) {this.file=file;this.format=format;this.metadata=metadata;this.lines=new StructureTrajectory.ByteLines(file);this.offsets=[];this.ends=[];this.count=0;this.complete=false;}
@@ -166,6 +211,8 @@
       const mappings=[...new Set(Object.entries(source.metadata.mapping).filter(([type])=>first.types.includes(type)).map(([type,value])=>`${type}=${value}`))];
       note=`自动识别 ${mappings.join('、')||'dump 内的元素列'}${source.metadata.warnings.length?' · '+source.metadata.warnings.join('；'):''}`;
     }
+    source.seriesMany=StructureTrajectory.textBatch(file,source);
+    source.seriesText=text=>format==='gromacs'?parseGro(text):parseDump(text,source.metadata);
     const store=new StructureTrajectory.FrameStore('preview.extxyz',source);await store.get(0);
     return {store,note:file.openMD?note:`本地逐帧读取 · 未上传文件 · ${note}`};
   }

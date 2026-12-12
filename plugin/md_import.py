@@ -135,7 +135,8 @@ def read_trr_index(stream: BinaryIO, offset: int, frozen: bool, frame_limit: int
             break
         if coords:
             frames.append(dict(step=step, width=width, start=start, box=box,
-                               coords=start + box + virial + pressure, n=count))
+                               coords=start + box + virial + pressure, n=count,
+                               velocity=velocity, force=force))
     return dict(frames=frames, nextOffset=offset, eof=offset == end)
 
 

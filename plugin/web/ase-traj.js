@@ -29,8 +29,31 @@ const ASETrajectory = (() => {
       const masses=header['masses.']?await array(header,'masses'):null;
       if(masses&&(masses.length!==numbers.length||masses.some(m=>!Number.isFinite(m)||m<=0)))throw Error('ASE 原子质量无效');
       const cell=data.cell||[[0,0,0],[0,0,0],[0,0,0]],pbc=header.pbc||[false,false,false];
-      const rows=[numbers.length,`Lattice="${cell.flat().join(' ')}" Properties=species:S:1:pos:R:3${masses?':mass:R:1':''} pbc="${pbc.map(v=>v?'T':'F').join(' ')}"`];
-      numbers.forEach((z,i)=>{if(!Number.isInteger(z)||z<1||!elements[z]||positions[i].length!==3||positions[i].some(v=>!Number.isFinite(v)))throw Error('ASE 元素或坐标无效');rows.push(`${elements[z]} ${positions[i].join(' ')}${masses?' '+masses[i]:''}`);});
+      const properties=[],attributes=[],extra=[];
+      const calc=data['calculator.']||{},info=data.info||{};
+      for(const [src,key,name,unit] of [
+        [data,'charges','initial_charges','e'],[data,'magmoms','initial_magmoms','μB'],
+        [data,'tags','tags',''],[data,'momenta','momenta',''],[calc,'forces','forces','eV/Å'],
+        [calc,'charges','charge','e'],[calc,'magmoms','magmoms','μB'],[calc,'energies','energies','eV']
+      ]){
+        const spec=src[key+'.'];if(!spec)continue;
+        const shape=spec.ndarray[0];
+        if(shape[0]!==numbers.length||!(shape.length===1||shape.length===2&&shape[1]===3))throw Error('Invalid ASE property shape: '+key);
+        extra.push(await array({...src,_little_endian:data._little_endian},key));
+        properties.push(':'+name+':R:'+(shape[1]||1));
+        if(unit)attributes.push(' '+name+'_unit="'+unit+'"');
+      }
+      for(const [src,key] of [[calc,'energy'],[calc,'free_energy'],[info,'time'],[info,'step']])
+        if(Number.isFinite(src[key]))attributes.push(' '+key+'='+src[key]+(src===calc?' '+key+'_unit=eV':''));
+      if(['fs','ps','ns','μs','ms','s'].includes(info.time_unit))attributes.push(' time_unit='+info.time_unit);
+      const rows=[numbers.length,`Lattice="${cell.flat().join(' ')}" Properties=species:S:1:pos:R:3${masses?':mass:R:1':''}${properties.join('')} pbc="${pbc.map(v=>v?'T':'F').join(' ')}"${attributes.join('')}`];
+      numbers.forEach((z,i)=>{
+        if(!Number.isInteger(z)||z<1||!elements[z]||positions[i].length!==3||positions[i].some(v=>!Number.isFinite(v)))throw Error('ASE 元素或坐标无效');
+        const parts=[elements[z],...positions[i]];
+        if(masses)parts.push(masses[i]);
+        for(const field of extra)parts.push(Array.isArray(field[i])?field[i].join(' '):field[i]);
+        rows.push(parts.join(' '));
+      });
       return rows.join('\n')+'\n';
     }};
   }

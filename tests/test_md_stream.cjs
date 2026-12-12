@@ -9,6 +9,19 @@ const parsed=text=>new StructureParser.StructureDocument('x.extxyz',text).frame(
 const gro=(step,precision=3)=>`time ${step}\n1\n${'1'.padStart(5)}${'SOL'.padEnd(5)}${'OW'.padStart(5)}${'1'.padStart(5)}${[step,.2,.3].map(v=>v.toFixed(precision).padStart(precision+5)).join('')}\n1 2 3\n`;
 (async()=>{
   const meta=metadata('units real\ndump_modify v element Cu O sort id');
+  const custom=parsed(md.parseDump(dump(3,'id type x y z fz fy fx vx vy vz v_custom c_field[1] c_field[2] c_field[3]',
+    '2 2 0 0 0 6 5 4 4 5 6 28 9 9 9\n1 1 0 0 0 3 2 1 1 2 3 16 7 7 7'),meta));
+  assert.deepEqual([...custom.fields.get('forces').data],[1,2,3,4,5,6]);
+  assert.deepEqual([...custom.fields.get('velocity').data],[1,2,3,4,5,6]);
+  assert.deepEqual([...custom.fields.get('v_custom').data],[16,28]);
+  assert.deepEqual([...custom.fields.get('c_field').data],[7,7,7,9,9,9]);
+  assert.equal(custom.info.velocity_unit,'Å/fs');
+  const timed=parsed(md.parseDump('ITEM: TIME\n1.25\n'+dump(),meta));
+  assert.equal(Number(timed.info.time),1.25);
+  assert.equal(timed.info.time_unit,'fs');
+  const guess=parsed(md.parseDump(dump(0,'id type x y z vx vy vz','1 1 0 0 0 1 2 3\n2 2 1 1 1 4 5 6'),
+    metadata('dump_modify v element Cu O')));
+  assert.equal(guess.info.velocity_unit,undefined,'Do not infer time or velocity units from an assumed length unit');
   let frame=parsed(md.parseDump(dump(),meta));
   assert.deepEqual(frame.atoms.map(a=>a.elem),['Cu','O']);
   assert.deepEqual(frame.atoms.map(a=>[a.x,a.y,a.z]),[[0,0,0],[5,10,15]]);
@@ -37,12 +50,21 @@ const gro=(step,precision=3)=>`time ${step}\n1\n${'1'.padStart(5)}${'SOL'.padEnd
   assert.equal((await opened.store.get(500)).frame.atoms[0].elem,'Cu');
   for(let i=0;i<20;i++)await opened.store.get(i);
   assert.equal(opened.store.cache.size,16);
+  const readDump=opened.store.seriesReader(49,1);
+  for(let i=22;i<=49;i++){
+    const sample=(await readDump(i)).frame;
+    assert.equal(sample.atoms[0].elem,'Cu');
+    assert.equal(Number(sample.info.step),i);
+  }
   for(const precision of [3,5]) {
     frame=parsed(md.parseGro(gro(.1,precision)));
     assert.deepEqual([frame.atoms[0].x,frame.atoms[0].y,frame.atoms[0].z],[1,2,3]);
     assert.deepEqual(frame.cell,[[10,0,0],[0,20,0],[0,0,30]]);
   }
   const groFile=new File(Array.from({length:500},(_,i)=>gro(i/100)),'x.gro');
+  const moving=parsed(md.parseGro(gro(.1).replace('\n1 2 3','  0.1250 -0.5000  1.2500\n1 2 3')));
+  assert.deepEqual([...moving.fields.get('velocity').data],[.125,-.5,1.25]);
+  assert.equal(moving.info.velocity_unit,'nm/ps');
   const pairedGro=parsed(md.parseGro(gro(.1),[{name:'OW',residue:'SOL',type:'opls_116',symbol:'O',mass:15.9994,charge:-.8476}]));
   assert.equal(pairedGro.atoms[0].type,'opls_116');assert.equal(pairedGro.atoms[0].mass,15.9994);
   assert.equal(pairedGro.atoms[0].charge,-.8476);assert.equal(pairedGro.atoms[0].residue,'SOL');

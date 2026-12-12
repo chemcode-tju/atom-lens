@@ -20,6 +20,7 @@ root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "native"))
 from desktop_backend import DesktopSessions, RPCClient, runtime_bundle, ssh_command
 from desktop_host import DesktopHost
+from desktop_link import bridge_route, exchange, shared_list
 import remote_bootstrap
 
 png = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Wl6ZQAAAABJRU5ErkJggg==")
@@ -41,6 +42,16 @@ class DesktopTests(unittest.TestCase):
         self.sessions.connect({})
         self.assertEqual(self.sessions.identifier, old)
         self.assertEqual(self.call("read_trajectory_frames", {"token": opened["file"]["token"], "frameLimit": 2})["frameCount"], 2)
+
+    def test_fresh_local_open_recovers_after_a_worker_exit(self) -> None:
+        identifier = self.sessions.identifier
+        old = self.sessions.client
+        old.close()
+        opened = self.call("open_structure_path", {"path": str(root / "examples/water.xyz")})
+        self.assertIsNot(self.sessions.client, old)
+        self.assertEqual(self.sessions.identifier, identifier)
+        frames = self.call("read_trajectory_frames", {"token": opened["file"]["token"], "frameLimit": 2})
+        self.assertEqual(frames["frameCount"], 2)
 
     def test_index_does_not_block_foreground_rpc(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
@@ -188,6 +199,63 @@ class DeploymentTests(unittest.TestCase):
 
 
 class DesktopHTTPTests(unittest.TestCase):
+    def test_tab_sharing_requires_opt_in_and_revokes_capabilities(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            host = DesktopHost(Path(temporary) / "profiles.json")
+            thread = threading.Thread(target=host.serve_forever, daemon=True)
+            thread.start()
+            shared = host.shared
+            folder = shared.folder
+            try:
+                self.assertEqual(shared_list({}, folder)["structuredContent"]["tabs"], [])
+                self.assertFalse(folder.exists())
+                key = shared.share()["session"]
+                record = json.loads((folder / key).read_text(encoding="utf-8"))
+                self.assertEqual(set(record), {"capability", "port"})
+                if os.name == "posix":
+                    self.assertEqual((folder / key).stat().st_mode & 0o777, 0o600)
+                target = {"session": key}
+                app = {**target, "client": "desktop.test"}
+                state = {"ready": True, "name": "demo", "frame": 1}
+                shared.sync({**app, "state": state})
+                tabs = shared_list({}, folder)["structuredContent"]["tabs"]
+                self.assertEqual([tab["session"] for tab in tabs], [key])
+                request = {**target, "expectedRevision": tabs[0]["revision"], "scene": {"frame": 3}}
+                queued = exchange(folder, "control_structure", request)["structuredContent"]
+                delivered = shared.sync(app)["structuredContent"]["command"]
+                self.assertEqual(delivered["ticket"], queued["ticket"])
+                ack = {"ticket": queued["ticket"], "result": {"frame": 3}}
+                shared.sync({**app, "state": {**state, "frame": 3}, "ack": ack})
+                report = exchange(folder, "get_structure_state", {**target, "ticket": queued["ticket"]})
+                self.assertEqual(report["structuredContent"]["status"], "applied")
+                with self.assertRaisesRegex(ValueError, "revision"):
+                    exchange(folder, "control_structure", request)
+                with self.assertRaisesRegex(ValueError, "same trajectory"):
+                    exchange(folder, "control_structure", {**target, "scene": {"overlays": [{"path": "/another"}]}})
+                with self.assertRaisesRegex(ValueError, "same trajectory"):
+                    exchange(folder, "analyze_structure", {**target, "analysis": {"kind": "rmsd", "referencePath": "/other"}})
+                with self.assertRaises(ValueError):
+                    shared.call("get_structure_state", target, "unrelated")
+                body = json.dumps({"name": "get_structure_state", "arguments": target}).encode()
+                http = urllib.request.Request(host.origin + bridge_route, data=body, headers={
+                    "Content-Type": "application/json", "Origin": host.origin, "X-Atom-Lens-Tab": record["capability"]})
+                with self.assertRaises(urllib.error.HTTPError) as error:
+                    urllib.request.urlopen(http)
+                self.assertEqual(error.exception.code, 403)
+                second = shared.share()["session"]
+                shared.sync({**app, "close": True})
+                self.assertFalse((folder / key).exists())
+                self.assertTrue((folder / second).is_file())
+                with self.assertRaises(ValueError):
+                    shared.call("get_structure_state", target, record["capability"])
+                with self.assertRaises(ValueError):
+                    exchange(folder, "get_structure_state", target)
+            finally:
+                host.shutdown()
+                host.server_close()
+                thread.join(timeout=5)
+            self.assertFalse(list(folder.iterdir()))
+
     def test_private_host_rejects_missing_secret_and_foreign_origin(self) -> None:
         host = DesktopHost()
         thread = threading.Thread(target=host.serve_forever, daemon=True)

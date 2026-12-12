@@ -62,8 +62,8 @@ Atoms # atomic
         atoms = Atoms("OH", positions=[[0, 0, 0], [1, 0, 0]])
         atoms.set_initial_charges([-0.5, 0.5])
         output = frame_text(atoms)
-        self.assertIn("charge:S:1", output)
-        self.assertTrue(output.splitlines()[2].endswith('"-0.5"'))
+        self.assertIn("charge:R:1", output)
+        self.assertEqual([float(line.split()[-1]) for line in output.splitlines()[2:]], [-0.5, 0.5])
 
 
 if __name__ == "__main__":

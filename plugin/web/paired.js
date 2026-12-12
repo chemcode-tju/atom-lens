@@ -33,8 +33,8 @@ const StructurePaired = (() => {
     const source=file.xyzSource ? await file.xyzSource() : new StructureTrajectory.LocalSource(file,file.name);
     if(!file.xyzSource)await source.initialize();
     const raw=source.read.bind(source);
-    source.read=async index=>{
-      const text=await raw(index), first=text.indexOf('\n'), end=text.indexOf('\n',first+1);
+    const attach=(text,index)=>{
+      const first=text.indexOf('\n'), end=text.indexOf('\n',first+1);
       const header=text.slice(first+1,end).trim();
       const match=header.match(/(?:^|[,\s])i\s*=\s*(-?\d+)\b/i);
       if(!match)throw Error('Missing CP2K XYZ step (i = ...) at frame '+(index+1));
@@ -42,6 +42,9 @@ const StructurePaired = (() => {
       if(!lattice)throw Error('No CELL row for CP2K XYZ step '+step);
       return text.slice(0,first+1)+'Lattice="'+lattice.join(' ')+'" pbc="T T T" step='+step+' '+header+text.slice(end);
     };
+    source.read=async index=>attach(await raw(index),index);
+    source.seriesMany=StructureTrajectory.textBatch(file,source);
+    source.seriesText=attach;
     return storeFor(source,'CP2K XYZ + CELL');
   }
 
@@ -69,6 +72,8 @@ const StructurePaired = (() => {
     const source=file.openMD ? await file.openMD(fmt) : new StructureMD.MDSource(file,fmt);
     if(!file.openMD)await source.advance(1);
     source.read=async index=>StructureMD.parseGro(await source.raw(index),atoms);
+    source.seriesMany=StructureTrajectory.textBatch(file,source);
+    source.seriesText=text=>StructureMD.parseGro(text,atoms);
     return storeFor(source,'GRO + TOP');
   }
 
@@ -101,7 +106,7 @@ const StructurePaired = (() => {
       this.offset=start+sizes.reduce((a,b)=>a+b,0);
       if(this.offset>this.file.size){if(this.file.frozen){this.complete=true;this.offset=this.file.size;return;}throw Error('Truncated TRR frame at step '+step);}
       this.complete=this.offset===this.file.size;
-      if(x)this.frames.push({step,width,start,box,coords:start+box+vir+pres,n});
+      if(x)this.frames.push({step,width,start,box,coords:start+box+vir+pres,n,velocity:v,force:f});
     }
     async advance(limit=256){
       if(this.file.trrIndex){
@@ -117,11 +122,12 @@ const StructurePaired = (() => {
       for(let i=0;i<limit&&!this.complete;i++)await this.header();
     }
     async read(index){
-      const {step,width,start,box,coords,n}=this.frames[index];
+      const {step,width,start,box,coords,n,velocity=0,force=0}=this.frames[index];
       // TRR stores time (ps) and lambda directly before the data blocks.
       // Read these scalars with the requested frame, including remote
       // indexes which carry only the file offsets and step numbers.
-      const bytes=await this.file.slice(start-2*width,coords+n*3*width).arrayBuffer();
+      const vectors=coords+n*3*width;
+      const bytes=await this.file.slice(start-2*width,vectors+velocity+force).arrayBuffer();
       const time=width===4?new DataView(bytes).getFloat32(0):new DataView(bytes).getFloat64(0);
       const data=new DataView(bytes,2*width);
       const number=offset=>{
@@ -134,7 +140,16 @@ const StructurePaired = (() => {
       const atoms=this.atoms.map((atom,i)=>({...atom,id:i+1,elem:this.symbols[i],position:[0,1,2].map(j=>number(coords-start+(3*i+j)*width))}));
       const info={source_format:'GROMACS TRR + TPR',step};
       if(Number.isFinite(time))info.time=time;
-      return StructureParser.serializeFrame(atoms,lattice.length?[lattice.slice(0,3),lattice.slice(3,6),lattice.slice(6,9)]:null,this.pbc,info);
+      const extra=[];
+      for(const [name,size,offset,unit] of [['velocity',velocity,vectors,'nm/ps'],['forces',force,vectors+velocity,'kJ/(mol nm)']]){
+        if(!size)continue;
+        info[name+'_unit']=unit;
+        extra.push({name,width:3,read:(a,i,k)=>{
+          const p=offset-start+(3*i+k)*width;
+          return width===4?data.getFloat32(p):data.getFloat64(p);
+        }});
+      }
+      return StructureParser.serializeFrame(atoms,lattice.length?[lattice.slice(0,3),lattice.slice(3,6),lattice.slice(6,9)]:null,this.pbc,info,extra);
     }
   }
 

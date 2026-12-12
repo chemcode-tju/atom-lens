@@ -29,6 +29,11 @@ const StructureHostFiles = (() => {
           if(index!==0 || seed===null)return fetchFrame(index);
           const text=seed;seed=null;return text;
         };
+        if(cellBinding)source.seriesMany=async(index,limit)=>{
+          const result=await batch({offset:source.offsets[index],frameLimit:limit});
+          const parsed=new StructureParser.StructureDocument('preview.extxyz',result.text);
+          return Array.from({length:parsed.count},(_,i)=>parsed.frameText(i)+parsed.newline);
+        };
         return source;
       },
       convert(options){return read({action:"convert",...options});},
@@ -68,3 +73,4 @@ const StructureHostFiles = (() => {
   }
   return {open,call};
 })();
+if(typeof module!=='undefined'&&module.exports)module.exports=StructureHostFiles;

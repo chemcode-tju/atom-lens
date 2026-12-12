@@ -18,10 +18,14 @@ from path_access import StructurePaths
 from structure_discovery import open_selection
 from trajectory_link import create_link, resolve_link
 from media_export import MediaExports
+import viewer_schema
+from viewer_sessions import ViewerSessions
+import desktop_link
 
 media_exports = MediaExports()
 
 selected_paths = StructurePaths()
+viewer_sessions = ViewerSessions(selected_paths)
 
 plugin_root = Path(__file__).resolve().parent
 plugin_version = json.loads((plugin_root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
@@ -41,6 +45,8 @@ def widget_html() -> str:
         ("/*__SHELL_THEME__*/", "shell-theme.css"),
         ("/*__CHOICES_CSS__*/", "choices.css"),
         ("/*__ANALYSIS_CSS__*/", "analysis.css"),
+        ("/*__WORKBENCH_CSS__*/", "workbench.css"),
+        ("<!--__WORKBENCH__-->", "workbench.html"),
         ("/*__CHOICES_JS__*/", "choices.mjs"),
         ("<!--__ICON_SPRITE__-->", "ui-icons.svg"),
         ("/*__LAMMPS__*/", "lammps-metadata.js"),
@@ -73,6 +79,14 @@ def widget_html() -> str:
         ("/*__CONTEXT__*/", "context.js"),
         ("/*__PROTEIN_BONDS__*/", "protein-bonds.js"),
         ("/*__TOPOLOGY__*/", "topology.js"),
+        ("/*__FIELDS__*/", "fields.js"),
+        ("/*__LAYERS__*/", "layers.js"),
+        ("/*__SERIES__*/", "series.js"),
+        ("/*__FIELD_RENDER__*/", "field-render.js"),
+        ("/*__LAB_CHARTS__*/", "lab-charts.js"),
+        ("/*__WORKBENCH_JS__*/", "workbench.js"),
+        ("/*__QUERY__*/", "structure-query.js"),
+        ("/*__VIEWER_SYNC__*/", "viewer-sync.js"),
         ("/*__SCENE__*/", "scene.js"),
         ("/*__VIEWPORT__*/", "viewport.js"),
         ("/*__CONTROLS__*/", "controls.js"),
@@ -118,7 +132,16 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
     if method == "initialize":
         return {"protocolVersion": params.get("protocolVersion", "2025-11-25"),
                 "capabilities": {"tools": {}, "resources": {}},
-                "serverInfo": {"name": "structure-viewer", "version": plugin_version}}
+                "serverInfo": {"name": "structure-viewer", "version": plugin_version},
+                "instructions": (
+                    "For numeric results use inspect_structure or analyze_structure with an absolute path. "
+                    "For interactive work use the session from open_structure_path or list_shared_structures. "
+                    "Inspect field names and units before mapping. Atom and frame numbers start at 1. "
+                    "Use control_structure for scene edits and render_structure for a PNG. "
+                    "Poll get_structure_state with session and ticket until applied or failed. "
+                    "Queued commands have not yet run. Inspect indexComplete and result pagination. "
+                    "Opening an export dialog does not save a file."
+                )}
     if method in {"ping", "resources/subscribe", "resources/unsubscribe"}:
         return {}
     if method == "tools/list":
@@ -137,9 +160,10 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
             "_meta": {"ui": {"visibility": ["app"]}},
         }, {
             "name": "open_structure_path", "title": "Atom Lens",
-            "description": "Open a structure file OR a calculation directory directly in the sidebar. Prefer passing the user's directory: automatically identifies trajectories and matching LAMMPS data/input metadata, CP2K XYZ + CELL, GRO + TOP, and TRR/XTC + TPR (XTC can also use GRO or a matching PDB). Supports protein PDB/mmCIF, VASP charge, potential and ELF grids, coordination and RMSD/RMSF views. Uses bounded reads, including nearby LAMMPS metadata for continuation runs. If several datasets match, the viewer offers a choice. Optional companions override automatic pairing. Accepts absolute paths or ~/. Omit path to open the browser.",
+            "description": "Open a structure file OR a calculation directory directly in the sidebar. Prefer passing the user's directory: automatically identifies trajectories and matching LAMMPS data/input metadata, CP2K XYZ + CELL, GRO + TOP, and TRR/XTC + TPR (XTC can also use GRO or a matching PDB). Supports protein PDB/mmCIF, VASP charge, potential and ELF grids, coordination and RMSD/RMSF views. Uses bounded reads, including nearby LAMMPS metadata for continuation runs. If several datasets match, the viewer offers a choice. Optional companions override automatic pairing. Accepts absolute paths or ~/. Omit path to open the browser. Returns a session for control_structure, analyze_structure and render_structure. An optional initial scene is queued until the widget opens.",
             "inputSchema": {"type": "object", "additionalProperties": False,
-                            "properties": {"path": {"type": "string"}, "companions": {"type":"array","items":{"type":"string"},"maxItems":31}}},
+                            "properties": {"path": {"type": "string"}, "companions": {"type":"array","items":{"type":"string"},"maxItems":31},
+                                           "scene": viewer_schema.scene}},
             "annotations": {"readOnlyHint": True, "openWorldHint": False},
             "_meta": {"ui": {"resourceUri": resource_uri, "visibility": ["app", "model"]},
                       "openai/ui": {"entrypoints": [{"type": "thread"}]}},
@@ -205,7 +229,7 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
                 "token": {"type": "string"}, "destination": {"type": "string", "enum": ["native", "server"]}, "directory": {"type": "string"}, "name": {"type": "string"}, "data": {"type": "string"}}, "required": ["name", "data"]},
             "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
             "_meta": {"ui": {"visibility": ["app"]}},
-        }]}
+        }, *viewer_schema.tools, desktop_link.list_tool, viewer_schema.sync_tool]}
     if method == "resources/list":
         return {"resources": [{"uri": resource_uri, "name": "Atomic structure viewer",
                                "mimeType": "text/html;profile=mcp-app"}]}
@@ -216,6 +240,13 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
                               "text": widget_html(), "_meta": {"ui": {
                                   "prefersBorder": False,
                                   "csp": {"connectDomains": [], "resourceDomains": []}}}}]}
+    if method == "tools/call" and params.get("name") == "list_shared_structures":
+        return desktop_link.shared_list(params.get("arguments", {}))
+    if method == "tools/call" and (params.get("name") in viewer_schema.by_name or params.get("name") == "structure_session_sync"):
+        args = params.get("arguments", {})
+        if isinstance(args, dict) and str(args.get("session", "")).startswith(desktop_link.prefix):
+            return desktop_link.exchange(desktop_link.directory(), params["name"], args)
+        return viewer_sessions.call(params["name"], args)
     if method == "tools/call" and params.get("name") == "open_structure":
         file = params.get("arguments", {}).get("file", {})
         if not isinstance(file.get("name"), str) or not isinstance(file.get("resourceUri"), str):
@@ -228,7 +259,9 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
         if not isinstance(companions,list) or len(companions)>31:
             raise ValueError("请选择 1–32 个结构及配套文件")
         result = open_selection(selected_paths, args.get("path"), companions)
-        return {"content": [{"type": "text", "text": f"Atom Lens on {result['host']}"}],
+        info = viewer_sessions.create(args.get("scene"))
+        result.update(info)
+        return {"content": [{"type": "text", "text": f"Atom Lens on {result['host']} · {json.dumps(info)}"}],
                 "structuredContent": result}
     if method == "tools/call" and params.get("name") == "create_lammps_link":
         args = params["arguments"]

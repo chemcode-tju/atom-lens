@@ -14,8 +14,8 @@ class Element {
   setAttribute(name,value){this.attributes[name]=value;}
   addEventListener(){}
   remove(){this.isConnected=false;}
-  showModal(){}
-  close(){}
+  showModal(){this.open=true;}
+  close(){this.open=false;}
   focus(){}
 }
 const elements=new Map();
@@ -33,6 +33,7 @@ const state=()=>({...current,connections});
 let finishStartup;
 const pendingStartup=new Promise(resolve=>{finishStartup=resolve;});
 const context=vm.createContext({
+  setTimeout,clearTimeout,
   document:{getElementById:element,createElement:()=>new Element(),createElementNS:()=>new Element(),body:new Element(),addEventListener(){}},
   window:{addEventListener(name,handler){listeners[name]=handler;}},
   location:{href:'http://127.0.0.1:1234/private/',origin:'http://127.0.0.1:1234'},URL,
@@ -120,7 +121,7 @@ async function checkMacTitlebar(){
   steps.children=Array.from(shell.matchAll(/<article([^>]*)>/g),match=>({
     id:match[1].match(/id="([^"]+)"/)?.[1]
   }));
-  assert.equal(steps.children.length,8);
+  assert.equal(steps.children.length,9);
   context.window.atomLensGuide();
   assert.equal(element('guide-codex-install').hidden,true);
   for(let i=0;i<3;i++)element('guide-next').onclick();
@@ -129,10 +130,13 @@ async function checkMacTitlebar(){
   assert.equal(steps.children[4].id,'guide-analysis');
   assert.equal(element('guide-codex-install').hidden,true);
   element('guide-next').onclick();
-  assert.equal(steps.children[5].id,'guide-keys');
+  assert.equal(steps.children[5].id,'guide-properties');
   assert.equal(element('guide-codex-install').hidden,true);
   element('guide-next').onclick();
-  assert.equal(steps.children[6].id,'guide-codex');
+  assert.equal(steps.children[6].id,'guide-keys');
+  assert.equal(element('guide-codex-install').hidden,true);
+  element('guide-next').onclick();
+  assert.equal(steps.children[7].id,'guide-codex');
   assert.equal(element('guide-codex-install').hidden,false);
   assert.equal(element('guide-servers').hidden,true);
   element('guide-next').onclick();
@@ -221,5 +225,25 @@ async function checkMacTitlebar(){
   run('closeViewer(activeViewer())');
   assert.equal(run('activeViewer()'),remote);
   assert.deepEqual(Array.from(run('shown')),[remote.id]);
+  const opening='/tmp/server/dump.lammpstrj';
+  const before=run('viewers.size');
+  const matching=()=>calls.filter(call=>call.route==='rpc'&&call.body.params?.arguments?.path===opening);
+  await Promise.all([context.window.atomLensOpenPaths([opening]),context.window.atomLensOpenPaths([opening])]);
+  assert.equal(matching().length,1);
+  assert.equal(run('viewers.size'),before+1,'Only one tab opens for repeated pending requests');
+  assert.equal(element('opening').textContent,'');
+  await context.window.atomLensOpenPaths([opening]);
+  assert.equal(run('viewers.size'),before+2,'Intentional reopen after completion remains supported');
+  await context.window.atomLensOpenPaths([opening,'/tmp/server/slab.data']);
+  assert.equal(element('primary-path').children[0].text,'dump.lammpstrj');
+  const waiting=element('primary-open').onclick();
+  element('primary-close').onclick();
+  await waiting;
+  assert.equal(run('viewers.size'),before+2,'Cancelling an in-flight group must not open a late tab');
+  await context.window.atomLensOpenPaths([opening,'/tmp/server/slab.data']);
+  await element('primary-open').onclick();
+  assert.equal(run('viewers.size'),before+3);
+  assert.deepEqual(matching().at(-1).body.params.arguments.companions,['/tmp/server/slab.data']);
+  assert.equal(run('pendingOpens.size'),0);
   console.log('Desktop: independent server connections, grouped file selection, separate tabs, cross-host comparison and closing a pane passed.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

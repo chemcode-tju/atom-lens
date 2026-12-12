@@ -5,6 +5,7 @@ from pathlib import Path
 import json
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -65,6 +66,28 @@ class DiscoveryTests(unittest.TestCase):
     def data(self, name: str, mass: float = 107.8682) -> Path:
         return self.write(name, f"LAMMPS data file via write_data, units = real\n\n2 atoms\n2 atom types\n"
                           f"\nMasses\n\n1 {mass}\n2 1.008\n\nAtoms # full\n\n1 1 1 0 0 0 0\n2 1 2 0 1 1 1\n")
+
+    def test_blocked_mac_folder_does_not_break_other_opens(self) -> None:
+        dump = self.dump()
+        data = self.data("run/silver.data")
+        other = self.write("water.extxyz", "1\n\nO 0 0 0\n")
+        release = threading.Event()
+        with patch.object(discovery.sys, "platform", "darwin"), patch.object(discovery, "mac_directory_timeout", .05), \
+                patch.object(discovery, "_list_files", side_effect=lambda folder: release.wait(5) and [data]) as scan:
+            try:
+                for _ in range(2):
+                    with self.assertRaisesRegex(ValueError, "选择轨迹与配套文件"):
+                        self.open(dump)
+                scan.assert_called_once_with(dump.parent)
+                self.assertEqual(self.open(other)["file"]["name"], other.name)
+                grouped = self.open(dump, [str(data)])["file"]
+                self.assertEqual(grouped["companions"][0]["name"], data.name)
+            finally:
+                release.set()
+        with patch.object(discovery.sys, "platform", "darwin"), \
+                patch.object(discovery, "_list_files", side_effect=PermissionError("denied")):
+            with self.assertRaisesRegex(ValueError, "选择计算文件夹"):
+                self.open(self.root)
 
     def test_continuation_directory_resolves_provenance_and_reads_frames(self) -> None:
         dump = self.dump()

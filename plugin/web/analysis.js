@@ -272,6 +272,7 @@
         bulk:number('cn-bulk',12),only:$('cn-only').checked,filter:this.filter}:null;
     }
     apply(){
+      if($('cn-enabled').checked)$('lab-color').value='';
       this.first=false;
       this.panel.app.render();this.panel.inspector.draw();
     }
@@ -345,7 +346,8 @@
       this.coordination=new Coordination(this);
       this.metrics=new StructureMetricPanel(app);
       this.volume=new StructureVolumePanel(app);
-      this.tabs=['sequence','coordination','metrics','volume'];
+      this.workbench=new StructureWorkbench(this);
+      this.tabs=['workbench','sequence','coordination','metrics','volume'];
       for(const b of document.querySelectorAll('[data-analysis]'))b.onclick=()=>this.open(b.dataset.analysis);
       $('near-open').onclick=()=>this.enter(app.selection);
       $('near-exit').onclick=()=>this.exit();
@@ -364,6 +366,7 @@
     }
     clear(){
       this.metrics.clear();
+      this.workbench.clear();
       this.sequence.clear();this.volume.clear();
       this.near=null;this.store=null;
       $('cn-enabled').checked=false;
@@ -374,7 +377,8 @@
     }
     setup(store,frame){
       this.store=store;
-      const available={sequence:!!frame.protein,coordination:!frame.protein,
+      this.workbench.setup(frame);
+      const available={workbench:true,sequence:!!frame.protein,coordination:!frame.protein,
         metrics:store.count>1||!store.complete,volume:!!frame.volume};
       $('analysis-shortcuts').hidden=false;
       for(const tab of this.tabs){
@@ -399,6 +403,7 @@
     }
     indexing(){
       if(!this.store)return;
+      this.workbench.indexing();
       const hide=this.store.complete&&this.store.count<2;
       $('metrics-tab').hidden=document.querySelector('[data-analysis="metrics"]').hidden=hide;
       if(hide&&this.inspector.tab==='metrics')this.open('particles');
@@ -448,9 +453,11 @@
       const neighborhood=this.near?{source:this.near.source,seeds:this.near.seeds,
         radius:number('near-radius',5),fixed:$('near-fixed').checked,water:$('near-water').checked,
         only:$('near-only').checked}:null;
-      return {whole:$('protein-whole').checked,neighborhood,coordination:this.coordination.settings(),volume:this.volume.settings()};
+      return {whole:$('protein-whole').checked,neighborhood,coordination:this.coordination.settings(),volume:this.volume.settings(),
+        measurePbc:!!this.workbench.measurePbc&&StructureFields.periodic(this.app.frame),lab:this.workbench.settings()};
     }
     selectionInfo(){
+      this.workbench.selectionInfo();
       const {views,selection}=this.app;
       if(!views)return;
       if(this.near){
@@ -483,6 +490,7 @@
           '局部原子 · '+local.members.size;
       }
       this.coordination.legend();
+      this.workbench.legend();
     }
   }
   root.StructureAnalysis={Panel,copy};
