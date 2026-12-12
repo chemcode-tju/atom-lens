@@ -120,16 +120,19 @@ async function checkMacTitlebar(){
   steps.children=Array.from(shell.matchAll(/<article([^>]*)>/g),match=>({
     id:match[1].match(/id="([^"]+)"/)?.[1]
   }));
-  assert.equal(steps.children.length,7);
+  assert.equal(steps.children.length,8);
   context.window.atomLensGuide();
   assert.equal(element('guide-codex-install').hidden,true);
   for(let i=0;i<3;i++)element('guide-next').onclick();
   assert.equal(steps.children[3].id,'guide-selection');
   element('guide-next').onclick();
-  assert.equal(steps.children[4].id,'guide-keys');
+  assert.equal(steps.children[4].id,'guide-analysis');
   assert.equal(element('guide-codex-install').hidden,true);
   element('guide-next').onclick();
-  assert.equal(steps.children[5].id,'guide-codex');
+  assert.equal(steps.children[5].id,'guide-keys');
+  assert.equal(element('guide-codex-install').hidden,true);
+  element('guide-next').onclick();
+  assert.equal(steps.children[6].id,'guide-codex');
   assert.equal(element('guide-codex-install').hidden,false);
   assert.equal(element('guide-servers').hidden,true);
   element('guide-next').onclick();

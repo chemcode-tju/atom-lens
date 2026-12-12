@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atom Lens</title>
-<script>/*__THEME_JS__*/</script><style>/*__THEME_CSS__*/</style><style>/*__STYLE__*/</style><style>/*__SHELL_THEME__*/</style><style>/*__CHOICES_CSS__*/</style></head>
+<script>/*__THEME_JS__*/</script><style>/*__THEME_CSS__*/</style><style>/*__STYLE__*/</style><style>/*__SHELL_THEME__*/</style><style>/*__CHOICES_CSS__*/</style><style>/*__ANALYSIS_CSS__*/</style></head>
 <body><!--__ICON_SPRITE__-->
 <main>
   <header><h1 id="filename" data-empty-title>结构与轨迹</h1>
@@ -20,7 +20,7 @@
       <details id="file-menu" class="header-menu"><summary role="button" title="文件" aria-label="文件" aria-controls="file-card"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></summary>
         <section id="file-card" class="tool-card" aria-label="文件选项"><h2>文件</h2>
           <div class="card-actions"><button data-close-menu id="open-path"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>按路径打开</button><button data-close-menu id="open-file"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>本地文件</button></div><input id="file-picker" type="file" multiple hidden>
-          <label class="card-field">格式识别 <select id="import-format"><option value="auto">自动识别</option><option value="extxyz">XYZ / extxyz</option><option value="vasp">POSCAR / CONTCAR</option><option value="vasp-xdatcar">XDATCAR</option><option value="lammps-dump-text">LAMMPS dump（文本）</option><option value="lammps-data">LAMMPS data</option><option value="gromacs">GROMACS GRO</option><option value="trr">GROMACS TRR</option><option value="xtc">GROMACS XTC</option><option value="proteindatabank">PDB</option><option value="cif">CIF / mmCIF</option></select></label>
+          <label class="card-field">格式识别 <select id="import-format"><option value="auto">自动识别</option><option value="extxyz">XYZ / extxyz</option><option value="vasp">POSCAR / CONTCAR</option><option value="chgcar">CHGCAR / CHG / PARCHG</option><option value="chgdiff">CHGDIFF / Δρ</option><option value="locpot">LOCPOT</option><option value="elfcar">ELFCAR</option><option value="vasp-xdatcar">XDATCAR</option><option value="lammps-dump-text">LAMMPS dump（文本）</option><option value="lammps-data">LAMMPS data</option><option value="gromacs">GROMACS GRO</option><option value="trr">GROMACS TRR</option><option value="xtc">GROMACS XTC</option><option value="proteindatabank">PDB</option><option value="cif">CIF / mmCIF</option></select></label>
           <div class="card-actions card-divider"><button data-close-menu id="source-toggle"><svg class="icon" aria-hidden="true"><use href="#i-software"/></svg>源码</button></div>
         </section>
       </details>
@@ -53,6 +53,14 @@
           </div>
           <label class="card-field">光影 <span class="lighting-field"><select id="lighting" aria-label="光影"><option value="studio">影棚</option><option value="matte">柔光</option><option value="gloss">亮面</option><option value="side">侧光</option><option value="depth">环境遮蔽</option></select></span></label>
           <div class="card-checks"><label><input id="cell" type="checkbox" checked>晶胞</label><label><input id="hbonds" type="checkbox">氢键</label><label title="Wrap (⌥W / Alt+W)"><input id="wrap" type="checkbox" aria-keyshortcuts="Alt+W">Wrap</label></div>
+          <div id="hbond-feedback" role="status" hidden></div>
+          <label id="whole-field" class="ion-switch" hidden><input type="checkbox" id="protein-whole">接回主链</label>
+          <div id="analysis-shortcuts" class="card-divider" hidden>
+            <button data-close-menu data-analysis="sequence" hidden>序列</button>
+            <button data-close-menu data-analysis="coordination" hidden>表面配位</button>
+            <button data-close-menu data-analysis="metrics" hidden>RMSD / RMSF</button>
+            <button data-close-menu data-analysis="volume" hidden>体数据</button>
+          </div>
           <div id="ion-controls" class="card-divider" hidden>
             <label class="ion-switch"><input id="ion-enabled" type="checkbox">水离子候选<span data-no-i18n>H₃O⁺ · OH⁻</span></label>
             <div id="ion-options" hidden>
@@ -84,10 +92,23 @@
     <button id="ion-summary" hidden title="查看本帧水离子候选" aria-controls="structure-inspector">
       <span data-no-i18n>H₃O⁺ <b id="ion-plus"></b></span><span data-no-i18n>OH⁻ <b id="ion-minus"></b></span><span>共享氢 <b id="ion-shared"></b></span>
     </button>
+    <button id="cn-legend" hidden title="查看配位分布" aria-controls="structure-inspector"></button>
     <div id="viewports" class="viewports" data-layout="single" data-mode="rotate">
       <section id="atom-panel" hidden>
         <strong id="atom-title"></strong><output id="measurement"></output>
         <span id="atom-list"></span>
+        <span id="atom-actions">
+          <button id="near-open" title="显示完整邻近残基">周围 5 Å</button>
+          <button id="focus-selection" title="聚焦选择" aria-label="聚焦选择"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+        </span>
+        <div id="near-options" hidden>
+          <label>半径 (Å)<input id="near-radius" type="number" min=".5" max="20" value="5" step=".5"></label>
+          <label id="near-water-field"><input id="near-water" type="checkbox" checked>水分子</label>
+          <label><input id="near-only" type="checkbox">仅看局部</label>
+          <label id="near-fixed-field"><input id="near-fixed" type="checkbox">固定成员</label>
+          <button id="near-exit">退出邻域</button>
+          <span class="readout" id="near-count"></span>
+        </div>
         <button id="clear-selection" title="清除选择" aria-label="清除选择" disabled><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
       </section>
       <button id="open-empty" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>打开结构文件</button>
@@ -101,6 +122,10 @@
             <button data-close-menu id="pan" data-mode-button="pan" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-pan"/></svg>平移</button>
             <button data-close-menu id="zoom" data-mode-button="zoom" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>缩放</button>
             <button data-close-menu id="select" title="点击点选，拖动框选" data-mode-button="select" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-cursor"/></svg>选择</button>
+            <label class="unit-field"><select id="select-unit" aria-label="选择层级">
+              <option value="atom">原子</option><option value="residue">残基</option>
+              <option value="chain">链</option><option value="molecule">分子</option>
+            </select></label>
           </section>
         </details>
         <button type="button" id="reset" aria-label="适应视图" title="适应视图"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
@@ -164,6 +189,10 @@
         <button id="types-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="types" tabindex="-1">类型</button>
         <button id="cell-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="cell" tabindex="-1">晶胞</button>
         <button id="ions-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="ions" tabindex="-1" hidden>水离子</button>
+        <button id="sequence-tab" role="tab" aria-selected="false" aria-controls="analysis-content" data-inspector-tab="sequence" tabindex="-1" hidden>序列</button>
+        <button id="coordination-tab" role="tab" aria-selected="false" aria-controls="analysis-content" data-inspector-tab="coordination" tabindex="-1" hidden>配位</button>
+        <button id="metrics-tab" role="tab" aria-selected="false" aria-controls="analysis-content" data-inspector-tab="metrics" tabindex="-1" hidden>RMSD</button>
+        <button id="volume-tab" role="tab" aria-selected="false" aria-controls="analysis-content" data-inspector-tab="volume" tabindex="-1" hidden>体数据</button>
       </div><span id="inspector-frame" data-no-i18n></span><button id="inspector-close" aria-label="关闭结构信息" title="关闭结构信息"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
       <div class="inspector-filters"><input id="particle-filter" type="search" placeholder="筛选编号、类型、元素、原子名" aria-label="筛选粒子"><label><input id="inspector-selected" type="checkbox">仅选中</label>
         <input id="type-filter" type="search" placeholder="筛选类型或元素" aria-label="筛选类型或元素" hidden>
@@ -173,6 +202,117 @@
         <button id="inspector-previous" aria-label="上一页" title="上一页"><svg class="icon" aria-hidden="true"><use href="#i-previous"/></svg></button><button id="inspector-next" aria-label="下一页" title="下一页"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <div id="inspector-content" role="tabpanel" aria-labelledby="particles-tab" tabindex="0"></div>
+      <div id="analysis-content" role="tabpanel" hidden>
+        <section class="analysis-panel" id="sequence-panel" hidden>
+          <div class="analysis-tools">
+            <select id="sequence-chain" aria-label="序列链"></select>
+            <input id="sequence-search" type="search" placeholder="残基名或编号" aria-label="查找残基">
+            <span class="readout" id="sequence-size"></span>
+            <button id="sequence-all">选择整链</button>
+            <span class="flex-gap"></span>
+            <select id="sequence-site" aria-label="配体与离子"></select>
+            <button id="sequence-near" class="emphasis">周围 5 Å</button>
+          </div>
+          <div id="sequence-contacts" role="group" aria-label="附近残基与最近原子距离" hidden></div>
+          <div id="residue-strip" role="group" aria-label="残基序列" data-no-i18n></div>
+          <div class="sequence-key">
+            <span id="sequence-id" data-no-i18n></span><span class="flex-gap"></span>
+            <span id="segment-note" hidden>文件未标链，按连续编号分段</span>
+            <span id="sequence-missing" hidden>缺坐标</span><span id="sequence-hidden" hidden>已隐藏</span>
+          </div>
+        </section>
+        <section class="analysis-panel" id="coordination-panel" hidden>
+          <div class="analysis-tools">
+            <label><input type="checkbox" id="cn-enabled">配位着色</label>
+            <label>范围<select id="cn-side"><option value="all">全部原子</option><option value="both">两侧低配位</option><option value="top">上侧低配位</option><option value="bottom">下侧低配位</option></select></label>
+            <button id="cn-options" class="analysis-disclosure" aria-expanded="false" aria-controls="cn-advanced">参数</button>
+            <span id="cn-advanced" class="analysis-extra">
+            <label>中心<select id="cn-element"></select></label>
+            <label>邻居<select id="cn-neighbor"></select></label>
+            <label>截断 (Å)<input id="cn-cutoff" type="number" min="0.1" max="20" step=".05" value="3.05"></label>
+            <label id="cn-axis-field">法向<select id="cn-axis"><option value="2">a × b</option><option value="1">c × a</option><option value="0">b × c</option></select></label>
+            <label id="cn-bulk-field">CN &lt;<input id="cn-bulk" type="number" min="1" max="999" step="1" value="12"></label>
+            </span>
+            <button id="cn-plan" title="查看对应坐标平面">俯视</button>
+          </div>
+          <span id="cn-conditions" class="analysis-conditions" data-no-i18n></span>
+          <div id="cn-distribution"></div>
+          <div class="analysis-tools result-line">
+            <span class="readout" id="cn-count"></span>
+            <button id="cn-reset" hidden>清除筛选</button>
+            <span class="flex-gap"></span>
+            <label><input id="cn-only" type="checkbox">仅看匹配</label>
+            <button id="cn-copy" title="复制匹配原子的配位数和原始坐标">复制数据</button>
+            <button id="cn-select" class="emphasis">选择匹配原子</button>
+          </div>
+        </section>
+        <section class="analysis-panel" id="metrics-panel" hidden>
+          <div class="analysis-tools">
+            <label>统计<select id="metric-measure" aria-label="统计原子"></select></label>
+            <button id="metric-options" class="analysis-disclosure" aria-expanded="false" aria-controls="metric-advanced">参数</button>
+            <span id="metric-advanced" class="analysis-extra">
+            <label>拟合<select id="metric-align" aria-label="拟合原子"></select></label>
+            <select id="metric-mode" aria-label="对齐方式"><option value="rigid">旋转与平移</option><option value="translate">仅平移</option><option value="raw">不对齐</option></select>
+            <label>参考帧<input id="metric-reference" type="number" value="1" min="1" step="1"></label>
+            <label>步长<input id="metric-stride" type="number" value="1" min="1" step="1"></label>
+            <select id="metric-pbc" aria-label="周期处理"><option value="">原始坐标</option><option value="nearest">靠近参考帧的镜像</option><option value="whole">接回主链</option></select>
+            </span>
+            <span class="flex-gap"></span>
+            <button id="metric-run" class="emphasis">计算</button>
+          </div>
+          <span id="metric-conditions" class="analysis-conditions"></span>
+          <div id="metric-plot">
+            <div id="metric-empty"></div>
+            <canvas tabindex="0" id="metric-chart" aria-label="RMSD 曲线" hidden></canvas>
+          </div>
+          <div class="analysis-tools result-line">
+            <div class="metric-modes" role="group" aria-label="分析量"><button id="metric-rmsd" aria-pressed="true">RMSD</button><button id="metric-rmsf" aria-pressed="false">RMSF</button></div>
+            <output id="metric-value" data-no-i18n></output><span class="flex-gap"></span>
+            <span id="metric-info" class="readout" role="status"></span>
+            <button id="metric-copy" disabled>复制数据</button>
+          </div>
+        </section>
+        <section class="analysis-panel" id="volume-panel" hidden>
+          <div class="volume-settings">
+            <div class="analysis-tools">
+              <select id="volume-channel" aria-label="体数据通道"></select>
+              <span id="volume-integral" data-no-i18n></span>
+              <button id="volume-copy" title="复制平面平均数据" hidden>复制数据</button>
+              <button id="volume-options" class="analysis-disclosure" aria-expanded="false" aria-controls="volume-advanced">参数</button>
+            </div>
+            <div id="volume-advanced">
+            <div class="analysis-tools">
+              <label><input id="volume-visible" type="checkbox" checked>等值面</label>
+              <input id="volume-level" type="number" step="any" aria-label="等值面数值">
+              <span id="volume-unit" data-no-i18n></span>
+              <label id="volume-signed" title="同时显示正负等值面"><input type="checkbox" id="volume-both">±</label>
+              <input type="color" id="volume-plus" title="正等值面颜色" aria-label="正等值面颜色" value="#f1a230">
+              <input type="color" id="volume-minus" title="负等值面颜色" aria-label="负等值面颜色" value="#288cce">
+            </div>
+            <div class="analysis-tools">
+              <label>不透明度<input type="range" id="volume-opacity" min="10" max="100" step="5" value="95"></label>
+              <label><input id="volume-atoms" type="checkbox" checked>原子</label>
+              <label><input id="volume-fine" type="checkbox">精细</label>
+              <label><input id="volume-guide" type="checkbox">切面框</label>
+            </div>
+            <div class="readout"><span id="volume-size" data-no-i18n></span><span id="volume-resolution"></span></div>
+            </div>
+          </div>
+          <div class="slice-box">
+            <canvas id="volume-map" aria-label="晶胞切片"></canvas>
+            <div class="slice-scale" data-no-i18n><span id="slice-high"></span><i></i><span id="slice-low"></span></div>
+          </div>
+          <div class="slice-tools">
+            <div class="analysis-tools">
+              <select id="volume-view" aria-label="体数据显示"><option value="slice">切片</option><option value="mean">平面平均</option></select>
+              <select id="volume-axis" aria-label="晶胞平面"><option value="2">ab</option><option value="1">ac</option><option value="0">bc</option></select>
+              <output id="volume-depth" data-no-i18n></output>
+              <input id="volume-slice" aria-label="切片位置" type="range" min="0" max="99" value="50">
+            </div>
+            <output id="volume-probe" data-no-i18n></output>
+          </div>
+        </section>
+      </div>
     </section>
   </footer>
 </main>
@@ -213,6 +353,6 @@
 <label>保存到<select id="animation-destination"><option value="local">本地 Mac</option><option value="server">服务器</option></select></label>
 <label id="animation-directory-row">目录<input id="animation-directory" placeholder="结构所在目录"></label></fieldset>
 <output id="animation-result"></output><div class="dialog-actions"><button id="animation-close">关闭</button><button id="animation-save">导出并保存</button></div></dialog>
-<script>/*__I18N__*/</script><script>/*__3DMOL__*/</script><script>/*__PARSER__*/</script><script>/*__APPEARANCE__*/</script><script>/*__GEOMETRY__*/</script><script>/*__WATER_IONS__*/</script><script>/*__ASE_TRAJ__*/
-/*__VASP_STREAM__*/</script><script>/*__TRAJECTORY_STORE__*/</script><script>/*__SNAPSHOT__*/</script><script>/*__SELECTION__*/</script><script>/*__SCENE__*/</script><script>/*__VIEWPORT__*/</script><script>/*__CONTROLS__*/</script><script>/*__INSPECTOR__*/</script><script>/*__LAMMPS__*/</script><script>/*__MD__*/</script><script>/*__XTC_DECODER__*/</script><script>/*__XTC__*/</script><script>/*__PAIRED__*/</script><script>/*__PROTEIN__*/</script><script>/*__IMPORT__*/</script><script>/*__HOST_FILES__*/</script><script>/*__APP__*/</script><script>/*__ANIMATION__*/</script>
+<script>/*__I18N__*/</script><script>/*__3DMOL__*/</script><script>/*__PARSER__*/</script><script>/*__APPEARANCE__*/</script><script>/*__GEOMETRY__*/</script><script>/*__SPATIAL__*/</script><script>/*__METRICS__*/</script><script>/*__WATER_IONS__*/</script><script>/*__ASE_TRAJ__*/
+/*__VASP_STREAM__*/</script><script>/*__TRAJECTORY_STORE__*/</script><script>/*__DENSITY__*/</script><script>/*__ISOSURFACE__*/</script><script>/*__SNAPSHOT__*/</script><script>/*__SELECTION__*/</script><script>/*__CONTEXT__*/</script><script>/*__PROTEIN_BONDS__*/</script><script>/*__TOPOLOGY__*/</script><script>/*__SCENE__*/</script><script>/*__VIEWPORT__*/</script><script>/*__CONTROLS__*/</script><script>/*__INSPECTOR__*/</script><script>/*__LAMMPS__*/</script><script>/*__MD__*/</script><script>/*__XTC_DECODER__*/</script><script>/*__XTC__*/</script><script>/*__PAIRED__*/</script><script>/*__PROTEIN__*/</script><script>/*__IMPORT__*/</script><script>/*__HOST_FILES__*/</script><script>/*__METRIC_PANEL__*/</script><script>/*__VOLUME_PANEL__*/</script><script>/*__ANALYSIS__*/</script><script>/*__APP__*/</script><script>/*__ANIMATION__*/</script>
 <script type="module">/*__CHOICES_JS__*/</script></body></html>

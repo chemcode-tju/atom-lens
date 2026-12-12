@@ -8,12 +8,20 @@ max_open_files = 256
 from pathlib import Path
 from typing import Any
 import os
+import re
 import secrets
 import socket
 import stat
 
 from file_snapshot import binary_read_flags
 from trajectory import file_version
+
+
+def is_vasp_grid(name: str) -> bool:
+    """Names emitted by VASP and common signed difference files."""
+    return not name.lower().endswith((".gz", ".bz2", ".xz", ".zip")) and bool(re.search(
+        r"^(?:CHGCAR|CHGDIFF|CHG|AECCAR[012]|PARCHG|LOCPOT|ELFCAR)(?:[._-].*)?$"
+        r"|\.(?:chgcar|chg|chgdiff|parchg|locpot|elfcar)$", name, re.I))
 
 
 class StructurePaths:
@@ -30,7 +38,7 @@ class StructurePaths:
         path = Path(value).expanduser()
         name = path.name.lower()
         known_companion = companion and (name in {"in", "log", "data"} or name.startswith(("in.", "log.", "data.", "in_", "log_", "data_", "in-", "log-", "data-")) or path.suffix.lower() in {".in", ".inp", ".init", ".settings", ".log", ".cell", ".tpr", ".top", ".itp"})
-        if not known_companion and name not in {"dump", "data"} and not name.startswith(("data.", "dump.", "dump_", "dump-")) and path.name.upper() not in {"POSCAR", "CONTCAR", "XDATCAR"} and path.suffix.lower() not in {".xyz", ".extxyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".lammps", ".lmp", ".data", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc"}:
+        if not known_companion and not is_vasp_grid(name) and name not in {"dump", "data"} and not name.startswith(("data.", "dump.", "dump_", "dump-")) and path.name.upper() not in {"POSCAR", "CONTCAR", "XDATCAR"} and path.suffix.lower() not in {".xyz", ".extxyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".lammps", ".lmp", ".data", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc"}:
             raise ValueError("不支持该结构文件名。")
         try:
             resolved = path.resolve(strict=True)

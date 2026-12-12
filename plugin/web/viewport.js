@@ -30,6 +30,14 @@ function cameraView(viewer) {
   if(offset)view.push(offset.x,offset.y);
   return view;
 }
+function atFittedView(pane) {
+  return pane.fittedView&&cameraView(pane.viewer).every((n,i)=>Math.abs(n-pane.fittedView[i])<1e-6);
+}
+function proteinExtentChanged(before,after) {
+  if(!before?.protein||!after.protein||before.local||after.local)return false;
+  return before.style!==after.style||before.scale!==after.scale||before.cell!==after.cell||
+    ['ligands','water','sidechains','hydrogens'].some(k=>before.protein[k]!==after.protein[k]);
+}
 class StructureViews {
   constructor(container, onAtom, onBox, comparison = false) {
     this.container = container;
@@ -170,10 +178,14 @@ class StructureViews {
   }
   resizePane(pane,width,height,size) {
     if(pane.lastSize===size)return;
+    let autoFit=false;
     if(pane.projectionSize){
       // Keep the same camera, scaling its framing to fit a smaller comparison pane.
       const perspective=pane.preset==='perspective';
       const widthRatio=width/pane.projectionSize.width,heightRatio=height/pane.projectionSize.height;
+      // A fitted molecule should remain fully visible after an inspector
+      // toggle. Preserve a manually framed detail, including its pixel scale.
+      autoFit=atFittedView(pane)&&!this.comparison&&!pane.fitting&&!!pane.fitBounds;
       const scale=this.comparison?Math.min(1,widthRatio,heightRatio):1;
       const ratio=(perspective?heightRatio:widthRatio)/scale;
       const halfAngle=perspective?10:20;
@@ -182,7 +194,7 @@ class StructureViews {
     }
     pane.viewer.resize();
     pane.lastSize=size;
-    if(pane.pendingFit)this.fit(pane);
+    if(pane.pendingFit||autoFit)this.fit(pane,autoFit?pane.fitBounds:this.bounds);
   }
   bindSelection(pane) {
     const {element,canvas}=pane;
@@ -269,12 +281,17 @@ class StructureViews {
   }
   orient(pane, preset) {
     pane.preset = preset;
-    const q = viewQuaternions[preset];
+    const gridView=preset==='perspective'&&this.scene?.frame?.volume;
+    // Turn the ab plane toward the viewer. This also opens up the long
+    // diagonal of rhombohedral cells that projects edge-on in the default.
+    const tilt=-Math.PI/6,bearing=-Math.PI/8;
+    const q = gridView?[Math.sin(tilt)*Math.cos(bearing),-Math.sin(tilt)*Math.sin(bearing),
+      Math.cos(tilt)*Math.sin(bearing),Math.cos(tilt)*Math.cos(bearing)]:viewQuaternions[preset];
     const view = pane.viewer.getView();
     view.splice(4, 4, ...q);
     pane.viewer.setView(view);
     pane.viewer.setProjection(preset === "perspective" ? "perspective" : "orthographic");
-    if (preset === "perspective") { pane.viewer.rotate(18, "x"); pane.viewer.rotate(-25, "y"); }
+    if (preset === "perspective"&&!gridView) { pane.viewer.rotate(18, "x"); pane.viewer.rotate(-25, "y"); }
     pane.element.querySelector(".view-title").textContent = this.title(preset);
     this.fit(pane);
   }
@@ -287,25 +304,74 @@ class StructureViews {
     view[8]+=dx*unitsPerPixel;view[9]-=dy*unitsPerPixel;
     viewer.setView(view);
   }
-  fit(pane = this.panes[this.active]) {
-    if (!pane.ready || pane.element.hidden || !this.bounds) return;
+  fit(pane = this.panes[this.active],bounds=this.bounds) {
+    if (!pane.ready || pane.element.hidden || !bounds) return;
     const width=pane.canvas.clientWidth,height=pane.canvas.clientHeight;
     if(!width||!height){pane.pendingFit=true;return;}
     pane.pendingFit=false;
     pane.projectionSize={width,height};
+    pane.fitting=true;
     pane.viewer.setCameraParameters({fov:20});
     this.resizePane(pane,width,height,`${width}:${height}:${globalThis.devicePixelRatio||1}`);
-    const {min, max} = this.bounds;
+    pane.fitting=false;
+    const {min,max}=bounds;
     const center = this.follow ? [this.follow.x,this.follow.y,this.follow.z] : min.map((n, i) => (n + max[i]) / 2);
     const view = pane.viewer.getView();
-    const projected = Array.from({length:8}, (_,mask) => projectToView(min.map((n,i) => ((mask>>i)&1 ? max[i] : n) - center[i]), view.slice(4,8)));
+    const points=bounds.points||Array.from({length:8},(_,mask)=>min.map((n,i)=>((mask>>i)&1?max[i]:n)));
+    const projected=points.map(p=>projectToView(p.map((x,i)=>x-center[i]),view.slice(4,8)));
     const halfX = Math.max(...projected.map(v => Math.abs(v[0]))), halfY = Math.max(...projected.map(v => Math.abs(v[1]))), halfZ = Math.max(...projected.map(v => Math.abs(v[2])));
-    const aspect = pane.canvas.clientWidth / Math.max(1, pane.canvas.clientHeight);
-    const distance = pane.preset === "perspective" ? Math.max(halfY, halfX/aspect)/Math.tan(Math.PI/18) + halfZ : Math.max(halfX, halfY*aspect)/Math.tan(Math.PI/9);
+    const owner=this.container?.ownerDocument;
+    const pinned=this.layout==='single'&&owner?.getElementById?.('pin-player')?.getAttribute('aria-pressed')==='true';
+    const inset=pinned?Math.min(height*.3,(owner.getElementById('bottom-toolbar')?.offsetHeight||0)+16):0;
+    const selection=owner?.getElementById?.('atom-panel');
+    const top=this.layout==='single'&&width<940&&selection?.classList.contains('near')&&!selection.hidden?
+      Math.min(height*.47,selection.offsetTop+selection.offsetHeight+6):0;
+    const usable=Math.max(1,height-inset-top),aspect=width/usable;
+    const distance = pane.preset === "perspective" ? Math.max(halfY, halfX/aspect)*height/usable/Math.tan(Math.PI/18) + halfZ : Math.max(halfX, halfY*aspect)/Math.tan(Math.PI/9);
     view.splice(0, 4, ...center.map(n => -n), 150 - Math.max(5, distance)*1.15);
-    view[8]=0;view[9]=0;
+    view[8]=0;view[9]=(inset-top)*(150-view[3])*(pane.preset==='perspective'?Math.tan(Math.PI/18)/height:Math.tan(Math.PI/9)/width);
     pane.viewer.setSlab(-Math.hypot(...max.map((n,i) => n-min[i]))*2, Math.hypot(...max.map((n,i) => n-min[i]))*2);
-    pane.viewer.setView(view); pane.viewer.render();
+    pane.viewer.setView(view);pane.fittedView=cameraView(pane.viewer);pane.fitBounds=bounds;pane.viewer.render();
+  }
+  saveCameras(){
+    return this.panes.map(pane=>pane.ready&&!pane.element.hidden?{
+      view:cameraView(pane.viewer),fov:pane.viewer.fov,preset:pane.preset,fittedView:pane.fittedView,
+      projectionSize:pane.projectionSize,fitBounds:pane.fitBounds,
+      slab:pane.viewer.getSlab?.()
+    }:null);
+  }
+  restoreCameras(saved){
+    for(const [i,pane] of this.panes.entries()){
+      const prior=saved?.[i];
+      if(!prior||!pane.ready||pane.element.hidden)continue;
+      const viewer=pane.viewer;
+      if(pane.preset!==prior.preset)this.orient(pane,prior.preset);
+      viewer.setCameraParameters({fov:prior.fov});
+      if(prior.slab)viewer.setSlab(prior.slab.near,prior.slab.far);
+      else if(this.bounds){
+        const {min,max}=this.bounds,d=2*Math.hypot(...max.map((x,k)=>x-min[k]));
+        viewer.setSlab(-d,d);
+      }
+      pane.fittedView=prior.fittedView;pane.fitBounds=prior.fitBounds;pane.projectionSize=prior.projectionSize;
+      viewer.setView(prior.view.slice());viewer.render();
+    }
+  }
+  focus(indices,padding=2.2){
+    if(!this.scene||!indices?.length)return;
+    const {atoms}=this.scene.frame;
+    const min=[Infinity,Infinity,Infinity],max=[-Infinity,-Infinity,-Infinity];
+    for(const i of indices){
+      const atom=atoms[i];if(!atom||atom.virtual)continue;
+      for(const [k,x] of [atom.x,atom.y,atom.z].entries()){
+        min[k]=Math.min(min[k],x-padding);max[k]=Math.max(max[k],x+padding);
+      }
+    }
+    if(!Number.isFinite(min[0]))return;
+    const follow=this.follow;
+    try{
+      this.follow=null;
+      this.fit(this.panes[this.active],{min,max});
+    }finally{this.follow=follow;}
   }
   drawAxes(pane) {
     const q = pane.viewer.getView().slice(4, 8), [x, y, z, w] = q;
@@ -371,6 +437,11 @@ class StructureViews {
   }
   updateSelection(selected) {
     if(!this.latest)return;
+    // Thousands of camera-facing rings would rebuild millions of vertices
+    // on every drag. Use the model's own atom colors for bulk selection.
+    if(this.scene?.frame?.protein||selected.length>256||this.latest[2]?.length>256){
+      this.renderScene(this.scene,selected);return;
+    }
     this.latest[2]=selected;
     const [frame,options]=this.latest;
     for(const pane of this.panes) {
@@ -383,7 +454,7 @@ class StructureViews {
   }
   prepareSelection(pane,frame,options,selected) {
     const visible=i=>this.rules[i]&&this.rules[i].visible!==false;
-    pane.markers=selected.filter(visible).map(i=>{
+    pane.markers=(selected.length>256?[]:selected.filter(i=>visible(i)&&!this.rules[i].noRing)).map(i=>{
       const atom=frame.atoms[i],rule=this.rules[i];
       return {atom,radius:rule.markerRadius??(rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*(rule.scale??options.scale)*(rule.style==='ballstick'?.45:1))};
     });
@@ -462,35 +533,75 @@ class StructureViews {
   // All visible panes use the same model data. Keep camera and renderer state per pane.
   prepareModel(frame,options,rules) {
     const groups=new Map(),palettes=new Map(),lines=[];
+    const molecular=frame.bonded?[]:null;
     let assignBonds=false;
     this.visibleIndices=[];
     for(let index=0;index<rules.length;index++){
       const rule=rules[index];
       if(!rule.visible)continue;
       const {elem,x,y,z}=frame.atoms[index];
-      const highlight=options.ions?.marks.get(index);
+      const highlight=rule.color??options.ions?.marks.get(index);
       const key=rule.style+'|'+rule.palette+'|'+rule.scale+'|'+elem+'|'+(highlight??'');
       let group=groups.get(key);
       if(!group){
         if(!palettes.has(rule.palette))palettes.set(rule.palette,StructureAppearance.palette(rule.palette,$3Dmol.elementColors));
-        const color=highlight??palettes.get(rule.palette)[elem]??0xff1493;
-        const radius=StructureAppearance.radius(elem)*(rule.scale??options.scale);
+        const symbol=elem==='D'||elem==='T'?'H':elem;
+        const color=highlight??palettes.get(rule.palette)[symbol]??0xff1493;
+        const radius=StructureAppearance.radius(symbol)*(rule.scale??options.scale);
         const style=rule.style==='sphere'?{sphere:{radius,color}}:rule.style==='stick'?{stick:{radius:.16,color}}:{sphere:{radius:radius*.45,color},stick:{radius:.10,color}};
         group={style,members:new Set()};
-        if(highlight && elem==='O')style.sphere={radius:rule.markerRadius,color};
+        if(options.ions?.marks.has(index)&&elem==='O')style.sphere={radius:rule.markerRadius,color};
         groups.set(key,group);
         if(rule.style!=='sphere')assignBonds=true;
       }
-      group.members.add(lines.length);
       this.visibleIndices.push(index);
+      if(molecular){
+        molecular.push({...frame.atoms[index],index,style:{...group.style}});
+        continue;
+      }
+      group.members.add(lines.length);
       lines.push(`${elem} ${x} ${y} ${z}`);
+    }
+    if(molecular){
+      StructureProtein.visibleConnectivity(molecular,rules,frame.atoms.length);
+      return {atoms:molecular};
     }
     return {xyz:`${lines.length}\n\n${lines.join("\n")}\n`,groups,assignBonds};
   }
   render(frame, options, selected, reset) {
+    const extentChanged=proteinExtentChanged(this.latest?.[1],options);
     this.latest = [frame, options, selected];
     this.follow = options.follow || null;
-    const rules=frame.atoms.map((atom,index)=>options.display?.resolve(atom,index,options)||{...options,visible:true});
+    // Keep per-atom rules small even for assemblies with hundreds of thousands of atoms.
+    const defaults={style:options.style,palette:options.palette,scale:options.scale,labels:options.labels};
+    const rules=frame.atoms.map((atom,index)=>options.display?.resolve(atom,index,defaults)||{...defaults,visible:true});
+    const cn=options.cn,local=options.local;
+    for(let i=0;i<rules.length;i++){
+      const rule=rules[i];
+      if(frame.atoms[i].virtual||options.volume?.atoms===false){rule.visible=false;continue;}
+      if(options.volume?.visible&&rule.style==='sphere'&&!options.display?.overrides.get(i)?.scale)rule.scale*=.27;
+      if(cn){
+        const {filter,only}=options.coordination;
+        const match=cn.active[i]&&(filter==null||cn.counts[i]===filter);
+        if(match)rule.color=StructureSpatial.color(cn.counts[i]);
+        else if(only)rule.visible=false;
+        else {rule.color=this.dark?0x545d6a:0xbdc5cc;rule.scale*=.74;}
+      }
+      if(local&&!frame.protein&&!local.members.has(i)){
+        if(local.only)rule.visible=false;
+        else {rule.color=this.dark?0x535e69:0xc2cad0;rule.scale*=.6;}
+      }
+    }
+    if(selected.length>256){
+      for(const i of selected){
+        if(!rules[i])continue;
+        // A large selection is painted without thousands of extra rings.
+        // The displayed CN must continue to match its color key.
+        if(cn?.active[i]&&(options.coordination.filter==null||options.coordination.filter===cn.counts[i]))
+          rules[i].scale*=1.08;
+        else rules[i].color=StructureSelection.selectionColor;
+      }
+    }
     if(options.ions)rules.forEach((rule,i)=>{
       if(!options.ions.marks.has(i)){
         if(options.water.only)rules[i]={...rule,visible:false};
@@ -500,13 +611,13 @@ class StructureViews {
       }
     });
     this.rules=rules;
-    const protein=frame.protein&&options.protein?StructureProtein.prepare(frame,options,rules):null;
+    const protein=frame.protein&&options.protein?StructureProtein.prepare(frame,options,rules,selected):null;
     const modelData=protein||this.prepareModel(frame,options,rules);
     if(protein)this.visibleIndices=protein.indices;
-    const hydrogenBonds = options.hbonds ? StructureGeometry.hydrogenBonds(frame).filter(b=>
-      rules[b.donor]?.visible&&rules[b.hydrogen]?.visible&&rules[b.acceptor]?.visible) : [];
+    this.bonds=options.hbonds?StructureGeometry.visibleBonds(frame,rules,local):null;
+    const hydrogenBonds=this.bonds?.lines||[];
 
-    const vertices = options.cell && frame.cell ? Array.from({length:8}, (_,mask) => Object.fromEntries(["x","y","z"].map((axis,j) => [axis, frame.cell.reduce((sum,v,k) => sum + ((mask>>k)&1)*v[j], 0)]))) : [];
+    const vertices = (options.cell||options.volume) && frame.cell ? Array.from({length:8}, (_,mask) => Object.fromEntries(["x","y","z"].map((axis,j) => [axis, frame.cell.reduce((sum,v,k) => sum + ((mask>>k)&1)*v[j], 0)]))) : [];
     this.bounds = {min:[Infinity,Infinity,Infinity], max:[-Infinity,-Infinity,-Infinity]};
     const includePoint=(atom,scale)=>{
       const radius=atom.elem?StructureAppearance.radius(atom.elem)*scale:0;
@@ -514,10 +625,23 @@ class StructureViews {
     };
     for(const index of this.visibleIndices)includePoint(frame.atoms[index],rules[index].scale??options.scale);
     vertices.forEach(includePoint);
+    if(options.volume&&vertices.length&&this.visibleIndices.length<10000){
+      const points=vertices.map(a=>[a.x,a.y,a.z]);
+      for(const i of this.visibleIndices){
+        const a=frame.atoms[i],r=StructureAppearance.radius(a.elem)*(rules[i].scale??options.scale);
+        for(let mask=0;mask<8;mask++)points.push([a.x,a.y,a.z].map((n,k)=>n+(mask>>k&1?r:-r)));
+      }
+      this.bounds.points=points;
+    }
     if(!Number.isFinite(this.bounds.min[0]))this.bounds={min:[-1,-1,-1],max:[1,1,1]};
+    this.bounds.fullScene=true;
     for (const pane of this.panes) {
       if (pane.element.hidden) { pane.stale = true; continue; }
-      const viewer = pane.viewer, previous = viewer.getView();
+      const viewer = pane.viewer, previous = cameraView(viewer);
+      // A full-scene fit should still encompass newly shown side chains,
+      // solvent and hydrogens. Leave playback, focused sites and user
+      // zoom/rotation/pan alone.
+      const refit=extentChanged&&!this.comparison&&pane.fitBounds?.fullScene&&atFittedView(pane);
       const initialize = !pane.ready;
       const wrapped = Boolean(options.wrap);
       const wrapChanged = !initialize && pane.wrapped !== wrapped;
@@ -526,9 +650,9 @@ class StructureViews {
       pane.markers=[];pane.markerShapes=[];pane.markerView=null;
       viewer.removeAllModels(); viewer.removeAllShapes(); viewer.removeAllLabels();
       if(this.visibleIndices.length) {
-        if(protein) {
+        if(modelData.atoms) {
           const model=viewer.addModel();
-          model.addAtoms(protein.atoms);
+          model.addAtoms(modelData.atoms);
           model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
         } else {
           const {xyz,groups,assignBonds}=modelData;
@@ -543,6 +667,14 @@ class StructureViews {
           model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
         }
       }
+      if(options.volume)StructureIsoSurface.draw(viewer,frame,options.volume);
+      if(options.volume?.plane){
+        const {axis,depth}=options.volume.plane;
+        const corners=StructureDensity.planeCorners(frame.cell,axis,depth);
+        for(const [i,p] of corners.entries()){
+          viewer.addCylinder({start:p,end:corners[(i+1)%4],radius:.016,color:0x0da79a});
+        }
+      }
       pane.cellLines = [];
       if (options.cell && frame.cell) {
         for (let mask=0; mask<8; mask++) for (let k=0; k<3; k++) if (!(mask & (1<<k))) {
@@ -550,6 +682,11 @@ class StructureViews {
         }
       }
       for (const bond of hydrogenBonds) {
+        if(hydrogenBonds.length>180){
+          const pos=([x,y,z])=>({x,y,z});
+          viewer.addLine({start:pos(bond.start),end:pos(bond.end),dashed:true,dashLength:.15,gapLength:.12,color:0x3699ae});
+          continue;
+        }
         const length = Math.hypot(...bond.end.map((x,i)=>x-bond.start[i]));
         const steps = Math.max(2, Math.ceil(length / 0.16));
         for(let i=0;i<steps;i+=2) {
@@ -576,7 +713,7 @@ class StructureViews {
       if (reset || initialize) this.orient(pane, pane.preset);
       // Folding periodic images moves the displayed bounds, so the old
       // rotation center can lie far outside the cell. Refit once per toggle.
-      else if (wrapChanged) this.fit(pane);
+      else if (wrapChanged||refit) this.fit(pane);
       else {
         if (this.follow) previous.splice(0,3,-this.follow.x,-this.follow.y,-this.follow.z);
         viewer.setView(previous);

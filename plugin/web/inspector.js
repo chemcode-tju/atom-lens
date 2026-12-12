@@ -44,12 +44,12 @@
       this.$('inspector-toggle').onclick=()=>this.open(this.$('structure-inspector').hidden);
       this.$('inspector-close').onclick=()=>this.open(false);
       const tabs=[...document.querySelectorAll('[data-inspector-tab]')];
-      for(const [index,button] of tabs.entries()){
+      for(const button of tabs){
         button.onclick=()=>{this.tab=button.dataset.inspectorTab;this.page=0;this.draw();};
         button.onkeydown=event=>{
           if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
           event.preventDefault();const visible=tabs.filter(t=>!t.hidden);
-          const target=event.key==='Home'?0:event.key==='End'?visible.length-1:(index+(event.key==='ArrowRight'?1:visible.length-1))%visible.length;
+          const target=event.key==='Home'?0:event.key==='End'?visible.length-1:(visible.indexOf(button)+(event.key==='ArrowRight'?1:visible.length-1))%visible.length;
           visible[target].click();visible[target].focus();
         };
       }
@@ -67,7 +67,7 @@
       }
       this.onResize();
     }
-    clear(){this.$('ion-filter').value='all';this.$('type-filter').value='';this.frame=null;this.ions=null;this.$('ions-tab').hidden=true;if(this.tab==='ions')this.tab='particles';clearTimeout(this.timer);this.timer=null;this.$('inspector-content').replaceChildren();}
+    clear(){this.analysis?.clear();this.$('ion-filter').value='all';this.$('type-filter').value='';this.frame=null;this.ions=null;this.$('ions-tab').hidden=true;if(this.tab==='ions')this.tab='particles';clearTimeout(this.timer);this.timer=null;this.$('inspector-content').replaceChildren();}
     update(frame,index,selection,force=false,ions=this.ions){
       if(Boolean(this.ions)!==Boolean(ions))force=true;
       this.ions=ions;this.$('ions-tab').hidden=!ions;
@@ -120,7 +120,8 @@
       this.$('cell-mode').hidden=!isCell;
       this.$('type-filter').hidden=this.tab!=='types';
       this.$('ion-filter').hidden=this.tab!=='ions';
-      this.$('inspector-frame').textContent=String(this.index+1);
+      this.$('inspector-frame').textContent=String(this.frame.modelNumber??this.index+1);
+      if(this.analysis?.draw(this.tab))return;
       let headings,rows,indices=null;
       if(isCell){
         const cell=cellData(this.frame);headings=['属性','X / a','Y / b','Z / c'];rows=[];
@@ -159,6 +160,11 @@
         this.page=Math.max(0,Math.min(this.page,Math.ceil(rows.length/this.limit)-1));
         const start=this.page*this.limit,visible=indices.slice(start,start+this.limit);
         const values=visible.map(i=>{const a=atomList[i];return [i+1,a.sourceId??a.id??'—',a.type||'—',a.elem,...[a.x,a.y,a.z].map((v,j)=>number(v+origin[j])),mass(a),a.name||'—',a.residue?`${a.chain?a.chain+' · ':''}${a.residue} ${a.resid??''}`:'—',number(a.charge)];});
+        const cn=this.analysis?.coordination.current();
+        if(cn){
+          headings.splice(4,0,'CN');
+          values.forEach((row,i)=>{const n=cn.counts[visible[i]];row.splice(4,0,n>=0?n:'—');});
+        }
         this.paint(headings,values,visible,rows.length);return;
       }
       this.page=Math.max(0,Math.min(this.page,Math.ceil(rows.length/this.limit)-1));

@@ -246,6 +246,35 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
    <p>用「选择」点击或拖框。再次框选可取消选择，部分重叠时只切换框内原子。其他工具下按住 Shift 也能选择。</p>
    <p>点右上角的滑杆，调整选中原子的样式、配色、大小和显隐。清空选择后调整全部原子。光影和晶胞始终作用于整个场景。</p>
   </article>
+  <article id="guide-analysis" hidden>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 420 146" fill="none" stroke-linecap="round" stroke-linejoin="round">
+     <g fill="#20aba9">
+      <circle cx="88" cy="31" r="10"/><circle cx="112" cy="31" r="10"/><circle cx="136" cy="31" r="10"/>
+      <circle cx="76" cy="52" r="10"/><circle cx="148" cy="52" r="10"/>
+      <circle cx="64" cy="73" r="10"/><circle cx="160" cy="73" r="10"/>
+      <circle cx="76" cy="94" r="10"/><circle cx="148" cy="94" r="10"/>
+      <circle cx="88" cy="115" r="10"/><circle cx="112" cy="115" r="10"/><circle cx="136" cy="115" r="10"/>
+      <rect x="306" y="28" width="42" height="71" rx="4"/>
+     </g>
+     <g fill="#a3d875">
+      <circle cx="100" cy="52" r="10"/><circle cx="124" cy="52" r="10"/>
+      <circle cx="88" cy="73" r="10"/><circle cx="136" cy="73" r="10"/>
+      <circle cx="100" cy="94" r="10"/><circle cx="124" cy="94" r="10"/>
+      <rect x="243" y="63.5" width="42" height="35.5" rx="4"/>
+     </g>
+     <circle cx="112" cy="73" r="10" stroke="currentColor" stroke-dasharray="3 4" opacity=".5"/>
+     <path d="M188 73h26m-6-6 6 6-6 6M231 103h129" stroke="currentColor" opacity=".42" stroke-width="1.5"/>
+     <g font-size="12" font-weight="500" text-anchor="middle" fill="currentColor">
+      <text x="264" y="121">CN 8</text><text x="327" y="121">CN 9</text>
+     </g>
+    </svg>
+   </div>
+   <h2>从图表定位到结构</h2>
+   <p>打开底栏的「结构详情」。在「配位」中点击柱子，找出邻居数相同的原子。计算 RMSD 后，点击曲线跳到对应帧。</p>
+   <p>查看蛋白质时，在「序列」中选择金属或配体，点「周围 5 Å」查看邻近残基。按 Esc 返回原视角。</p>
+   <p>打开 CHGCAR 后，在「体数据」里调整等值面，拖动滑块逐层查看切片。</p>
+  </article>
   <article id="guide-keys" hidden>
    <h2>常用快捷键</h2>
    <dl>

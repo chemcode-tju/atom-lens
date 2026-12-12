@@ -14,7 +14,7 @@ let comparisonView=false;
 let concurrentIndex=false;
 let desktopLanguage=false;
 let desktopTabs=false;
-let inspector;
+let inspector,analysis;
 let ionScope=null;
 let playback = {fps:60, speed:1, step:1, loop:true};
 function afterPaint(callback) { requestAnimationFrame(() => setTimeout(callback, 0)); }
@@ -29,7 +29,9 @@ function syncProteinControls() {
   $("protein-key").hidden=!active||$("protein-color").value!=="structure";
   const skeleton=StructureProtein.cartoons.has(atomDefaults.style);
   $("protein-sidechains").parentElement.hidden=!skeleton;
-  $("protein-hydrogens").parentElement.hidden=!savedAtomicControls?.hasHydrogen||(skeleton&&!$("protein-sidechains").checked);
+  const detail=selection.length||analysis?.near||$("protein-sidechains").checked||
+    $("protein-water").checked||($("protein-ligands").checked&&savedAtomicControls?.ligandHydrogen);
+  $("protein-hydrogens").parentElement.hidden=!savedAtomicControls?.hasHydrogen||(skeleton&&!detail);
 }
 function setupProtein(frame) {
   const protein=frame?.protein;
@@ -42,7 +44,8 @@ function setupProtein(frame) {
     }
     savedAtomicControls=null;
   } else {
-    savedAtomicControls={style:atomDefaults.style,labels:atomDefaults.labels,hasHydrogen:protein.hasHydrogen};
+    savedAtomicControls={style:atomDefaults.style,labels:atomDefaults.labels,hasHydrogen:protein.hasHydrogen,
+      ligandHydrogen:protein.hasHydrogen&&frame.atoms.some(a=>a.kind==='ligand'&&StructureProteinBonds.hydrogen(a.elem))};
     atomDefaults.labels=false;
     for(const id of ["cell","wrap","hbonds"]){
       savedAtomicControls[id]=$(id).checked;$(id).checked=false;
@@ -50,12 +53,12 @@ function setupProtein(frame) {
     $("cell").disabled=$("wrap").disabled=!frame.cell;
     const chains=[...protein.chains.values()];
     const count=chains.reduce((n,c)=>n+c.count,0);
-    $("protein-summary").textContent=chains.length+" 条链 · "+count+" 个残基"+(doc.count>1?" · "+doc.count+" 个模型":"");
-    atomDefaults.style=chains.some(c=>c.oxygen>=2)?"cartoon":"trace";
-    $("protein-color").value=chains.length===1?"structure":"chain";
+    $("protein-summary").textContent=protein.unknownChains?count+" 个残基 · 未标链":chains.length+" 条链 · "+count+" 个残基"+(!protein.md&&doc.count>1?" · "+doc.count+" 个模型":"");
+    atomDefaults.style=protein.defaultStyle;
+    $("protein-color").value=protein.unknownChains?"sequence":chains.length===1?"structure":"chain";
     const chain=$("protein-chain");
     chain.replaceChildren(chain.options[0],...chains.map(c=>{
-      const option=new Option((c.name||"未命名链")+" · "+c.count,String(c.index));
+      const option=new Option([c.name||"未命名链",c.polymer,c.count].filter(Boolean).join(" · "),String(c.index));
       option.dataset.chain=c.name;
       return option;
     }));
@@ -75,10 +78,10 @@ function proteinSettings() {
   return Object.freeze({chain:$("protein-chain").selectedOptions[0]?.dataset.chain??null,
     color:$("protein-color").value,sidechains:$("protein-sidechains").checked,
     ligands:$("protein-ligands").checked,water:$("protein-water").checked,
-    hydrogens:!$("protein-hydrogens").parentElement.hidden&&$("protein-hydrogens").checked});
+    hydrogens:$("protein-hydrogens").checked});
 }
 function sceneSettings() {
-  return StructureScene.settings(frameData,{...atomDefaults,light:$("lighting").value,
+  return StructureScene.settings(frameData,{...atomDefaults,...analysis?.settings(),light:$("lighting").value,
     water:$("ion-enabled").checked?{cutoff:Number($("ion-cutoff").value),only:$("ion-only").checked,scope:ionScope}:null,
     protein:proteinSettings(),cell:$("cell").checked,
     hbonds:$("hbonds").checked,wrap:$("wrap").checked,drift,display:displayState});
@@ -92,6 +95,13 @@ function request(method, params, timeoutMs = 60000) {
     window.parent.postMessage({ jsonrpc: "2.0", id, method, params }, "*");
   });
 }
+function gridProgress(generation) {
+  return ratio=>{
+    if(generation!==readGeneration)throw Error('结构文件已关闭');
+    $("status").hidden=false;$("status").classList.add("loading-grid");
+    $("status").textContent="正在读取体数据 · "+Math.round(100*ratio)+"%";
+  };
+}
 function showImportNote(text) {
   const fragments=document.createDocumentFragment();
   for(const [i,part] of text.split(/ · |；(?=部分元素|未提供 units)/).entries()) {
@@ -102,7 +112,7 @@ function showImportNote(text) {
   }
   $("import-note").replaceChildren(fragments);
 }
-function status(text, error = false) { $("status").textContent = error ? text : ""; $("status").hidden = !error; }
+function status(text, error = false) { $("status").classList.remove("loading-grid"); $("status").textContent = error ? text : ""; $("status").hidden = !error; }
 function displayPlayback(playing) {
   const button = $("play"), label = playing ? "暂停轨迹" : "播放轨迹";
   button.querySelector("use").setAttribute("href", "#i-" + (playing ? "pause" : "play"));
@@ -156,6 +166,7 @@ function render(reset = false, strict = false, refreshControls = true) {
     selection = selection.filter(i => i < frameData.atoms.length);
     const scene=StructureScene.build(frameData,sceneSettings());
     views.renderScene(scene,selection,reset);
+    analysis?.rendered();
     const ions=scene.options.ions;
     $("ion-summary").hidden=!ions;
     if(ions)for(const kind of ["plus","minus","shared"]){
@@ -164,7 +175,9 @@ function render(reset = false, strict = false, refreshControls = true) {
     }
     updateTimeline();
     if (!$("source-panel").hidden) $("source").value = doc.source?.original??activeRecord.text;
-    $("source-title").textContent = doc.source?.original ? "文件源码" : doc.vaspPreview ? `第 ${frameIndex + 1} 帧 VASP 源码` : doc.xyz ? `第 ${frameIndex + 1} 帧源码` : "VASP 文件源码";
+    $("source-title").textContent = doc.source?.original ? "文件源码" :
+      doc.source?.modelCoordinates ? `第 ${frameIndex + 1} 个模型的坐标` :
+      doc.vaspPreview ? `第 ${frameIndex + 1} 帧 VASP 源码` : doc.xyz ? `第 ${frameIndex + 1} 帧源码` : "VASP 文件源码";
     updateSelection(refreshControls);
     inspector?.update(frameData,frameIndex,selection,false,ions);
   } catch (error) { stop(); status(error.message, true); if(strict)throw error; }
@@ -199,6 +212,7 @@ function updateSelection(refreshControls = true) {
   $("ion-scope").disabled=!ionScope&&!selection.some(i=>frameData.atoms[i]?.elem==='O');
   const atoms=views?.scene?.frame.atoms||frameData.atoms;
   describeSelection(atoms,selection);
+  analysis?.selectionInfo();
   $("clear-selection").disabled=!selection.length;
   if(refreshControls && $("view-menu").open)syncDisplayControls();
 }
@@ -211,11 +225,11 @@ function selectionChanged() {
 }
 function chooseAtom(index, shortcut = false) {
   if(!shortcut&&views?.mode!=="select")return;
-  selection=StructureSelection.toggleIndices(selection,[index]);selectionChanged();
+  selection=StructureContext.toggle(frameData,selection,[index],$("select-unit").value);selectionChanged();
 }
 function chooseBox(indices) {
   if(!indices.length)return;
-  selection=StructureSelection.toggleIndices(selection,indices);selectionChanged();
+  selection=StructureContext.toggle(frameData,selection,indices,$("select-unit").value);selectionChanged();
 }
 function resetDisplayState() {
   displayState = new StructureSelection.DisplayState(); selection = [];
@@ -246,6 +260,7 @@ function populateElements(){
   // Aggregate in a single pass only while the menu is open.
   const elements=new Map();
   for(const [i,atom] of frameData.atoms.entries()){
+    if(atom.virtual)continue;
     const visible=displayState.overrides.get(i)?.visible??!displayState.hiddenElements.has(atom.elem);
     elements.set(atom.elem,(elements.get(atom.elem)||0)|(visible?1:2));
   }
@@ -291,7 +306,7 @@ $("reset-display").onclick=()=>{
   else {
     displayState=new StructureSelection.DisplayState();
     Object.assign(atomDefaults,defaultAtoms);
-    if(savedAtomicControls)atomDefaults.style=[...frameData.protein.chains.values()].some(c=>c.oxygen>=2)?"cartoon":"trace";
+    if(savedAtomicControls)atomDefaults.style=frameData.protein.defaultStyle;
   }
   syncDisplayControls();scheduleRender();
 };
@@ -344,13 +359,15 @@ async function showDocument(store,generation) {
   if(generation!==readGeneration)return;
   activeRecord=record;
   setupProtein(record.frame);
+  analysis.setup(store,record.frame);
   const elements=new Set(record.frame.atoms.map(atom=>atom.elem));
   $("ion-controls").hidden=!!record.frame.protein||!elements.has("O")||!(elements.has("H")||elements.has("D"));
   document.body.classList.add("has-structure");$("drift-settings").disabled=false;
   frameIndex=0;streamComplete=store.complete;render(true,true);status('');loading=false;player.show();
+  if(record.frame.volume){analysis.open('volume');views.setOrientation('perspective');}
   if(desktopTabs)send('atomlens/first-frame',{});
   // Render the first frame before starting any background index batch.
-  afterPaint(()=>store.scan(()=>{if(doc===store){streamComplete=store.complete;updateTimeline();}})
+  afterPaint(()=>store.scan(()=>{if(doc===store){streamComplete=store.complete;updateTimeline();analysis.indexing();}})
     .catch(error=>{if(doc===store){stop();streamComplete=true;updateTimeline();status(`加载停止：${error.message}（保留已加载的 ${store.count} 帧）`,true);}}));
 }
 async function loadFile(file, reload = false) {
@@ -373,7 +390,7 @@ async function loadFile(file, reload = false) {
       $("filename").textContent = file.name;
       if(desktopTabs)send('atomlens/file',{name:file.name,path:file.path});
     }
-    if($("import-format").value!=="auto" || !/^(POSCAR|CONTCAR|XDATCAR)$|\.(xyz|extxyz|traj|vasp)$/i.test(file.name) || file.companions?.length) {
+    if($("import-format").value!=="auto" || StructureDensity.type(file.name) || !/^(POSCAR|CONTCAR|XDATCAR)$|\.(xyz|extxyz|traj|vasp)$/i.test(file.name) || file.companions?.length) {
       const files=await Promise.all([file,...(file.companions||[])].map(StructureHostFiles.open));
       if(generation!==readGeneration)return;
       if(!files[0] && files.length===1) {
@@ -382,7 +399,7 @@ async function loadFile(file, reload = false) {
         if (!part) throw Error('Codex 未返回文件内容');
         files[0]=new File([part.text ?? Uint8Array.from(atob(part.blob),c=>c.charCodeAt(0))],file.name);
       }
-      const imported=await StructureImport.open(files,{format:linkedTrajectory ? "lammps-dump-text" : $("import-format").value});
+      const imported=await StructureImport.open(files,{progress:gridProgress(generation),format:linkedTrajectory ? "lammps-dump-text" : $("import-format").value});
       await showDocument(imported.store,generation);
       if(generation===readGeneration)showImportNote([file.discoveryNote,imported.note].filter(Boolean).join(' · '));
       return;
@@ -596,6 +613,7 @@ for (const id of ["cell", "hbonds", "wrap", "protein-chain",
   $(id).onchange=()=>{
     status("");
     if(savedAtomicControls)syncProteinControls();
+    if(id==="wrap"&&$("wrap").checked)$("protein-whole").checked=false;
     if(id==="protein-chain"){
       selection=[];render();
       for(const pane of views.panes)views.fit(pane);
@@ -617,7 +635,17 @@ inspector=new StructureInspector.Panel(()=>views?.resizeToLayout(),async(index,l
     view.splice(0,3,-atom.x,-atom.y,-atom.z);view[8]=view[9]=0;
     viewer.setView(view);viewer.render();
   }
-  selection=[index];selectionChanged();
+  selection=locate?[index]:StructureContext.expand(frameData,[index],$("select-unit").value);selectionChanged();
+});
+analysis=inspector.analysis=new StructureAnalysis.Panel(inspector,{
+  get frame(){return frameData;},get index(){return frameIndex;},get views(){return views;},
+  get selection(){return selection;},select(ids,rebuild=false){
+    selection=ids;
+    if(!rebuild){selectionChanged();return;}
+    stop();selectionTicket++;render();
+    inspector.update(frameData,frameIndex,selection,true);
+  },
+  go,stop,render,status,scheduleRender
 });
 for(const [kind,color] of Object.entries(StructureWaterIons.colors)){
   $("ion-"+kind).parentElement.style.setProperty("--mark","#"+color.toString(16).padStart(6,"0"));
@@ -710,7 +738,7 @@ async function openStructure(files, format = $("import-format").value) {
   $("source-panel").hidden = true; $("source-toggle").hidden = /\.traj$/i.test(file.name);
   $("filename").removeAttribute("data-empty-title"); $("filename").textContent = file.name; $("import-note").textContent=""; status("");
   try {
-    const imported = await StructureImport.open(files, {format});
+    const imported = await StructureImport.open(files, {format,progress:gridProgress(generation)});
     if (generation !== readGeneration) { imported.store.dispose(); return; }
     $("filename").textContent = imported.name;
     $("source-toggle").hidden = /\.traj$/i.test(imported.name);
@@ -928,6 +956,9 @@ function installPlayer(stage,bar) {
       event.target.closest('input,select,textarea,dialog,[contenteditable]')||
       document.querySelector('dialog[open],.header-menu[open],.bottom-menu[open],#chem-choice-menu'))return;
     const visible=bar.hasAttribute('data-visible');
+    if(event.key==='Escape'&&analysis?.near){
+      event.preventDefault();analysis.exit();return;
+    }
     if(event.code==='KeyH'||(event.key==='Escape'&&visible)){
       event.preventDefault();
       toggle();

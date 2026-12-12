@@ -33,6 +33,7 @@
       const current=StructureSelection.remap(referenceFrame,frame,indices);
       frame=StructureGeometry.removeDrift(frame,referenceFrame,current,indices);
     }
+    if(settings.whole&&frame.protein?.md&&frame.cell&&frame.pbc?.some(Boolean))return StructureContext.whole(frame);
     return settings.wrap?StructureGeometry.wrap(frame):frame;
   }
   function build(frame,settings) {
@@ -45,7 +46,15 @@
       // Account for all oxygens before applying an optional reporting mask.
       ions=StructureWaterIons.analyze(frame,{cutoff,scope:mapped&&new Set(mapped)});
     }
-    return Object.freeze({frame:transform(frame,settings),options:Object.freeze({...settings,display,ions})});
+    const coordination=settings.coordination?StructureSpatial.coordination(frame,settings.coordination):null;
+    let shown=transform(frame,settings),local=null;
+    if(settings.neighborhood){
+      // The seed indices refer to the original frame. Re-evaluate contacts
+      // in displayed coordinates without changing the selection or source.
+      local=StructureContext.environment(shown,settings.neighborhood);
+      if(local)shown=StructureContext.localFrame(shown,local);
+    }
+    return Object.freeze({frame:shown,options:Object.freeze({...settings,display,ions,local,cn:coordination})});
   }
   const api={settings,build,transform,lights,lightingFor};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StructureScene=api;

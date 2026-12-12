@@ -14,11 +14,13 @@
     get count(){return this.source.count;}
     get complete(){return this.source.complete;}
     decode(text) {
-      return this.source.decode ? this.source.decode(text) :
-        new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',text).frame(0);
+      if(this.source.decode)return this.source.decode(text);
+      const frame=new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',text).frame(0);
+      return typeof StructureTopology==='undefined'?frame:StructureTopology.decorate(frame,this.source);
     }
     put(index,text,decode=true) {
       const frame=decode?this.decode(text):null;
+      if(frame&&this.source.modelNumbers)frame.modelNumber=this.source.modelNumbers[index];
       const atomCount=frame?frame.atoms.length:this.vaspPreview?text.split(/\r?\n/,7)[6].trim().split(/\s+/).reduce((sum,n)=>sum+Number(n),0):Number(text.slice(0,text.indexOf('\n')).trim());
       // Conservative accounting, not a JavaScript heap measurement. One oversized
       // frame is allowed so the cache budget never becomes a file-size limit.
@@ -111,17 +113,17 @@
     async read(index){const batch=await this.call({offset:this.binary?index:this.offsets[index],frameLimit:1,version:this.version,...(this.headerOffsets?{headerOffset:this.headerOffsets[index]}:{})});return batch.text;}
     async advance(limit=4096){this.accept(await this.call({offset:this.offset,frameLimit:limit,indexOnly:true,version:this.version,...(this.headerOffsets?{headerOffset:this.headerOffsets.at(-1)||0}:{})}));}
   }
-  // The scanner retains at most one 64 KiB chunk; offsets refer to UTF-8 bytes,
+  // The scanner retains one chunk (64 KiB by default). Offsets refer to UTF-8 bytes,
   // not JS characters, including CRLF and multibyte comments.
   class ByteLines {
-    constructor(file){this.file=file;this.offset=0;this.buffer=new Uint8Array();this.cursor=0;this.decoder=new TextDecoder();}
+    constructor(file,chunkSize=65536){this.file=file;this.chunkSize=chunkSize;this.offset=0;this.buffer=new Uint8Array();this.cursor=0;this.decoder=new TextDecoder();}
     async skipRows(count, checkBlank=true) {
       // Index coordinates as bytes. Decode only requested frames.
       let nonblank=false;
       rows: while(count>0) {
         if(this.cursor===this.buffer.length) {
           if(this.offset>=this.file.size)throw Error('轨迹末尾存在不完整帧');
-          this.buffer=new Uint8Array(await this.file.slice(this.offset,this.offset+65536).arrayBuffer());this.cursor=0;
+          this.buffer=new Uint8Array(await this.file.slice(this.offset,Math.min(this.file.size,this.offset+this.chunkSize)).arrayBuffer());this.cursor=0;
         }
         const end=this.buffer.indexOf(10,this.cursor);
         const stop=end<0?this.buffer.length:end;
@@ -149,7 +151,7 @@
       while(true) {
         if(this.cursor===this.buffer.length) {
           if(this.offset>=this.file.size)break;
-          this.buffer=new Uint8Array(await this.file.slice(this.offset,this.offset+65536).arrayBuffer());this.cursor=0;
+          this.buffer=new Uint8Array(await this.file.slice(this.offset,Math.min(this.file.size,this.offset+this.chunkSize)).arrayBuffer());this.cursor=0;
         }
         const end=this.buffer.indexOf(10,this.cursor),stop=end<0?this.buffer.length:end+1;
         parts.push(this.decoder.decode(this.buffer.subarray(this.cursor,stop),{stream:true}));

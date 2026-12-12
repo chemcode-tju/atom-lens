@@ -18,7 +18,7 @@ import stat
 import tempfile
 
 from file_snapshot import binary_read_flags
-from path_access import StructurePaths
+from path_access import StructurePaths, is_vasp_grid
 
 
 def safe_path(path: Path) -> Path:
@@ -64,6 +64,8 @@ def format_of(path: Path) -> str | None:
     direct = {".trr": "GROMACS TRR", ".xtc": "GROMACS XTC", ".gro": "GROMACS GRO",
               ".pdb": "PDB", ".cif": "CIF", ".mmcif": "mmCIF", ".svtraj": "LAMMPS link", ".traj": "ASE",
               ".xyz": "XYZ", ".extxyz": "XYZ", ".vasp": "VASP"}
+    if is_vasp_grid(name):
+        return "VASP grid"
     if suffix in direct:
         return direct[suffix]
     if path.name.upper() in {"POSCAR", "CONTCAR", "XDATCAR"}:
@@ -238,11 +240,15 @@ def paired_options(primary: Path, fmt: str, siblings: list[Path]) -> list[list[P
     candidates = [path for path in siblings if path.suffix.lower() == suffix]
     if not candidates and fmt == "GROMACS XTC":
         candidates = [path for path in siblings if path.suffix.lower() == ".gro"]
+    if not candidates and fmt == "GROMACS XTC":
+        # Only pair a PDB automatically when it has the same stem. Arbitrary
+        # snapshots can have the correct count yet a different atom order.
+        candidates = [item for item in siblings if item.suffix.lower() == ".pdb" and item.stem == primary.stem]
     stem = re.sub(r"-pos-\d+$", "", primary.stem)
     matching = [path for path in candidates if path.stem == primary.stem or re.sub(r"-\d+$", "", path.stem) == stem]
     candidates = matching or candidates
     if not candidates and fmt in {"GROMACS TRR", "GROMACS XTC"}:
-        needed = "TPR 或 GRO" if fmt == "GROMACS XTC" else "TPR"
+        needed = "TPR、GRO 或同名 PDB" if fmt == "GROMACS XTC" else "TPR"
         raise ValueError(f"找到 {fmt} 轨迹，但缺少 {needed} 拓扑；请放在同一目录，或在高级选项中指定。")
     return [[path] for path in candidates] or [[]]
 
@@ -280,16 +286,14 @@ def open_selection(selected: StructurePaths, value: str | None, companions: list
         if not path.is_dir():
             return selected.open(str(path))
         raise ValueError("此目录没有找到支持的结构或轨迹文件。")
-    if path.is_dir() and any(fmt in {"LAMMPS dump", "GROMACS TRR"} or item.name.upper() == "XDATCAR" for item, fmt in entries):
+    if path.is_dir() and any(fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC"} or item.name.upper() == "XDATCAR" for item, fmt in entries):
         # A run directory can contain hundreds of diagnostic PDB snapshots.
         # Keep trajectories as the default; individual snapshots remain directly openable.
-        entries = [(item, fmt) for item, fmt in entries if fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "XYZ", "ASE"}
+        entries = [(item, fmt) for item, fmt in entries if fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "XYZ", "ASE", "VASP grid"}
                    or item.name.upper() == "XDATCAR"]
     if path.is_dir() and any(re.search(r"-pos-\d+\.xyz$", item.name, re.I) for item, _ in entries):
         entries = [(item, fmt) for item, fmt in entries if re.search(r"-pos-\d+\.xyz$", item.name, re.I)
-                   or fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "ASE"} or item.name.upper() == "XDATCAR"]
-    if path.is_dir() and any(fmt in {"GROMACS TRR", "GROMACS XTC"} for _, fmt in entries):
-        entries = [(item, fmt) for item, fmt in entries if fmt != "GROMACS GRO"]
+                   or fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "ASE", "VASP grid"} or item.name.upper() == "XDATCAR"]
     if len(entries) > candidate_limit:
         raise ValueError("目录中有超过 32 个结构，请选择更具体的目录或轨迹路径。")
     choices = []

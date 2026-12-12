@@ -35,6 +35,19 @@
 - **Inspect proteins.** Isolate a chain, switch between cartoon, ribbon, Cα trace and atomic views, or step through models in PDB and mmCIF files. [See the protein view](docs/images/protein-4hhb.png)
 - **Export the view.** Choose from [five lighting presets](docs/images/lighting.png). Save a transparent PNG, JPEG or PDF, or encode a frame range as GIF, MOV or MP4 with FFmpeg.
 
+## Analysis preview
+
+The current source build adds four tools to the structure inspector. These features are not included in the v0.0.2 downloads.
+
+| Question | Try this |
+| --- | --- |
+| Where did the surface reconstruct? | [Color Cu by coordination](docs/images/analysis-copper.png), then click a histogram bar to isolate one group or copy its atom IDs and coordinates. |
+| What surrounds a metal center? | [Open a 5 Å neighborhood](docs/images/analysis-site.png) with complete residues, nearby waters and a linked sequence. |
+| Which frame or atom moved most? | [Click an RMSD or RMSF plot](docs/images/analysis-rmsd.png) to jump to a frame or select an atom. Fit and measure different groups. |
+| Where does the density change? | [Inspect VASP grids](docs/images/analysis-volume.png) with signed isosurfaces, lattice slices and plane averages. |
+
+[Illustrated guide and checks (中文)](docs/analysis.md) · [Build Cu examples](examples/build_cu_surfaces.py) · [Build VASP test grids](examples/build_vasp_grids.py)
+
 ## Try it in three frames
 
 Open the [synthetic proton-transfer trajectory](examples/proton-transfer.extxyz), enable **Display → Water ion candidates** and press **→** twice. Click the counters in the upper right to locate the atoms.
@@ -90,7 +103,7 @@ python3 install.py
 | Formats / Features | Extra Dependency |
 | --- | --- |
 | XYZ / extxyz, VASP (`POSCAR` / `CONTCAR` / `XDATCAR`), ASE `.traj`, LAMMPS text `dump` (+ `data` / input / `log`), GROMACS `.gro` & `.xtc`, CP2K `.xyz` + `.cell` | None (built-in) |
-| PDB and coordinate mmCIF (`.pdb`, `.cif`, `.mmcif`, up to 32 MiB per file) | None (built-in) |
+| PDB and Cartesian mmCIF (`.pdb`, `.cif`, `.mmcif`, up to 1,000,000 atom records per model) | None (built-in) |
 | Crystal CIF, standalone LAMMPS `data` | `ase` |
 | GROMACS `GRO + TOP/ITP` (or `XTC + GRO + TOP`) | `MDAnalysis` (+ GROMACS library / `GMXLIB` for standard force fields) |
 | GROMACS `TRR + TPR` / `XTC + TPR` | `GROMACS` (compatible with the TPR version) |

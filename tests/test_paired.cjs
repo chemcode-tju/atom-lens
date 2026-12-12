@@ -11,6 +11,7 @@ function trrFrame(step,width,{coords=true,n=1}={}){
   [1993,13,12].forEach((v,i)=>data.writeInt32BE(v,4*i));data.write('GMX_trn_file',12);
   data.writeInt32BE(9*width,32);data.writeInt32BE(coords?3*n*width:0,52);
   data.writeInt32BE(n,64);data.writeInt32BE(step,68);
+  data[width===8?'writeDoubleBE':'writeFloatBE'](.25*step,76);
   const values=[2,0,0,.1,3,0,0,0,4,...Array.from({length:coords?3*n:0},(_,i)=>i+step)];
   values.forEach((v,i)=>data[width===8?'writeDoubleBE':'writeFloatBE'](v,76+(2+i)*width));
   return data;
@@ -34,6 +35,8 @@ function trrFrame(step,width,{coords=true,n=1}={}){
   await b.store.scan(()=>{});
   assert.equal(b.store.count,2);
   const frame=(await b.store.get(1)).frame;
+  assert.equal(Number((await b.store.get(0)).frame.info.time),1.25);
+  assert.equal(Number(frame.info.time),1.75);
   assert.equal(frame.atoms[0].elem,'C');assert.equal(frame.atoms[0].x,70);
   assert.equal(frame.atoms[0].type,'0');assert.equal(frame.atoms[0].typeName,'CT');assert.equal(frame.atoms[0].mass,13);
   assert.equal(frame.atoms[0].residue,'MOL');assert.equal(frame.atoms[0].charge,.25);

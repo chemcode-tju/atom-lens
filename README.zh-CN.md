@@ -35,6 +35,19 @@
 - **查看蛋白质。** 打开 PDB 或 mmCIF，单独查看某条链，在卡通、丝带、Cα 主链与原子视图之间切换，逐帧比较多个构象。[查看蛋白质示例](docs/desktop.md#查看蛋白质)
 - **导出图像和动画。** 从[五种光影](docs/images/lighting.png)中选择合适的效果，导出透明 PNG、JPEG 或 PDF。安装 FFmpeg 后可把指定帧段导出为 GIF、MOV 或 MP4。
 
+## 结构分析预览
+
+当前源码版在结构详情里增加了四项工具。已发布的 v0.0.2 安装包暂未包含这些功能。
+
+| 想看什么 | 怎么操作 |
+| --- | --- |
+| 铜表面哪里发生重构？ | [按配位数着色](docs/images/analysis-copper.png)，点击直方图筛选位点，复制对应原子编号和坐标。 |
+| 金属中心周围有哪些残基？ | [展开 5 Å 邻域](docs/images/analysis-site.png)，联动查看完整残基、附近水分子与序列。 |
+| 哪一帧、哪个原子变化最大？ | [点击 RMSD 或 RMSF 曲线](docs/images/analysis-rmsd.png)跳到对应帧或选中原子。拟合组与统计组可以分开选择。 |
+| 电荷密度在哪里变化？ | [打开 VASP 体数据](docs/images/analysis-volume.png)，对照正负等值面、晶胞切片和平面平均曲线。 |
+
+[图文指南与核对方法](docs/analysis.md) · [生成 Cu 模型](examples/build_cu_surfaces.py) · [生成 VASP 测试网格](examples/build_vasp_grids.py)
+
 ## 用三帧看一次质子转移
 
 打开[三帧合成轨迹](examples/proton-transfer.extxyz)，勾选 **显示 → 水离子候选**，按两次 **→**。点击右上角的计数即可定位对应原子。
@@ -90,7 +103,7 @@ python3 install.py
 | 格式／功能 | 额外依赖 |
 | --- | --- |
 | XYZ / extxyz、VASP（`POSCAR` / `CONTCAR` / `XDATCAR`）、ASE `.traj`、LAMMPS 文本 `dump`（含 `data` / input / `log`）、GROMACS `.gro` 与 `.xtc`、CP2K `.xyz` + `.cell` | 无（内置） |
-| PDB 和含原子坐标的 mmCIF（`.pdb`、`.cif`、`.mmcif`，单文件不超过 32 MiB） | 无（内置） |
+| PDB 和含笛卡尔坐标的 mmCIF（`.pdb`、`.cif`、`.mmcif`，每个模型最多 100 万条原子记录） | 无（内置） |
 | 晶体 CIF、单独的 LAMMPS `data` | `ase` |
 | GROMACS `GRO + TOP/ITP`（或 `XTC + GRO + TOP`） | `MDAnalysis`（标准力场另需 GROMACS 库或 `GMXLIB`） |
 | GROMACS `TRR + TPR` / `XTC + TPR` | `GROMACS`（需兼容生成该 TPR 的版本） |

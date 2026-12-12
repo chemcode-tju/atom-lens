@@ -1,6 +1,6 @@
 # Atom Lens 使用手册
 
-[返回 README](../README.md) · [安装与依赖](installation.md)
+[返回 README](../README.md) · [安装与依赖](installation.md) · [结构分析预览与样例](analysis.md)
 
 ## 打开第一个结构
 
@@ -70,7 +70,7 @@ PDB 和含笛卡尔原子坐标的 mmCIF 在查看器内直接解析。普通晶
 
 - LAMMPS：检查输入文件中的 `read_data` / `include`，以及同目录 data。续跑缺少 data 时，参考 `provenance.json` 中的来源记录，再检查最多两层父目录中原子数兼容的 data；不同质量表不会默默任选。只提取头部、质量／标签和元数据命令，不执行脚本。
 - CP2K：识别带 `i =` 步数的 XYZ，优先匹配项目名相同的 CELL，再校验步数。
-- GROMACS：TRR／XTC 优先匹配同名 TPR，GRO 查找 TOP；多个可能拓扑需选择。实际读取仍校验原子数，GRO＋TOP 还核对名称和残基。XTC 直接逐帧解码；没有 TPR 时查找 GRO 作为元素／原子顺序参照，仍显示 XTC 轨迹，GRO 原子名无法确定元素时会明确报错。高级选项支持 XTC＋GRO＋TOP。
+- **GROMACS** 的 TRR／XTC 优先匹配同名 TPR，GRO 查找 TOP，多个可能拓扑需选择。XTC 直接逐帧解码。没有 TPR 时先查找 GRO，分析预览版在两者都没有时还会尝试同名的单模型 PDB。也可手动配对 XTC 与 PDB，或选择 XTC＋GRO＋TOP。实际读取会校验原子数，GRO＋TOP 还核对名称和残基。XTC 本身没有原子身份信息，使用前请确认参照文件中每个原子的顺序与轨迹一致。
 
 目录扫描不递归，不进入 `archive`；每目录最多检查 2000 个条目、最多返回 32 组结果。大轨迹只探测头部，LAMMPS 配套文件最多读取前 1 MiB，远端仅返回提取的元数据。特殊命名或元数据缺失时可使用高级选项。
 

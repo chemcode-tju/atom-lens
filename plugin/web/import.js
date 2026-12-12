@@ -12,6 +12,7 @@
     return null;
   }
   async function classify(file) {
+    if (typeof StructureDensity!=='undefined'&&StructureDensity.type(file.name))return 'vasp-grid';
     if (/\.trr$/i.test(file.name)) return "trr";
     if (/\.xtc$/i.test(file.name)) return "xtc";
     if (/\.(top|itp|tpr|cell)$/i.test(file.name)) return "companion";
@@ -29,7 +30,7 @@
     if (files.reduce((size,file)=>size+file.size,0)>32*1024*1024) throw Error('配套 data/输入/日志合计超过 32 MiB，请选择较小的元数据文件。轨迹不受此限制。');
     return Promise.all(files.map(async file=>({name:file.name,text:await file.text()})));
   }
-  async function open(input, {format = 'auto'} = {}) {
+  async function open(input, {format = 'auto',progress} = {}) {
     const files=input && typeof input.slice==='function' && typeof input.name==='string' ? [input] : Array.from(input||[]);
     if(!files.length || files.length>32)throw Error('请选择 1–32 个结构及配套文件');
     const entries=await Promise.all(files.map(async file=>({file,format:await classify(file)})));
@@ -42,7 +43,7 @@
     }
     const dumps=entries.filter(entry=>entry.format==='lammps-dump-text');
     const xtcs=entries.filter(entry=>entry.format==='xtc');
-    const candidates=entries.filter(entry=>entry.format!=='companion' && !(dumps.length && entry.format==='lammps-data') && !(xtcs.length && entry.format==='gromacs'));
+    const candidates=entries.filter(entry=>entry.format!=='companion' && !(dumps.length && entry.format==='lammps-data') && !(xtcs.length && ['gromacs','proteindatabank'].includes(entry.format)));
     if(candidates.length!==1)throw Error('请每次选择一条轨迹（或一个结构），可同时选择它的 LAMMPS data、输入文件和日志；不自动拼接多条轨迹。');
     const primary=candidates[0],file=primary.file;
     const selectedFormat=files.length===1 && format!=='auto'?format:primary.format;
@@ -52,15 +53,18 @@
       if(paired)return {name:file.name,...paired};
     }
     if(other.length && !selectedFormat.startsWith('lammps'))throw Error('主文件与配套文件的格式不匹配。');
+    if(selectedFormat==='vasp-grid')return StructureDensity.open(file,{progress});
+    if(['chgcar','chgdiff','locpot','elfcar'].includes(selectedFormat))
+      return StructureDensity.open(file,{progress,kind:selectedFormat.toUpperCase()});
     const name=localName(file.name,selectedFormat==='local'?'auto':selectedFormat);
     if(name)return {name:file.name,store:await StructureTrajectory.local(file,name),note:'本地浏览器读取 · 坐标单位 Å · 未上传文件'};
     const companions=await companionsText(other);
     if(['gromacs','lammps-dump-text'].includes(selectedFormat))return {name:file.name,...await StructureMD.open(file,selectedFormat,companions)};
-    if(file.size>32*1024*1024)throw Error('PDB、mmCIF、晶体 CIF 和单独的 data 文件上限为 32 MiB。');
     if(selectedFormat==='proteindatabank'||selectedFormat==='cif') {
       const result=await StructureProtein.open(file,selectedFormat);
       if(result)return result;
     }
+    if(file.size>32*1024*1024)throw Error('晶体 CIF 和单独的 data 文件上限为 32 MiB。');
     let metadata=null,typeMap='',primaryText;
     if(selectedFormat==='lammps-data') {
       primaryText=await file.text();

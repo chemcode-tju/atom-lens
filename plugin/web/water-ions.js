@@ -12,7 +12,7 @@
   // Cartesian bins. Reciprocal plane distances work for tilted and slab cells.
   function oxygenGrid(frame){
     const periodic=frame.cell?(frame.pbc||[true,true,true]):[false,false,false];
-    const basis=periodic.some(Boolean)?geometry.basis(frame.cell):null;
+    const basis=periodic.some(Boolean)?geometry.basis(frame.cell,periodic):null;
     const reach=periodic.map((enabled,i)=>enabled?radius*Math.hypot(...basis.reciprocal[i]):0);
     if(reach.reduce((n,r)=>n*(1+2*Math.ceil(r)),1)>4096)throw Error('晶胞过小或过度倾斜，无法定位水离子');
     const bins=new Map(),sites=new Map();

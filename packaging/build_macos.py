@@ -123,7 +123,9 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
             "LSMinimumSystemVersion": "12.0", "NSHighResolutionCapable": True,
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
             "CFBundleDocumentTypes": [{"CFBundleTypeName": "Atomic structures", "CFBundleTypeRole": "Viewer",
-                "LSHandlerRank": "Alternate", "CFBundleTypeExtensions": ["xyz", "extxyz", "traj", "vasp", "gro", "lammpstrj", "dump", "trr", "xtc", "cif", "mmcif", "pdb", "svtraj"]}]}
+                "LSHandlerRank": "Alternate", "CFBundleTypeExtensions": [
+                    "xyz", "extxyz", "traj", "vasp", "gro", "lammpstrj", "dump", "trr", "xtc", "cif",
+                    "mmcif", "pdb", "svtraj", "chg", "chgcar", "chgdiff", "parchg", "locpot", "elfcar"]}]}
     if preview_revision is not None:
         info["AtomLensPreviewRevision"] = preview_revision
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))

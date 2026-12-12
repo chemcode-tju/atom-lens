@@ -34,6 +34,29 @@ class DiscoveryTests(unittest.TestCase):
         for entry in (path, path.parent):
             self.assertEqual(self.open(entry)["file"]["name"], path.name)
 
+    def test_vasp_grids_are_separate_from_trajectory_and_metadata(self) -> None:
+        names = ["CHGCAR", "CHG", "PARCHG.0001.0002", "ELFCAR", "LOCPOT", "AECCAR0",
+                 "AECCAR1", "AECCAR2", "CHGDIFF.demo", "Cu.chgcar", "Cu.parchg"]
+        for name in names:
+            path = self.write(f"slab/{name}", "VASP grid")
+            entry = self.open(path)["file"]
+            self.assertEqual(entry["name"], name)
+            self.assertEqual(entry["companions"], [])
+            self.assertEqual(discovery.format_of(path), "VASP grid")
+        for name in ["CHGCAR.gz", "PARCHG.xz", "ELFCAR.zip", "AECCAR3"]:
+            self.assertIsNone(discovery.format_of(self.write(f"slab/{name}", "unsupported")))
+        self.write("slab/XDATCAR", "trajectory")
+        choices = self.open(self.root / "slab")["choices"]
+        self.assertEqual({c["file"]["name"] for c in choices}, {*names, "XDATCAR"})
+
+    def test_shared_viewer_has_analysis_assets(self) -> None:
+        html = server.widget_html()
+        for name in ["StructureContext", "StructureSpatial", "StructureTopology", "StructureDensity",
+                     "StructureIsoSurface", "StructureMetrics", "StructureMetricPanel",
+                     "StructureVolumePanel", "StructureAnalysis"]:
+            self.assertIn(f"root.{name}=", html)
+        self.assertNotRegex(html, r"/\*__(?:ANALYSIS|METRICS?|VOLUME|SPATIAL|TOPOLOGY|DENSITY|ISOSURFACE|CONTEXT)\w*__\*/")
+
     def dump(self, name: str = "run/traj.lammpstrj") -> Path:
         return self.write(name, "ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n2\n"
                           "ITEM: BOX BOUNDS pp pp ff\n0 10\n0 10\n0 20\n"
@@ -152,6 +175,21 @@ class DiscoveryTests(unittest.TestCase):
         self.write("run/md.tpr", "binary topology")
         file = self.open(self.root / "run")["file"]
         self.assertEqual(file["companions"][0]["name"], "md.tpr")
+
+    def test_xtc_requires_same_stem_for_automatic_pdb_pairing(self) -> None:
+        xtc = self.write("paired/test.xtc", "coordinate stream")
+        other = self.write("paired/other.pdb", "explicit topology")
+        with self.assertRaisesRegex(ValueError, "同名 PDB"):
+            self.open(xtc)
+        self.assertEqual(self.open(xtc, [str(other)])["file"]["companions"][0]["name"], other.name)
+        pdb = self.write("paired/test.pdb", "matching topology")
+        for index in range(40):
+            self.write(f"paired/frame{index}.pdb", "diagnostic frame")
+        for path in (xtc, xtc.parent):
+            self.assertEqual(self.open(path)["file"]["companions"][0]["name"], pdb.name)
+        self.assertEqual(self.open(pdb)["file"]["name"], pdb.name)
+        self.write("paired/test.gro", "GRO")
+        self.assertEqual(self.open(xtc)["file"]["companions"][0]["name"], "test.gro")
 
     def test_metadata_scan_is_bounded_and_explicit_override_is_preserved(self) -> None:
         dump = self.dump()

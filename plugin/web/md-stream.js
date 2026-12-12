@@ -3,7 +3,10 @@
   'use strict';
   const number=value=>{if(value===undefined||String(value).trim()===''||!Number.isFinite(Number(value)))throw Error(`无效数值：${value}`);return Number(value);};
   function count(value) {const n=number(value);if(!Number.isSafeInteger(n)||n<1||n>1000000)throw Error('每帧原子数必须为 1–1000000');return n;}
-  function groElement(name) {
+  function groElement(name,residue) {
+    if(StructureParser.virtualWater(name,residue))return 'X';
+    const ion=residue.toUpperCase().replace(/[0-9+\-]/g,'');
+    if(ion===name.toUpperCase()&&['NA','CL','MG','CA','ZN','CU','LI','BR','FE'].includes(ion))return ion[0]+ion[1].toLowerCase();
     const stripped=name.replace(/^\d+/, '');
     if(StructureLammps.element(stripped))return stripped;
     const two=stripped.slice(0,2);
@@ -23,7 +26,7 @@
       const atomName=line.slice(10,15).trim(), expected=topology?.[i];
       if(expected && (expected.name.slice(0,5)!==atomName || expected.residue.slice(0,5)!==line.slice(5,10).trim()))
         throw Error("GRO/TOP atom order or name mismatch at atom "+(i+1));
-      return {...expected,elem:expected?expected.symbol:groElement(atomName),id:i+1,sourceId:line.slice(15,20).trim(),name:expected?.name||atomName,residue:expected?.residue||line.slice(5,10).trim(),resid:expected?.resid??line.slice(0,5).trim(),position:[0,1,2].map(i=>number(line.slice(20+i*width,20+(i+1)*width))*10)};
+      return {...expected,elem:expected?expected.symbol:groElement(atomName,line.slice(5,10).trim()),id:i+1,sourceId:line.slice(15,20).trim(),name:expected?.name||atomName,residue:expected?.residue||line.slice(5,10).trim(),resid:expected?.resid??line.slice(0,5).trim(),position:[0,1,2].map(i=>number(line.slice(20+i*width,20+(i+1)*width))*10)};
     });
     const box=lines[n+2].trim().split(/\s+/).map(number);
     if(![3,9].includes(box.length))throw Error('GRO 晶胞必须包含 3 或 9 个数值');
@@ -110,7 +113,7 @@
       const id=hasIds?number(field('id')):index+1;
       if(hasIds&&(!Number.isSafeInteger(id)||id<=0||seen.has(id)))throw Error('原子 ID 必须是唯一的正安全整数');seen.add(id);
       const mass=hasMass?number(field('mass')):metadata.masses[type]||StructureLammps.weights[symbol];
-      return {elem:symbol,position,...(hasIds?{id}:{}),mass,type,typeName:label||typeNames.get(type),...(hasCharge?{charge:number(field('q'))}:{})};
+      return {elem:symbol,position,...(hasIds?{id}:{}),mass,type,molecule:field('mol'),typeName:label||typeNames.get(type),...(hasCharge?{charge:number(field('q'))}:{})};
     });
     if(hasIds)atoms.sort((a,b)=>a.id-b.id);
     return StructureParser.serializeFrame(atoms,cell.map(row=>row.map(v=>v*scale)),pbc,{source_format:'LAMMPS dump',step:timestep,cell_origin:origin.map(v=>v*scale),source_units:metadata.units||'metal'});
