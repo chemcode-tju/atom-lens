@@ -2,56 +2,111 @@
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Atom Lens</title>
 <script src="theme.js"></script><link rel="stylesheet" href="theme.css">
 <style>
-:root{font:13px -apple-system,BlinkMacSystemFont,sans-serif;background:var(--surface, Canvas);color:var(--text, CanvasText)}*{box-sizing:border-box}body{margin:0;height:100vh;display:flex;flex-direction:column;overflow:hidden}button,input,select{font:inherit;color:inherit}button{border:1px solid color-mix(in srgb,CanvasText 20%,transparent);border-radius:6px;padding:6px 10px;background:var(--surface, Canvas);cursor:pointer}button:hover{background:color-mix(in srgb,CanvasText 7%,Canvas)}button:disabled{opacity:.45;cursor:default}.primary{background:CanvasText;color:Canvas}.spacer{flex:1}.muted{color:GrayText}#notice{flex-shrink:0;max-height:100px;overflow:auto;margin:0;padding:8px 16px;border-bottom:1px solid #aaa;white-space:pre-wrap}#notice:empty{display:none}iframe[hidden]{display:none}iframe{display:block;border:0;width:100%;flex:1;min-height:0}dialog{padding:24px;border:1px solid #8886;border-radius:12px;width:620px;max-width:92vw;max-height:88vh;background:var(--surface, Canvas);color:var(--text, CanvasText)}dialog::backdrop{background:#0004}h2{font-size:18px;margin:0 0 18px}label{display:block;margin:12px 0 6px}input[type=text],select{width:100%;padding:8px;border:1px solid #8886;border-radius:5px;background:Canvas}.row{display:flex;align-items:center;gap:8px}.row input{flex:1}.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}.status{white-space:pre-wrap;max-height:150px;overflow:auto;line-height:1.5}.hidden{display:none!important}
-#server-dialog{--rule:color-mix(in srgb,var(--text, CanvasText) 14%,transparent);--surface:color-mix(in srgb,CanvasText 4%,Canvas);width:720px;padding:0}
+:root{font:13px var(--font-ui);background:var(--surface);color:var(--text)}
+body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px;line-height:1.4}
+button{padding:6px 10px;background:var(--control-fill)}
+button:hover:not(:disabled){background:var(--hover)}
+button:disabled{cursor:default}
+.spacer{flex:1}.muted{color:var(--muted)}
+#notice{flex-shrink:0;max-height:100px;overflow:auto;margin:0;padding:8px 16px;border-bottom:1px solid var(--border);white-space:pre-wrap}
+#notice:empty,iframe[hidden]{display:none}
+iframe{display:block;border:0;width:100%;flex:1;min-height:0}
+dialog{padding:22px;width:620px;max-width:92vw;max-height:88vh}
+h2{font-size:17px;font-weight:600;margin:0 0 16px}
+label{display:block;margin:12px 0 6px}
+input[type=text],select{width:100%;padding:7px 10px;background:var(--control-fill);border-color:var(--glass-edge)}
+.row{display:flex;align-items:center;gap:8px}.row input{flex:1}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.status{white-space:pre-wrap;max-height:150px;overflow:auto;line-height:1.5}.hidden{display:none!important}
+#server-dialog{--rule:var(--border);width:720px;padding:0}
 #server-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
 .server-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;flex-shrink:0;gap:8px;padding:16px 20px;border-bottom:1px solid var(--rule)}
-.server-heading h2{margin:0;font-size:16px}.server-heading p{margin:0;padding:4px 8px;background:var(--surface);border-radius:5px;font-weight:500;overflow-wrap:anywhere}
+.server-heading h2{margin:0;font-size:16px}.server-heading p{margin:0;padding:4px 8px;background:var(--control-inset);border-radius:var(--radius-small);font-weight:500;overflow-wrap:anywhere}
 .server-grid{display:grid;grid-template-columns:minmax(180px, 34%) minmax(0,1fr);gap:0;overflow-y:auto;min-height:0}
-.server-directory{padding:16px;background:var(--surface);border-right:1px solid var(--rule)}
-.server-grid label{color:CanvasText;margin:0 0 5px;font-weight:500}.server-grid input[type=text]{min-width:0}
-.server-list-actions{margin-top:8px;flex-wrap:wrap}#server-list{height:180px;padding:5px;border-color:var(--rule)}#server-list option{padding:5px}#server-list optgroup{font-weight:600}#server-list option{font-weight:400}
+.server-directory{padding:16px;background:var(--control-inset);border-right:1px solid var(--rule)}
+.server-grid label{color:var(--text);margin:0 0 5px;font-weight:500}.server-grid input[type=text]{min-width:0}
+.server-list-actions{margin-top:8px;flex-wrap:wrap}#server-list{height:180px;padding:5px;border-color:var(--rule)}#server-list option{padding:5px;border-radius:var(--radius-small)}#server-list option:checked{background:var(--selected);color:var(--text)}#server-list optgroup{font-weight:600}#server-list option{font-weight:400}
 .server-fields{display:grid;align-content:start;gap:12px;padding:16px 20px;min-width:0}
 .server-fields summary{cursor:pointer;font-weight:500;padding:4px 0}.server-advanced{display:grid;gap:10px;margin-top:8px}
 .server-advanced button{flex-shrink:0}#server-dialog .server-checkbox{display:flex;align-items:center;gap:5px;margin:0}
 .server-footer{flex-shrink:0;padding:12px 20px;border-top:1px solid var(--rule)}.server-footer .actions{margin:0;flex-wrap:wrap;align-items:center}
-#server-status{margin:0 0 10px;padding:8px 10px;background:var(--surface);border-radius:5px;overflow-wrap:anywhere}#server-status:empty{display:none}
+#server-status{margin:0 0 10px;padding:8px 10px;background:var(--control-inset);border-radius:var(--radius-small);overflow-wrap:anywhere}#server-status:empty{display:none}
 @media(max-width:550px){.server-grid{grid-template-columns:1fr}.server-directory{border-right:0;border-bottom:1px solid var(--rule)}#server-list{height:110px}.server-footer .spacer{display:none}}
-#browser-dialog{--file-border:color-mix(in srgb,var(--text, CanvasText) 15%,transparent);--file-hover:color-mix(in srgb,CanvasText 7%,Canvas);width:680px;padding:16px 20px}
+#browser-dialog{--file-border:var(--border);--file-hover:var(--hover);width:min(700px,94vw);padding:18px}
 #browser-dialog[open]{display:flex;flex-direction:column;gap:10px;overflow:hidden}
 #browser-dialog h2,#browser-dialog .actions{margin:0;flex-shrink:0}
-#browser-dialog .actions{flex-wrap:wrap}
-.file-browser-toolbar input{min-width:0}.file-browser-toolbar button{flex-shrink:0}
-.file-browser-tree{min-height:72px;height: min(47vh,390px);overflow:auto;padding:4px 6px 8px;scrollbar-gutter:stable;border:1px solid var(--file-border);border-radius:6px}
+#browser-dialog .actions{flex-wrap:wrap;align-items:center}
+#browser-dialog button:not(.file-folder-toggle,.file-browser-entry),#directory{min-height:32px;border-radius:var(--radius-control);padding:5px 11px;font-size:13px}
+#browser-dialog .file-browser-toolbar{gap:6px;flex-shrink:0}
+#browser-dialog #directory{min-width:0;flex:1;height:34px;background:var(--control-fill)}
+#browser-dialog #up{padding:6px 8px}
+.file-browser-toolbar button{flex-shrink:0}
+.file-browser-tree{min-height:64px;height:min(49vh,420px);overflow:auto;padding:5px;scrollbar-gutter:stable;border:1px solid var(--file-border);border-radius:var(--radius-inner);background:var(--control-fill)}
 .file-browser-tree ul{margin:0;padding:0;list-style:none}
 .file-tree-children{margin-inline-start:12px;padding-inline-start:5px;border-inline-start:1px solid var(--file-border)}
 .file-browser-row,.file-browser-entry{display:flex;align-items:center;gap:6px;min-width:0}
-.file-browser-entry{flex:1;min-height:32px;padding:4px 6px;margin:0;border:0;border-radius:5px;background:transparent;text-align:start}
-.file-browser-row:hover,.file-browser-row:has(:checked){background:var(--file-hover);border-radius:5px}
+.file-browser-entry{flex:1;min-height:32px;padding:4px 6px;margin:0;border:0;border-radius:var(--radius-small);background:transparent;text-align:start}
+.file-browser-row:hover,.file-browser-row:has(:checked){background:var(--file-hover);border-radius:var(--radius-small)}
 .file-browser-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.file-browser-icon{flex:none;display:block;width:16px;height:16px;color:color-mix(in srgb,CanvasText 74%,Canvas)}
+.file-browser-icon{flex:none;display:block;width:16px;height:16px;color:var(--muted)}
 .file-folder-toggle,.file-tree-indent{flex:0 0 24px}
 .file-folder-toggle{border:0;padding:4px;background:transparent}
 .file-folder-toggle[aria-expanded=true] .file-browser-icon{transform:rotate(90deg)}
-.file-browser-entry input{margin:0}.file-browser-tree .status{padding:0 8px}.file-browser-tree .file-tree-more{margin:4px 8px}
-#browser-status{margin:0}#browser-status:empty{display:none}
-#tab-strip{display:flex;flex:none;align-items:center;gap:3px;min-width:0;padding:3px 8px;border-bottom:1px solid color-mix(in srgb,CanvasText 14%,Canvas)}
+.file-browser-entry input{margin:0 4px 0 auto}
+label.file-browser-entry{cursor:pointer}
+.file-browser-row:has(:checked){background:var(--selected)}
+.file-browser-tree .status{padding:0 8px}.file-browser-tree .file-tree-more{margin:4px 8px}
+#browser-status{margin:0;min-height:17px;max-height:3em;overflow:auto;overflow-wrap:anywhere;font-size:12px}
+#browser-dialog .actions .spacer{flex:1}
+@media(max-width:490px){#browser-dialog{padding:12px}#browser-dialog .actions .spacer{display:none}#browser-dialog .actions button{flex:auto}}
+#tab-strip{
+ display:flex;flex:none;align-items:center;gap:4px;min-width:0;height:var(--bar-height,40px);
+ padding:0 10px 0 var(--bar-left,10px);background:var(--scene-background);
+ user-select:none;-webkit-user-select:none;
+}
+/* Leave draggable space even when the tab list scrolls. */
+#titlebar-space{display:none}
+#tab-strip.mac #titlebar-space{display:block;flex:1 0 clamp(36px,6vw,76px);align-self:stretch}
+#workspace-tools button:active,.tab-actions summary:active,.tab-icon:active{background:var(--selected)}
+#workspace-title{margin:0 10px 0 7px;font-size:15px;letter-spacing:-.02em;font-weight:600;white-space:nowrap}
+#workspace-tools{display:flex;align-items:center;gap:2px;margin-inline-start:auto;flex:none}
+#workspace-tools button{display:grid;place-items:center;width:31px;height:31px;padding:0;background:transparent;border:0;border-radius:var(--radius-control)}
+#workspace-tools button:hover,#workspace-tools button[aria-expanded=true]{background:var(--hover)}
+#workspace-tools .icon{width:17px;height:17px}
+#desktop-host{width:auto;max-width:min(19vw,180px);height:28px;padding:2px 9px;color:var(--text);font-size:12px;background-color:var(--control-inset);border:1px solid var(--border);border-radius:var(--radius-control);text-overflow:ellipsis}
+#desktop-host:disabled{appearance:none;opacity:1;color:var(--muted);-webkit-text-fill-color:currentColor;background:transparent;border-color:transparent;padding-inline:5px}
+#workspace-tools [data-menu=file-menu]{margin-inline-start:6px}
+#workspace-tools [data-menu=workspace-menu]{position:relative}
+#workspace-tools [data-menu=workspace-menu]::after{content:"";position:absolute;inset:6px -4px 6px auto;border-right:1px solid var(--border)}
+#panes:not([data-layout=single]) iframe[data-focused]{outline:1px solid rgb(var(--ink-rgb) / 24%);outline-offset:-1px}
+@media(max-width:540px){
+ #tab-strip{padding-inline:5px;gap:2px}
+ #workspace-title{font-size:13px;margin-inline:12px 1px}
+ #workspace-tools button{width:26px}
+ .structure-tab{min-width:76px}
+ #desktop-host{max-width:70px}
+}
 #tab-strip[hidden],#divider[hidden]{display:none}
 #tabs{display:flex;align-items:center;gap:3px;min-width:0;overflow:auto;scrollbar-width:none}
 #tabs::-webkit-scrollbar{display:none}
-.structure-tab{display:flex;align-items:center;flex:0 0 auto;min-width:90px;max-width:208px;border-radius:5px;color:CanvasText}
-.structure-tab[data-visible]{background:color-mix(in srgb,CanvasText 6%,Canvas)}
-.structure-tab[data-active]{background:color-mix(in srgb,CanvasText 13%,Canvas)}
-.tab-name,.tab-icon{border:0;background:transparent;padding:4px 6px}
+.structure-tab{display:flex;align-items:center;flex:0 1 auto;min-width:90px;max-width:224px;border-radius:var(--radius-control);color:var(--muted);padding-inline-start:3px}
+.structure-tab[data-visible]{background:var(--hover)}
+.structure-tab[data-active]{background:var(--selected);color:var(--text);min-width:124px}
+.structure-tab[data-active]:only-child{min-width:90px}
+.tab-name,.tab-icon{border:0;background:transparent;padding:5px 7px}
+.structure-tab :focus-visible{outline-offset:-3px}
+.structure-tab .tab-name:hover{background:transparent}
+.structure-tab:not([data-active]):hover{background:var(--hover);color:var(--text)}
 .tab-name{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .structure-tab[data-active] .tab-name{font-weight:600}
-.tab-icon,.tab-actions summary{display:grid;place-items:center;flex:none;width:27px;height:26px;border-radius:5px;cursor:pointer}
+.tab-icon,.tab-actions summary{display:grid;place-items:center;flex:none;width:27px;height:26px;border-radius:var(--radius-small);cursor:pointer}
 .tab-icon svg,.tab-actions summary svg{width:15px;height:15px}
 .tab-actions summary{list-style:none}.tab-actions summary::-webkit-details-marker{display:none}
-.tab-actions summary:hover,.tab-actions[open] summary{background:color-mix(in srgb,CanvasText 10%,Canvas)}
-.tab-actions{margin-inline-start:auto}
-.tab-actions section{position:absolute;z-index:2;inset-inline-end:8px;width:min(270px,calc(100% - 16px));padding:10px;
- display:grid;gap:8px;border:1px solid color-mix(in srgb,CanvasText 22%,Canvas);border-radius:7px;background:Canvas;box-shadow:0 5px 12px #0002}
+.tab-actions summary:hover,.tab-actions[open] summary{background:var(--selected)}
+.tab-actions{position:relative}
+.tab-actions section{position:absolute;z-index:2;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(270px,calc(100vw - 16px));padding:10px;
+ display:grid;gap:8px}
+@media(max-width:540px){.tab-actions section{position:fixed;inset:42px 8px auto auto;transform:none}}
 .tab-actions label{margin:0}.tab-actions select{padding:4px}.tab-actions .row{gap:5px}#split-tools[hidden]{display:none}
 #panes{--split:50%;display:grid;flex:1;min-width:0;min-height:0;grid-template: minmax(0,1fr) / minmax(0,1fr)}
 #panes[data-layout=side]{grid-template-columns:minmax(0,var(--split)) 6px minmax(0,1fr)}
@@ -59,29 +114,185 @@
 #panes iframe{grid-area:1/1;width:100%;height:100%;min-width:0}
 #panes[data-layout=side] iframe[data-slot="1"]{grid-column:3}
 #panes[data-layout=stack] iframe[data-slot="1"]{grid-row:3}
-#divider{border:0;background:color-mix(in srgb,CanvasText 14%,Canvas);touch-action:none;z-index:1}
-#divider:hover,#divider:focus-visible{background:color-mix(in srgb,CanvasText 36%,Canvas)}
+#divider{display:grid;place-items:center;border:0;background:var(--scene-background);touch-action:none;z-index:1}
+#divider::before{content:"";width:100%;height:100%;background:var(--border);pointer-events:none}
+#panes[data-layout=side] #divider::before{width:1px}
+#panes[data-layout=stack] #divider::before{height:1px}
+#divider:hover::before,#divider:focus-visible::before{background:var(--focus)}
+#divider:focus-visible{outline:0}
+#divider:focus-visible::before{box-shadow:0 0 0 1px var(--focus)}
 #panes[data-layout=side] #divider{grid-area:1/2;cursor:col-resize}
 #panes[data-layout=stack] #divider{grid-area:2/1;cursor:row-resize}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
 #update-dialog{width:365px}
 #update-version:empty{display:none}
+#guide{padding:0;width:min(490px,94vw)}
+#guide [hidden]{display:none}
+#guide header,#guide footer{display:flex;align-items:center;gap:8px;padding:14px 22px}
+#guide header{font-size:13px;font-weight:550}
+#guide button{font-size:13px;min-height:32px;padding:5px 13px;border-radius:var(--radius-control);background:transparent;border-color:var(--border);white-space:nowrap}
+#guide button:not(.primary):hover{background:var(--hover)}
+#guide .primary,dialog button.primary{background:var(--primary);color:var(--on-primary);border-color:transparent}
+dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
+#guide-steps{display:grid}
+#guide-steps article{grid-area:1/1}
+#guide-steps article[hidden]{display:block;visibility:hidden;pointer-events:none}
+#guide #guide-skip{border:0;color:var(--muted);padding-inline:4px}
+#guide-count{font-variant-numeric:tabular-nums;font-weight:400;color:var(--muted)}
+#guide article{padding:0 22px 6px;line-height:1.6;font-size:14px}
+#guide h2{font-size:21px;line-height:1.35;font-weight:600;letter-spacing:-.02em;margin:18px 0 8px}
+#guide :is(p,ol){margin:6px 0;color:var(--muted)}
+#guide ol{padding-inline-start:21px}
+#guide li{padding-inline-start:2px}
+#guide strong{color:var(--text);font-weight:550}
+.guide-art{display:grid;place-items:center;background:var(--control-inset);border:1px solid var(--border);border-radius:var(--radius-inner);height:148px;overflow:hidden}
+.guide-art svg{width:100%;max-height:100%;height:146px;stroke-linecap:round;stroke-linejoin:round}
+#guide-keys dl{margin:12px 0}
+#guide-keys dl>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;border-bottom:1px solid var(--border)}
+#guide-keys dd{margin:0;display:flex;gap:4px}
+#guide-keys kbd{display:inline-grid;place-items:center;height:23px;min-width:25px;padding:0 6px;font:500 12px var(--font-ui);border-radius:6px;background:var(--control-inset);box-shadow:inset 0 -1px var(--glass-edge)}
+#guide footer{border-top:1px solid var(--border);margin-top:10px;position:sticky;bottom:0;background:var(--glass-dialog)}
+@media(max-height:570px){.guide-art{height:96px}.guide-art svg{height:94px}}
+@media(max-width:440px){#guide footer{padding:12px;flex-wrap:wrap}#guide button{padding-inline:9px}}
 </style></head><body>
 
-<p id="notice" role="status">正在启动 Atom Lens…</p>
-<div id="tab-strip" hidden>
+<p id="notice" role="status"></p>
+<div hidden><!--desktop-icons--></div>
+<div id="tab-strip">
+ <h1 id="workspace-title">Atom Lens</h1>
  <div id="tabs" role="tablist" aria-label="结构标签页"></div>
- <button id="new-tab" class="tab-icon" title="打开新结构" aria-label="打开新结构"><svg aria-hidden="true"><use href="#browser-i-plus"/></svg></button>
- <details id="tab-layout" class="tab-actions" hidden><summary role="button" title="分屏对比" aria-label="分屏对比"><svg aria-hidden="true"><use href="#browser-i-split"/></svg></summary>
+ <button id="new-tab" class="tab-icon" title="打开新结构" aria-label="打开新结构"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
+ <details id="tab-layout" class="tab-actions" hidden><summary role="button" title="分屏对比" aria-label="分屏对比"><svg aria-hidden="true"><use href="#i-split"/></svg></summary>
   <section aria-label="分屏对比">
    <label for="compare-tab">对比结构</label><select id="compare-tab"></select>
    <div class="row"><button id="split-side">左右并排</button><button id="split-stack">上下排列</button></div>
    <div class="row" id="split-tools" hidden><button id="split-swap">交换位置</button><button id="split-close">退出分屏</button></div>
   </section>
  </details>
+ <div id="titlebar-space" aria-hidden="true"></div>
+ <nav id="workspace-tools" aria-label="查看器工具">
+  <select id="desktop-host" aria-label="查看位置"></select>
+  <button data-menu="workspace-menu" title="打开与连接" aria-label="打开与连接"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg></button>
+  <button data-menu="file-menu" title="文件" aria-label="文件"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button>
+  <button data-menu="view-menu" title="显示" aria-label="显示"><svg class="icon" aria-hidden="true"><use href="#i-appearance"/></svg></button>
+  <button data-menu="export-menu" title="导出" aria-label="导出"><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg></button>
+  <button data-menu="interface-settings" title="界面设置" aria-label="界面设置"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></button>
+ </nav>
 </div>
 <div id="panes"><div id="divider" role="separator" aria-label="调整分屏比例" tabindex="0" aria-valuemin="20" aria-valuemax="80" hidden></div></div>
+<dialog id="guide" aria-labelledby="guide-heading">
+ <header><span id="guide-heading">Atom Lens</span><span id="guide-count"></span><span class="spacer"></span><button id="guide-skip">跳过教程</button></header>
+ <div id="guide-steps" aria-live="polite">
+  <article>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 420 146" fill="none">
+     <g stroke="currentColor" stroke-opacity=".42"><path d="m125 43 70-26 100 18v69l-70 26-100-18zM125 43l100 18 70-26M225 61v69"/><path stroke-dasharray="3 4" d="M195 17v70l100 17M195 87l-70 25"/></g>
+     <g stroke="currentColor" stroke-opacity=".55" stroke-width="6"><path d="m171 53 42 30 46-22M213 83l-31 15"/></g>
+     <g stroke="var(--raised)" stroke-width="2"><circle cx="171" cy="53" r="13" fill="#8597ab"/><circle cx="259" cy="61" r="16" fill="#bc6842"/><circle cx="182" cy="98" r="10" fill="#8597ab"/><circle cx="213" cy="83" r="21" fill="#405d78"/></g>
+    </svg>
+   </div>
+   <h2>从本地结构开始</h2>
+   <p>桌面版已内置运行环境。打开 XYZ 或 POSCAR 即可查看结构。服务器和 Codex 插件都可以稍后配置。</p>
+   <p id="guide-install-mac">如果从磁盘映像启动，请先把 Atom Lens 拖入“应用程序”，再从那里打开。</p>
+   <p id="guide-install-windows" hidden>运行安装程序后，从开始菜单打开 Atom Lens。远程连接需要 Windows OpenSSH 客户端。</p>
+  </article>
+  <article hidden>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 420 146" fill="none" stroke="currentColor" stroke-width="1.5">
+     <path d="M131 104V43a6 6 0 0 1 6-6h37l12 12h46a6 6 0 0 1 6 6v49z" fill="var(--raised)"/>
+     <path d="m131 104 11-42h106l-10 42z" fill="var(--panel)"/>
+     <g transform="translate(227,30) rotate(8 30 40)"><rect width="65" height="84" rx="6" fill="var(--raised)"/><path d="M14 19h36m-36 9h22" opacity=".45"/><text x="32" y="64" stroke="none" fill="currentColor" font-size="15" text-anchor="middle">.xyz</text></g>
+    </svg>
+   </div>
+   <h2>打开文件或计算目录</h2>
+   <p>将文件拖入窗口，或点击文件夹图标，按路径打开文件或目录。打开计算目录时，程序会尝试匹配轨迹和配套文件。</p>
+   <p>每个结构都有独立标签。打开两个结构后，用分屏按钮并排比较，点击窗格即可切换操作对象。</p>
+  </article>
+  <article hidden>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 420 146" fill="none" stroke="currentColor" stroke-width="1.5">
+     <rect x="52" y="34" width="316" height="82" rx="18" fill="var(--glass-panel)" stroke="var(--glass-edge)"/>
+     <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+       <path d="M91 51h9l-1 8 3 3H89l3-3zm4.5 11v5"/>
+       <path d="M206 50l11 8-11 8z" fill="currentColor"/><path d="M183 53l-7 5 7 5zM237 53l7 5-7 5zM334 55l5 5 5-5"/>
+       <path d="M159 92h143" opacity=".28" stroke-width="3"/><path d="M159 92h44" stroke-width="3"/><circle cx="203" cy="92" r="4" fill="currentColor"/>
+     </g>
+     <rect x="68" y="81" width="36" height="22" rx="7" fill="currentColor" opacity=".12"/>
+     <g stroke="none" fill="currentColor" font-size="12"><text x="72" y="96">1536</text><text x="110" y="96" opacity=".65">/ 5001</text><text x="326" y="96">1×</text></g>
+    </svg>
+   </div>
+   <h2>定位到想看的那一帧</h2>
+   <p>移到画面底部唤出播放器。点图钉让它常驻，重启后仍会记住。按 H 可临时隐藏或显示。输入帧号后按回车跳转，拖动进度条浏览，点 1× 调整播放设置。</p>
+   <p>拖动旋转，滚轮缩放。切换到「选择」后可点击点选或拖动框选。按住 Shift 可在任意模式下增减选择。</p>
+  </article>
+  <article id="guide-selection" hidden>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 420 146" fill="none" stroke="currentColor" stroke-width="1.5">
+     <g stroke="none" fill="currentColor" opacity=".28">
+      <circle cx="79" cy="52" r="13"/><circle cx="79" cy="94" r="13"/>
+      <circle cx="121" cy="94" r="13"/><circle cx="163" cy="94" r="13"/>
+     </g>
+     <rect x="98" y="28" width="89" height="48" rx="6" fill="#14b8a6" fill-opacity=".09" stroke="#14b8a6" stroke-dasharray="4 4"/>
+     <g fill="#13a899" stroke="none"><circle cx="121" cy="52" r="13"/><circle cx="163" cy="52" r="13"/></g>
+     <path d="m183 70 22 14-10 1.5 5 9-4 2-5-9-6 7z" fill="var(--panel)"/>
+     <path d="M220 69h23m-6-6 6 6-6 6" opacity=".5"/>
+     <rect x="269" y="23" width="90" height="96" rx="16" fill="var(--panel)" stroke="var(--border)"/>
+     <path d="M287 51h54m-54 20h54m-54 20h54"/>
+     <g fill="var(--panel)" stroke-width="2"><circle cx="302" cy="51" r="5"/><circle cx="327" cy="71" r="5"/><circle cx="312" cy="91" r="5"/></g>
+    </svg>
+   </div>
+   <h2>选中原子，单独调整外观</h2>
+   <p>用「选择」点击或拖框。再次框选可取消选择，部分重叠时只切换框内原子。其他工具下按住 Shift 也能选择。</p>
+   <p>点右上角的滑杆，调整选中原子的样式、配色、大小和显隐。清空选择后调整全部原子。光影和晶胞始终作用于整个场景。</p>
+  </article>
+  <article id="guide-keys" hidden>
+   <h2>常用快捷键</h2>
+   <dl>
+    <div><dt>播放或暂停</dt><dd><kbd>Space</kbd></dd></div>
+    <div><dt>上一帧或下一帧</dt><dd><kbd>←</kbd><kbd>→</kbd></dd></div>
+    <div><dt>按住以 2× 倒放或快进</dt><dd><kbd>←</kbd><kbd>→</kbd></dd></div>
+    <div><dt>切换周期折回 (Wrap)</dt><dd><kbd class="guide-alt">⌥ Option</kbd><kbd>W</kbd></dd></div>
+    <div><dt>显示或隐藏播放器</dt><dd><kbd>H</kbd></dd></div>
+    <div><dt>沿坐标轴观察</dt><dd><kbd>X</kbd><kbd>Y</kbd><kbd>Z</kbd></dd></div>
+   </dl>
+   <p>点按左右键会停在目标帧。长按后松开，恢复之前的播放或暂停状态。</p>
+  </article>
+  <article id="guide-codex" hidden>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 420 146" fill="none" stroke="currentColor" stroke-width="1.5">
+     <rect x="64" y="13" width="292" height="120" rx="15" fill="var(--glass-panel)" stroke="var(--glass-edge)"/>
+     <path d="M212 14v118" stroke="var(--border)"/>
+     <g fill="currentColor" stroke="none"><text x="81" y="38" font-size="11" font-weight="600">Codex</text><text x="227" y="38" font-size="11" font-weight="600">Atom Lens</text></g>
+     <rect x="102" y="49" width="95" height="24" rx="11" fill="currentColor" opacity=".08" stroke="none"/>
+     <text x="117" y="65" fill="currentColor" stroke="none" font-size="11">POSCAR</text>
+     <path d="m179 61 3 3 5-6M82 89h80m-80 10h57" opacity=".55"/>
+     <g stroke-width="5" stroke="var(--muted)"><path d="m258 86 26-22 26 22"/></g>
+     <defs><radialGradient id="guide-atom" cx=".3" cy=".22" r=".83"><stop stop-color="#ffffff"/><stop offset=".35" stop-color="#d0d7df"/><stop offset="1" stop-color="#626b78"/></radialGradient></defs>
+     <g stroke="none" fill="url(#guide-atom)"><circle cx="284" cy="64" r="16"/><circle cx="258" cy="86" r="10"/><circle cx="310" cy="86" r="10"/></g>
+     <path d="M242 109v8l6-4z" fill="currentColor"/><path d="M257 113h68" opacity=".24" stroke-width="3"/><path d="M257 113h25" stroke-width="3"/>
+    </svg>
+   </div>
+   <h2>在 Codex 侧栏查看结构</h2>
+   <p>试着说“用 Atom Lens 打开这个目录下的 POSCAR”。在聊天旁就能播放轨迹、切换光影、测量原子间距，还能导出快照和动画。</p>
+   <p id="guide-codex-local">点下方按钮安装插件，然后重新打开聊天。以后更新这台 Mac 上的 Atom Lens，插件会一起更新。</p>
+   <p id="guide-codex-remote" hidden>在下一步配置服务器时，勾选“同时安装服务器 Codex 插件”。安装后在 Codex 中重新连接这台服务器。</p>
+  </article>
+  <article hidden>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 420 146" fill="none" stroke="currentColor" stroke-width="2">
+     <rect x="85" y="45" width="76" height="49" rx="6" fill="var(--raised)"/><path d="M79 101h88m-59-40 8 7-8 7m14 1h13"/>
+     <path d="M170 71h75" stroke="var(--muted)" stroke-dasharray="3 6"/>
+     <g fill="var(--raised)"><rect x="253" y="41" width="81" height="27" rx="6"/><rect x="253" y="77" width="81" height="27" rx="6"/></g>
+     <path d="M265 54h20m-20 36h20"/><g fill="var(--accent)" stroke="none"><circle cx="320" cy="54" r="3"/><circle cx="320" cy="90" r="3"/></g>
+    </svg>
+   </div>
+   <h2>连接服务器（可选）</h2>
+   <ol><li>先在终端确认可以用 SSH 密钥登录。服务器需要 Python 3.9 或更高版本。</li><li>打开“服务器”，选择 SSH 别名或填写 user@host，点击“检查环境”。</li><li>首次使用先点“安装／更新”，完成后点“连接”。需要 Codex 插件时，可在高级设置中勾选。</li></ol>
+  </article>
+ </div>
+ <footer><button id="guide-codex-install" hidden>安装到 Codex</button><button id="guide-servers" hidden>配置服务器</button><span class="spacer"></span><button id="guide-back">上一步</button><button id="guide-next" class="primary">下一步</button></footer>
+</dialog>
 <dialog id="update-dialog" aria-labelledby="update-title">
  <h2 id="update-title">检查更新</h2>
  <p id="update-version" class="muted"></p>
@@ -100,7 +311,7 @@
 <select id="server-list" size="8"><option value="" disabled selected>选择服务器…</option></select>
 <div class="row server-list-actions"><button id="server-new">新增</button><button id="server-remove" disabled>移除配置</button></div></div>
 <div class="server-fields">
-<div><label for="ssh-host">SSH 主机</label><input id="ssh-host" type="text" placeholder="nd3 或 user@host"></div>
+<div><label for="ssh-host">SSH 主机</label><input id="ssh-host" type="text" placeholder="cluster 或 user@host"></div>
 <div><label for="server-name">显示名称</label><input id="server-name" type="text" maxlength="80" placeholder="可选"></div>
 <details id="server-advanced"><summary>高级设置</summary><div class="server-advanced">
 <div><label for="ssh-config">SSH 配置文件</label><div class="row"><input id="ssh-config" type="text" value="~/.ssh/config"><button id="refresh-hosts">读取主机</button></div></div>
@@ -109,24 +320,10 @@
 </div></details></div></div>
 <div class="server-footer"><p id="server-status" class="status" role="status"></p>
 <div class="actions"><button id="check">检查环境</button><button id="deploy">安装／更新</button><button id="disconnect" disabled title="断开所选服务器">断开</button><span class="spacer"></span><button id="server-save">保存配置</button><button id="server-close">关闭</button><button id="connect" class="primary">连接</button></div></div></dialog>
-<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" width="0" height="0" style="position:absolute">
-<symbol id="browser-i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
-<symbol id="browser-i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m7 7 10 10m0-10L7 17"/></symbol>
-<symbol id="browser-i-split" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M12 5v14"/></symbol>
-<symbol id="browser-i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></symbol>
-<symbol id="browser-i-chevron-left" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6" /></symbol>
-<symbol id="browser-i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol>
-<symbol id="browser-i-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol>
-<symbol id="browser-i-document" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
-  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
-  <path d="M10 9H8" />
-  <path d="M16 13H8" />
-  <path d="M16 17H8" /></symbol>
-</svg>
 <dialog id="browser-dialog" aria-labelledby="browser-title"><h2 id="browser-title">浏览文件</h2>
-<div class="row file-browser-toolbar"><button id="up" title="上一级" aria-label="上一级"><svg class="file-browser-icon" aria-hidden="true"><use href="#browser-i-chevron-left"/></svg></button><input id="directory" aria-label="目录路径" type="text" value="~" spellcheck="false"><button id="go">前往</button></div>
+<div class="row file-browser-toolbar"><button id="up" title="上一级" aria-label="上一级"><svg class="file-browser-icon" aria-hidden="true"><use href="#i-previous"/></svg></button><input id="directory" aria-label="文件或目录的绝对路径" placeholder="文件或目录的绝对路径" type="text" value="~" spellcheck="false" autocomplete="off"><button id="go">前往</button></div>
 <div id="files" class="file-browser-tree"></div><p id="browser-status" class="status" role="status"></p>
-<div class="actions"><button id="browser-close">取消</button><button id="browser-open" disabled>打开所选文件</button><button id="browser-folder" class="primary" disabled>打开此目录</button></div></dialog>
+<div class="actions"><button id="browser-close">取消</button><span class="spacer"></span><button id="browser-folder" disabled>打开此目录</button><button id="browser-open" class="primary" disabled>打开文件</button></div></dialog>
 <dialog id="primary-dialog"><h2>打开多个文件</h2><label for="primary-path">作为一组打开时的主文件</label><select id="primary-path" aria-label="主结构文件"></select><p id="primary-error" class="status" role="status" hidden></p><div class="actions"><button id="primary-close">取消</button><button id="primary-open">作为一组打开</button><button id="separate-open" class="primary">分别打开标签页</button></div></dialog>
 <script src="i18n.js"></script>
 <script>
@@ -134,6 +331,10 @@
 const $=id=>document.getElementById(id),viewers=new Map(),lastViewed=new Map();
 let state,nextNative=0,nextTab=0,switching=false,activeTab,shown=[],splitLayout='side';
 let allowStartupFocus=true;
+let playerPinned=false,preferenceWrites=Promise.resolve();
+function savePreference(route,values){
+ preferenceWrites=preferenceWrites.then(()=>api(route,values)).catch(showError);
+}
 let checkingUpdate=false;
 let installingUpdate=false;
 let localCodex=null;
@@ -143,6 +344,22 @@ let reconnectIds=new Set();
 const restoreErrors=new Map();
 const nativeCalls=new Map();
 const windowsBridge=window.atomLensDesktop,macBridge=window.webkit?.messageHandlers?.atomLens;
+if(macBridge){
+ const strip=$('tab-strip');
+ strip.classList.add('mac');
+ window.atomLensTitlebar=({left,height})=>{
+  strip.style.setProperty('--bar-left',left+'px');
+  strip.style.setProperty('--bar-height',height+'px');
+ };
+ window.atomLensTitlebar({left:84,height:38});
+ window.atomLensDismissTools=()=>{closeTools();$('tab-layout').open=false;};
+ const space=$('titlebar-space');
+ const observer=new ResizeObserver(()=>{
+  const {left,width}=space.getBoundingClientRect();
+  notifyNative('titlebarSpace',{left,width});
+ });
+ for(const item of [strip,space,$('workspace-tools')])observer.observe(item);
+}
 const localLabel='本地';
 async function api(route,body={}){
  const response=await fetch(new URL(route,location.href),{method:'POST',headers:{'Content-Type':'application/json','X-Atom-Lens':'desktop'},body:JSON.stringify(body)});
@@ -165,8 +382,70 @@ function connectionFor(session){return state?.connections.find(item=>item.sessio
 function currentConnection(){return connectionFor(activeViewer()?.session)||state;}
 function localSession(){return state.connections.find(item=>!item.remote).session;}
 function notify(method,params,context=activeViewer()){context.frame.contentWindow.postMessage({jsonrpc:'2.0',method,params},location.origin);}
-function showError(error){$('notice').textContent=error.message||String(error);}
+// The shell can keep focus after a file is opened. Forward only viewer shortcuts,
+ // and release the same pane even if the active tab changes during a hold.
+let keyOwner=null;
+function releaseDirection(){
+ if(keyOwner)keyOwner.frame.contentWindow?.atomLensTransportKey?.(keyOwner.code,false);
+ keyOwner=null;
+}
+window.addEventListener('blur',releaseDirection);
+document.addEventListener('keyup',event=>{if(keyOwner?.code===event.code)releaseDirection();});
+document.addEventListener('keydown',event=>{
+ const wrap=event.altKey&&event.code==='KeyW';
+ const arrow=!event.altKey&&['ArrowLeft','ArrowRight'].includes(event.code);
+ const space=!event.altKey&&event.code==='Space';
+ if(!(wrap||arrow||space)||event.isComposing||event.defaultPrevented||event.metaKey||event.ctrlKey||event.shiftKey||
+    event.target.closest('input,textarea,select,[contenteditable],summary,[role=separator]')||
+    (!wrap&&event.target.closest('[role=tab]'))||(space&&event.target.closest('button'))||
+    document.querySelector('dialog[open],details[open]'))return;
+ const viewer=activeViewer();
+ if(!viewer?.label||!viewer.ready)return;
+ event.preventDefault();
+ if(event.repeat||keyOwner)return;
+ if(arrow)keyOwner={frame:viewer.frame,code:event.code};
+ viewer.frame.contentWindow.atomLensTransportKey?.(event.code,true);
+});
+document.addEventListener('keydown',event=>{
+ if(event.code!=='KeyH'||event.repeat||event.isComposing||event.metaKey||event.altKey||event.ctrlKey||
+    event.target.closest('input,select,textarea,[contenteditable]')||document.querySelector('dialog[open],details[open]'))return;
+ const viewer=activeViewer();
+ if(viewer?.ready&&viewer.label)notify('atomlens/toggle-controls',{},viewer);
+});
+function showError(error){$('notice').textContent=error.message||String(error);if(macBridge)notifyNative('documentReady');}
 function translated(text){return StructureI18n.translate(text,StructureI18n.language);}
+if(windowsBridge)document.querySelector('.guide-alt').textContent='Alt';
+let guideStep=0;
+function showGuideStep(index){
+ const steps=Array.from($('guide-steps').children);
+ guideStep=index;
+ const last=index===steps.length-1;
+ steps.forEach((step,i)=>{step.hidden=i!==index;});
+ $('guide-count').textContent=(index+1)+' / '+steps.length;
+ $('guide-back').hidden=index===0;
+ $('guide-servers').hidden=!last;
+ $('guide-codex-install').hidden=!!windowsBridge||steps[index].id!=='guide-codex';
+ $('guide-codex-local').hidden=!!windowsBridge;
+ $('guide-codex-remote').hidden=!windowsBridge;
+ $('guide-next').textContent=last?'完成':'下一步';
+ $('guide-install-windows').hidden=!windowsBridge;
+ $('guide-install-mac').hidden=!!windowsBridge;
+}
+window.atomLensGuide=()=>{
+ if($('guide').open)return;
+ showGuideStep(0);
+ $('guide').showModal();
+ $('guide-next').focus();
+};
+$('guide-next').onclick=()=>{
+ if(guideStep+1===$('guide-steps').children.length)$('guide').close();
+ else showGuideStep(guideStep+1);
+};
+$('guide-back').onclick=()=>showGuideStep(guideStep-1);
+$('guide-skip').onclick=()=>$('guide').close();
+$('guide-codex-install').onclick=()=>native('installCodex').catch(showError);
+$('guide-servers').onclick=()=>{$('guide').close();window.atomLensShowServers();};
+$('guide').addEventListener('close',()=>api('guide',{dismiss:true}).catch(showError));
 function dataOption(label,value){const option=new Option(label,value);option.setAttribute('data-no-i18n','');return option;}
 function connectionLabel(connection=currentConnection()){
  if(!connection.remote)return translated(localLabel);
@@ -176,31 +455,123 @@ function syncViewerTools(context){
  const controls=context.controls;
  if(!controls)return;
  const connection=connectionFor(context.session);
- controls.host.replaceChildren(...state.connections.map(item=>dataOption(item.remote?item.profile?.name||item.host:translated(localLabel),item.session)));
- controls.host.value=context.session;controls.host.disabled=state.connections.length<2;controls.host.title=connectionLabel(connection);
  controls.browse.hidden=!connection.remote;
- controls.codexStatus.textContent=localCodex===true?'已安装':localCodex===false?'未安装':'';
+ controls.codexStatus.textContent=localCodex?.needsLink?'重新安装以同步':localCodex?.installed===true?'已安装':localCodex?.installed===false?'未安装':'';
 }
 function updateHost(){
+ syncWorkspace();
  for(const context of viewers.values())syncViewerTools(context);
  renderServers();
+}
+function syncWorkspace(){
+ const host=$('desktop-host'),connection=currentConnection();
+ host.replaceChildren(...state.connections.map(item=>dataOption(item.remote?item.profile?.name||item.host:translated(localLabel),item.session)));
+ host.value=connection.session;
+ host.disabled=state.connections.length<2;
+ host.title=connectionLabel(connection);
+ for(const button of $('workspace-tools').querySelectorAll('[data-menu]')){
+  const menu=activeViewer()?.frame.contentDocument?.getElementById(button.dataset.menu);
+  button.disabled=!menu;
+  button.setAttribute('aria-expanded',String(!!menu?.open));
+ }
+}
+$('desktop-host').onchange=event=>activate(event.target.value).catch(error=>{updateHost();showError(error);});
+function closeTools(context=activeViewer()){
+ for(const menu of context?.frame.contentDocument?.querySelectorAll('main>header details[open],.bottom-menu[open]')||[])menu.open=false;
+}
+$('workspace-tools').onclick=event=>{
+ const button=event.target.closest('[data-menu]');
+ if(!button)return;
+ const viewer=activeViewer(),doc=viewer.frame.contentDocument,menu=doc.getElementById(button.dataset.menu);
+ if(!menu||doc.querySelector('dialog:modal'))return;
+ const open=!menu.open;
+ closeTools(viewer);
+ menu.open=open;
+ if(open){
+  const rect=viewer.frame.getBoundingClientRect();
+  const offset=Math.max(8,rect.right-button.getBoundingClientRect().right);
+  menu.style.setProperty('--menu-right',Math.min(offset,Math.max(8,rect.width-320))+'px');
+  menu.querySelector('section').focus({preventScroll:true});
+ }
+};
+document.addEventListener('pointerdown',event=>{
+ if(!event.target.closest('[data-menu]'))closeTools();
+});
+// Keep one transient native popover, bound to the viewer that opened it.
+// All settings still go through the same validation and animation loop.
+let glassPlayback=false,playbackToken=0,playbackOwner=null;
+window.atomLensPlaybackChange=(token,field,value)=>{
+ const owner=playbackOwner;
+ if(!owner||token!==owner.token)return;
+ if(field==='closed'){
+  playbackOwner=null;
+  owner.menu.open=false;
+  return;
+ }
+ const control=owner.controls[field];
+ if(!control||!owner.menu.open||owner.context!==activeViewer())return;
+ if(field==='loop')control.checked=value===true;
+ else control.value=String(value);
+ control.dispatchEvent(new Event('input',{bubbles:true}));
+};
+function installGlassSettings(context,get){
+ const menu=get('playback-menu'),card=get('playback-dialog');
+ const controls={speed:get('playback-speed'),fps:get('animation-fps'),step:get('playback-step'),loop:get('playback-loop')};
+ card.hidden=true;
+ menu.addEventListener('toggle',async()=>{
+  if(!menu.open){
+   if(playbackOwner?.menu===menu){playbackOwner=null;notifyNative('closePlayback');}
+   card.hidden=true;
+   return;
+  }
+  const rect=context.frame.getBoundingClientRect(),bar=get('bottom-toolbar').getBoundingClientRect();
+  const button=get('playback-settings').getBoundingClientRect();
+  const token=++playbackToken;
+  playbackOwner={token,context,menu,controls};
+  const result=await native('showPlayback',{token,dark:context.frame.contentDocument.documentElement.dataset.theme==='dark',x:rect.left+button.left+button.width/2,y:rect.top+bar.top,
+    speed:controls.speed.value,factors:Array.from(controls.speed.options,option=>option.value),
+    fps:Number(controls.fps.value),step:Number(controls.step.value),loop:controls.loop.checked}).catch(()=>null);
+  if(playbackOwner?.token===token&&!result?.shown){playbackOwner=null;card.hidden=false;}
+ });
 }
 function installViewerTools(context){
  const document=context.frame.contentDocument;
  if(!document?.getElementById('desktop-tools'))return;
  const get=id=>document.getElementById(id);
- const tools=get('desktop-tools'),host=get('desktop-host'),browse=get('browse'),empty=get('open-empty');
- context.controls={host,browse,codexStatus:get('codex-status')};
+ const tools=get('desktop-tools'),browse=get('browse'),empty=get('open-empty');
+ if(glassPlayback)installGlassSettings(context,get);
+ context.controls={browse,codexStatus:get('codex-status')};
+ document.body.classList.add('desktop-viewer');
+ for(const menu of document.querySelectorAll('.header-menu')){
+  menu.querySelector('section').tabIndex=-1;
+  menu.addEventListener('toggle',()=>{
+   if(context!==activeViewer())return;
+   const button=$('workspace-tools').querySelector('[data-menu="'+menu.id+'"]');
+   button.setAttribute('aria-expanded',String(menu.open));
+  });
+ }
+ document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||document.querySelector('dialog[open],#chem-choice-menu'))return;
+  const menu=document.querySelector('.header-menu[open]');
+  if(menu){
+   event.preventDefault();event.stopPropagation();menu.open=false;
+   $('workspace-tools').querySelector('[data-menu="'+menu.id+'"]').focus();
+  }
+ });
  for(const id of ['snapshot-destination','animation-destination'])get(id).options[0].textContent=localLabel;
  get('local-open').onclick=get('open-file').onclick=()=>openLocal();
  empty.onclick=()=>openPicker(context.session);
  browse.onclick=()=>showBrowser(context.session);
  get('servers').onclick=()=>{focusViewer(context);window.atomLensShowServers();};
  get('check-updates').onclick=()=>window.atomLensCheckUpdates();
+ get('show-guide').onclick=()=>window.atomLensGuide();
+ get('window-shot').hidden=!macBridge;
+ get('window-shot').onclick=()=>requestAnimationFrame(()=>notifyNative('captureWindow'));
+ get('local-open').hidden=true;
  if(windowsBridge){
   const folder=document.createElement('button');
   folder.textContent='打开本地目录…';folder.setAttribute('data-close-menu','');
-  folder.onclick=()=>openLocal('openFolder');get('local-open').after(folder);
+  folder.onclick=()=>openLocal('openFolder');get('open-file').after(folder);
   get('codex').hidden=true;
   for(const option of get('orientation').options)if(option.dataset.shortcut?.startsWith('⌥'))option.dataset.shortcut=option.dataset.shortcut.replace('⌥','Alt+');
   get('orientation-key').textContent=get('orientation').selectedOptions[0].dataset.shortcut||'';
@@ -215,13 +586,12 @@ function installViewerTools(context){
   get('codex').onclick=()=>native('installCodex').catch(showError);
   get('workspace-menu').addEventListener('toggle',event=>{if(event.target.open)refreshCodex();});
  }
- host.onchange=()=>activate(host.value).catch(error=>{updateHost();showError(error);});
  document.addEventListener('pointerdown',()=>{if(shown.includes(context.id)){focusViewer(context);$('tab-layout').open=false;}});
  document.addEventListener('focusin',()=>{if(shown.includes(context.id))focusViewer(context);});
- tools.hidden=false;syncViewerTools(context);
+ tools.hidden=false;syncViewerTools(context);syncWorkspace();
 }
 async function refreshCodex(){
- try{localCodex=(await api('local-codex')).installed;for(const context of viewers.values())syncViewerTools(context);}
+ try{localCodex=await api('local-codex');for(const context of viewers.values())syncViewerTools(context);}
  catch{/* The viewer and its Codex installer remain accessible offline. */}
 }
 async function checkUpdate(){
@@ -307,6 +677,7 @@ function showViewers(){
 }
 function focusViewer(context){
  if(activeTab===context.id)return;
+ closeTools();
  if(!shown.includes(context.id))shown[Math.max(shown.indexOf(activeTab),0)]=context.id;
  activeTab=context.id;lastViewed.set(context.session,context.id);showViewers();
 }
@@ -314,6 +685,7 @@ function viewerFor(session){
  return viewers.get(lastViewed.get(session))||[...viewers.values()].reverse().find(item=>item.session===session)||createViewer(session);
 }
 function removeViewer(context){
+ if(playbackOwner?.context===context){playbackOwner=null;notifyNative('closePlayback');}
  if(lastViewed.get(context.session)===context.id)lastViewed.delete(context.session);
  context.frame.remove();viewers.delete(context.id);
 }
@@ -334,7 +706,13 @@ function resetViewer(){
 }
 function renderTabs(){
  const tabs=[...viewers.values()].filter(item=>item.label),active=activeViewer();
- $('tab-strip').hidden=!tabs.length;
+ $('workspace-title').hidden=!!tabs.length;
+ $('new-tab').hidden=!tabs.length;
+ for(const context of viewers.values()){
+  if(context===active)context.frame.dataset.focused='';
+  else delete context.frame.dataset.focused;
+ }
+ syncWorkspace();
  $('tab-layout').hidden=!active?.label||tabs.length<2;
  if($('tab-layout').hidden)$('tab-layout').open=false;
  const comparison=$('compare-tab'),choices=tabs.filter(item=>item.id!==activeTab);
@@ -366,7 +744,13 @@ function renderTabs(){
   close.onclick=()=>closeViewer(context);
   tab.append(name,close);return tab;
  }));
+ revealActiveTab();
 }
+function revealActiveTab(){
+ // Include the close button, especially when a resize reduces the scroll area.
+ $('tabs').querySelector('[data-active]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(revealActiveTab).observe($('tabs'));
 function tabHost(context){
  const connection=connectionFor(context.session);
  return connectionLabel(connection);
@@ -418,7 +802,7 @@ function chooseHowToOpen(entries,session){
  allowStartupFocus=false;
  openCandidates={entries,session};$('primary-error').hidden=true;
  $('primary-path').replaceChildren(...entries.map((item,index)=>dataOption(item.name||item,String(index))));
- $('primary-dialog').showModal();
+ $('primary-dialog').showModal();notifyNative('documentReady');
 }
 function addStructure(session,label,path,method,params){
  allowStartupFocus=false;
@@ -430,33 +814,50 @@ function addStructure(session,label,path,method,params){
 function addDropped(files,session){
  addStructure(session,files[0].name,null,'atomlens/import',{files});
 }
-async function openFile(path,companions,session){
+async function openFile(path,companions,session,stillWanted=()=>true){
  allowStartupFocus=false;
  const result=await rpc('tools/call',{name:'open_structure_path',arguments:{path,companions}},session);
  if(result.isError)throw Error(result.content?.find(item=>item.text)?.text||'打开失败');
  const {file,choices,directory}=result.structuredContent||{};
  if(!file&&!choices?.length)throw Error('未返回结构文件');
- if(!connectionFor(session))return result;
+ if(!connectionFor(session)||!stillWanted())return result;
  const displayPath=file?.path||directory||path;
  addStructure(session,file?.name||displayPath.split(/[\\/]/).filter(Boolean).at(-1)||displayPath,displayPath,'ui/notifications/tool-result',result);
  $('notice').textContent='';
  return result;
 }
 window.atomLensOpenPaths=async paths=>{
- try{if(paths?.length)await openPaths(paths,localSession());}catch(error){showError(error);}
+ try{
+  if(!paths?.length)return;
+  if($('guide').open)$('guide').close();
+  await openPaths(paths,localSession());
+ }catch(error){showError(error);}
 };
 window.addEventListener('message',async event=>{
  const context=[...viewers.values()].find(item=>event.source===item.frame.contentWindow);
  if(!context||event.origin!==location.origin||event.data?.jsonrpc!=='2.0')return;
  const message=event.data,session=context.session,source=event.source;
  if(message.method==='ui/notifications/initialized'){
+  if(context===activeViewer())notifyNative('viewerReady');
   context.ready=true;notify('atomlens/language',{language:StructureI18n.language},context);notifyVisibility(context);
+  notify('atomlens/player-pin',{pinned:playerPinned},context);
   if(context.pendingOpen){notify(context.pendingOpen.method,context.pendingOpen.params,context);context.pendingOpen=null;}
+  return;
+ }
+ if(message.method==='atomlens/first-frame'){if(context===activeViewer())notifyNative('documentReady');return;}
+ if(message.method==='atomlens/player-pin'){
+  const pinned=message.params?.pinned;
+  if(typeof pinned!=='boolean'||!context.visible)return;
+  playerPinned=pinned;
+  for(const viewer of viewers.values())if(viewer.ready)notify('atomlens/player-pin',{pinned},viewer);
+  savePreference('player-pin',{pinned});
   return;
  }
  if(message.method==='atomlens/file'){
   const {name,path}=message.params||{};
-  if(typeof name==='string'&&name){context.label=name;if(typeof path==='string')context.path=path;renderTabs();}
+  if(typeof name==='string'&&name&&(name!==context.label||typeof path==='string'&&path!==context.path)){
+   context.label=name;if(typeof path==='string')context.path=path;renderTabs();
+  }
   return;
  }
  if(message.method==='atomlens/drop'){
@@ -479,7 +880,7 @@ window.addEventListener('message',async event=>{
  let response;
  try{
   let result;
-  if(message.method==='ui/initialize')result={protocolVersion:'2026-01-26',hostInfo:{name:'Atom Lens Desktop',version:'0.13.3'},hostCapabilities:{atomLensConcurrentIndex:connectionFor(session)?.concurrentIndex,atomLensTabs:true},hostContext:{displayMode:'fullscreen',atomLensLanguage:StructureI18n.language}};
+  if(message.method==='ui/initialize')result={protocolVersion:'2026-01-26',hostInfo:{name:'Atom Lens Desktop',version:'__ATOM_LENS_VERSION__'},hostCapabilities:{atomLensConcurrentIndex:connectionFor(session)?.concurrentIndex,atomLensTabs:true},hostContext:{displayMode:'fullscreen',atomLensLanguage:StructureI18n.language}};
   else if(message.method==='atomlens/open-path')result=await openFile(message.params.path,message.params.companions,session);
   else if(message.method==='atomlens/location')result=await api('location',{session});
   else {
@@ -605,8 +1006,8 @@ async function serverAction(action){
    if(action==='install'){for(const item of state.connections){if(sameServer(chosen,item.profile))state=await api('disconnect',{session:item.session,updating:true});}resetViewer();}
    const result=await api('bootstrap',{profile:chosen,install:action==='install',codex:chosen.codex});
    readProfiles(await api('profiles'));renderServers();
-   const version=result.version ? result.version+(result.trajectoryUpdateAvailable?' · 轨迹读取可更新':'') : '未安装';
-   const installed=result.codexInstalled===true?'插件已安装':result.codexInstalled===false?'未安装':result.codex?'安装状态未知':'未检测到';
+   const version=result.version ? result.version+(result.runtimeUpdateAvailable?' · 查看器后端可更新':'') : '未安装';
+   const installed=result.codexNeedsLink?'重新安装以同步':result.codexInstalled===true?'插件已安装':result.codexInstalled===false?'未安装':result.codex?'安装状态未知':'未检测到';
    $('server-status').textContent=`${result.system} ${result.architecture} · Python ${result.pythonVersion}\n后端：${version}\nCodex：${installed}`;
   }
  }catch(error){$('server-status').textContent=error.message;}
@@ -618,11 +1019,11 @@ function fileIcon(name){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  const use=document.createElementNS(svg.namespaceURI,'use');
  svg.setAttribute('class','file-browser-icon');svg.setAttribute('aria-hidden','true');
- use.setAttribute('href','#browser-i-'+name);svg.append(use);return svg;
+ use.setAttribute('href','#i-'+name);svg.append(use);return svg;
 }
 function updateFileActions(){
- $('browser-open').disabled=!selected.size;
- $('browser-open').textContent=selected.size?`打开所选文件 (${selected.size})`:'打开所选文件';
+ $('browser-open').disabled=$('files').inert||!selected.size;
+ $('browser-open').textContent=selected.size>1?`打开所选文件 (${selected.size})`:'打开文件';
 }
 function fileRow(entry){
  const item=document.createElement('li'),row=document.createElement('div');
@@ -644,58 +1045,122 @@ function fileRow(entry){
  }else{
   const indent=document.createElement('span'),label=document.createElement('label'),box=document.createElement('input');
   indent.className='file-tree-indent';label.className='file-browser-entry';box.type='checkbox';box.checked=selected.has(entry.path);
-  label.append(fileIcon('document'),box,name);row.append(indent,label);
+  label.append(fileIcon('document'),name,box);row.append(indent,label);
+  label.ondblclick=()=>openBrowserPath(entry.path);
   box.onchange=()=>{box.checked?selected.add(entry.path):selected.delete(entry.path);updateFileActions();};
  }
  return item;
 }
-async function readDirectory(target,path,offset=0,fallback=false){
- const generation=directoryGeneration, root=target===$('files');
- const current=()=>generation===directoryGeneration&&target.isConnected;
+function setBrowserBusy(busy){
+ const dialog=$('browser-dialog');
+ dialog.setAttribute('aria-busy',String(busy));
+ $('files').setAttribute('aria-busy',String(busy));
+ $('files').inert=busy;
+ $('browser-folder').disabled=busy||!directoryPage;
+ $('up').disabled=busy||!directoryPage||directoryPage.parent===directoryPage.path;
+ updateFileActions();
+}
+async function openBrowserPath(path){
+ if(!path||$('files').inert)return;
+ const generation=++directoryGeneration;
+ const current=()=>generation===directoryGeneration&&$('browser-dialog').open;
+ setBrowserBusy(true);
+ $('browser-status').textContent='';
+ try{
+  await openFile(path,[],browserSession,current);
+  if(current())$('browser-dialog').close();
+ }catch(error){if(current())$('browser-status').textContent=error.message;}
+ finally{if(current())setBrowserBusy(false);}
+}
+async function readDirectory(target,path,offset=0,fallback=false,allowFile=false){
+ const root=target===$('files'),generation=directoryGeneration;
+ const current=()=>target.isConnected&&$('browser-dialog').open&&(!root||generation===directoryGeneration);
  const status=root?$('browser-status'):document.createElement('p');
  const more=target.querySelector(':scope > .file-tree-more');
  if(more)more.disabled=true;
- if(!root){status.className='status';status.setAttribute('role','status');target.append(status);}
- status.textContent='正在读取目录…';
+ if(root)setBrowserBusy(true);
+ else{status.className='status';status.setAttribute('role','status');target.append(status);}
+ status.textContent='';
+ const loading=setTimeout(()=>{if(current())status.textContent='正在读取目录…';},180);
  try{
-  const page=await rpc('atomlens/list-directory',{path,offset},browserSession);if(!current())return;
-  if(root){directoryPage=page;if(!offset)$('directory').value=page.path;$('up').disabled=page.parent===page.path;$('browser-folder').disabled=false;}
+  let page;
+  try{page=await rpc('atomlens/list-directory',{path,offset,allowFile},browserSession);}
+  catch(error){
+   // Older SSH workers only recognise directories. Retry just their path error.
+   if(!allowFile||!error.message.includes('请输入服务器上可读取目录的绝对路径'))throw error;
+   page={file:path};
+  }
+  if(!current())return;
+  if(allowFile&&page.file){
+   clearTimeout(loading);
+   status.textContent='正在打开文件…';
+   await openFile(page.file,[],browserSession,current);
+   if(current())$('browser-dialog').close();
+   return;
+  }
+  const rows=page.entries.map(fileRow);
+  if(root){
+   directoryPage=page;
+   if(!offset){$('directory').value=page.path;$('directory').scrollLeft=$('directory').scrollWidth;}
+  }
+  // Assemble the next page offscreen, keeping the current list in place during SSH reads.
+  const list=offset&&target.querySelector(':scope > ul');
+  if(list)list.append(...rows);
+  else{
+   const replacement=document.createElement('ul');
+   replacement.append(...rows);
+   if(root){target.replaceChildren(replacement);target.scrollTop=0;}
+   else target.prepend(replacement);
+  }
   more?.remove();
-  let list=target.querySelector(':scope > ul');
-  if(!list){list=document.createElement('ul');target.append(list);}
-  list.append(...page.entries.map(fileRow));
   status.textContent=!offset&&!page.entries.length?'目录为空':page.truncated&&page.next===null?'目录超过浏览上限':'';
   if(!root&&!status.textContent)status.remove();
   if(page.next!==null){const button=document.createElement('button');button.className='file-tree-more';button.textContent='加载更多文件';button.onclick=()=>readDirectory(target,page.path,page.next);target.append(button);}
  }catch(error){
   if(!current())return;
-  if(fallback&&path!=='~')return readDirectory(target,'~');
+  if(fallback&&path!=='~')return listDirectory('~');
   status.textContent=error.message;
   if(more)more.disabled=false;
   else if(!root){const retry=document.createElement('button');retry.className='file-tree-more';retry.textContent='重试';retry.onclick=()=>{status.remove();retry.remove();readDirectory(target,path,offset);};target.append(retry);}
+ }finally{
+  clearTimeout(loading);
+  if(root&&current())setBrowserBusy(false);
  }
 }
-function listDirectory(path,fallback=false){
- directoryGeneration++;directoryPage=null;$('files').replaceChildren();$('browser-folder').disabled=true;$('up').disabled=true;
- return readDirectory($('files'),path,0,fallback);
+function listDirectory(path,fallback=false,allowFile=false){
+ directoryGeneration++;
+ return readDirectory($('files'),path,0,fallback,allowFile);
 }
 async function showBrowser(session){
  const connection=connectionFor(session);
  if(!connection?.remote||$('browser-dialog').open)return;
- browserSession=session;selected.clear();updateFileActions();
+ browserSession=session;selected.clear();directoryPage=null;
  $('browser-title').textContent=`浏览文件 · ${connection.host}`;
- $('files').replaceChildren();$('browser-status').textContent='正在读取目录…';
- $('directory').value='~';$('up').disabled=true;$('browser-folder').disabled=true;
+ $('files').replaceChildren();$('browser-status').textContent='';
+ $('directory').value='~';setBrowserBusy(true);
  $('browser-dialog').showModal();const generation=++directoryGeneration;
  const location=await api('location',{session}).catch(()=>({directory:'~'}));
- if(generation===directoryGeneration)listDirectory(location.directory,true);
+ if(generation===directoryGeneration)await listDirectory(location.directory,true);
 }
 $('browser-dialog').addEventListener('close',()=>{directoryGeneration++;});
-$('go').onclick=()=>listDirectory($('directory').value);$('directory').onkeydown=event=>{if(event.key==='Enter')$('go').click();};
+$('go').onclick=()=>{
+ const path=$('directory').value.trim().replace(/^(["'])(.+)\1$/,'$2');
+ if(!/^(?:\/|~(?:\/|$))/.test(path)||path.split('/').includes('archive')){
+  $('browser-status').textContent='请输入文件或目录的绝对路径';return;
+ }
+ listDirectory(path,false,true);
+};
+$('directory').onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)$('go').click();};
 $('up').onclick=()=>{if(directoryPage)listDirectory(directoryPage.parent);};
 $('browser-close').onclick=()=>$('browser-dialog').close();
-$('browser-open').onclick=async()=>{try{if(!selected.size)return;$('browser-dialog').close();await openPaths([...selected],browserSession);}catch(error){showError(error);}};
-$('browser-folder').onclick=async()=>{const button=$('browser-folder');button.disabled=true;try{await openFile($('directory').value.trim(),[],browserSession);$('browser-dialog').close();}catch(error){$('browser-status').textContent=error.message;}finally{button.disabled=false;}};
+$('browser-open').onclick=()=>{
+ if(!selected.size)return;
+ if(selected.size===1)return openBrowserPath([...selected][0]);
+ if(selected.size>32){$('browser-status').textContent='一次最多打开 32 个主文件及配套文件';return;}
+ $('browser-dialog').close();chooseHowToOpen([...selected],browserSession);
+};
+$('browser-folder').onclick=()=>openBrowserPath(directoryPage?.path);
+
 $('primary-close').onclick=()=>$('primary-dialog').close();
 $('primary-open').onclick=async()=>{
  const button=$('primary-open'),index=Number($('primary-path').value),{entries,session}=openCandidates;
@@ -719,8 +1184,19 @@ $('separate-open').onclick=async()=>{
  if(errors.length)showError(Error(errors.join('\n')));
 };
 const nativeLanguage=(macBridge||windowsBridge)
- ? native('readLanguage').then(result=>StructureI18n.setLanguage(result.language)).catch(()=>{}) : Promise.resolve();
-function reportAppearance({mode,dark}){notifyNative('setAppearance',{mode,dark});}
+ ? native('readLanguage').then(result=>{
+   if(macBridge&&result.titlebar)window.atomLensTitlebar(result.titlebar);
+   glassPlayback=!!macBridge&&result.glassPlayback===true;
+   StructureI18n.setLanguage(result.language);
+ }).catch(()=>{}) : Promise.resolve();
+function reportAppearance({mode,dark}){
+ if(playbackOwner)playbackOwner.menu.open=false;
+ notifyNative('setAppearance',{mode,dark});
+}
+// The shell and sibling frames receive storage events from the viewer that changed the setting.
+window.addEventListener('storage',event=>{
+ if(event.key==='chemistry.appearance')savePreference('appearance',chemistryTheme.read());
+});
 document.addEventListener('atomlens-theme-change',event=>reportAppearance(event.detail));
 if(typeof chemistryTheme!=='undefined')reportAppearance({mode:chemistryTheme.read().mode,dark:document.documentElement.dataset.theme==='dark'});
 async function restoreServers(){
@@ -746,9 +1222,15 @@ async function restoreServers(){
  if(allowStartupFocus){state=restored;resetViewer();}
 }
 Promise.all([api('state'),nativeLanguage]).then(([initial])=>{
- state=initial;resetViewer();
+ state=initial;
+ playerPinned=initial.preferences?.playerPinned===true;
+ if(initial.preferences?.mode)chemistryTheme.save(initial.preferences);
+ resetViewer();
  $('notice').textContent='';
  notifyNative('ready');
+ if(macBridge||windowsBridge)api('guide').then(({seen})=>{
+  if(!seen&&allowStartupFocus&&!document.querySelector('dialog[open]'))window.atomLensGuide();
+ }).catch(showError);
  restoreServers().catch(error=>{if(allowStartupFocus)showError(error);});
 }).catch(showError);
 </script></body></html>

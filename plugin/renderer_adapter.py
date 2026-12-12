@@ -1,4 +1,4 @@
-"""Small, checked fixes for the pinned 3Dmol renderer's resize lifecycle."""
+"""Small, checked fixes for the pinned 3Dmol renderer's resize lifecycle and lighting."""
 
 
 def resize_safe_renderer(source: str) -> str:
@@ -28,22 +28,47 @@ def resize_safe_renderer(source: str) -> str:
     return source
 
 
-def studio_lighting_renderer(source: str) -> str:
-    """Soft fill and a weak broad highlight, shared by preview/export shaders.
+def lighting_renderer(source: str) -> str:
+    """Use the same camera-space fill on atom, bond and cartoon materials.
 
-    Sphere imposters shadow the varying named vLight with diffuse intensity.
-    Use a camera-space half vector for specular, never that shadowed value.
-    This is raster lighting, not ambient occlusion or ray-traced shadows.
+    Supply one vec4 per renderer through 3Dmol's own uniform loader. The
+    offscreen export renderer can then keep a different frozen scene, and
+    the existing SHADED pass still handles optional ambient occlusion.
     """
-    highlight = " + vec3(0.04 * pow(max(dot(norm, normalize(vec3(-0.45,0.65,2.27))), 0.0), 10.0))"
+    init = "e.uniforms=pe.clone(a.uniforms),"
+    upload = "this.loadMaterialUniforms(l,h)"
+    sphere = (r"float dotProduct = dot( norm, vLight );\n"
+              r"    vec3 directionalLightWeighting = vec3( max( dotProduct, 0.0 ) );\n"
+              r"    vec3 vLight = directionalLightColor[ 0 ] * directionalLightWeighting;\n"
+              r"    vec3 color = vLight*vColor;")
+    stick = (r"float dotProduct = dot( norm, vLight );\n"
+             r"    vec3 light = vec3( max( dotProduct, 0.0 ) );\n"
+             r"    color *= light;")
+    shading = (
+        "vec3 key = normalize(vLight); "
+        "float diffuse = max(dot(norm, key), 0.0); "
+        "vec3 halfway = normalize(key + vec3(0.0, 0.0, 1.0)); "
+        "float shine = pow(max(dot(norm, halfway), 0.0), atomLight.w); "
+        "color = color * (atomLight.x + atomLight.y * diffuse) + vec3(atomLight.z * shine);"
+    )
     replacements = [
-        ("vec3 color = vLight*vColor;",
-         "vec3 color = (vec3(0.34) + 0.62*vLight)*vColor" + highlight + ";"),
-        ("color *= light;",
-         "color = color*(vec3(0.34) + 0.62*light)" + highlight + ";"),
+        (init, init + '("sphereimposter"===s||"stickimposter"===s||s.startsWith("lambert")||s==="instanced")&&('
+         'e.fragmentShader="uniform vec4 atomLight; "+e.fragmentShader,'
+         'e.uniforms.atomLight={type:"f4",value:[]}),'),
+        (upload, 'h.atomLight&&(h.atomLight.value=this.atomLight),' + upload),
+        # Shaded clones of line materials drop the unit cell in the AO pass.
+        ("(this._AOEnabled||e.hasAO)&&(e.opaqueShaded=",
+         "((this._AOEnabled&&r.imposter)||e.hasAO)&&(e.opaqueShaded="),
+        # The cartoon mesh uses Lambert shading on both sides of the ribbon.
+        ("gl_FragColor.xyz *= vLightBack;", "gl_FragColor.xyz *= vec3(atomLight.x) + atomLight.y * vLightBack;"),
+        (sphere, "vec3 color = vColor; " + shading),
+        (stick, shading),
     ]
     for old, new in replacements:
         if source.count(old) != 1:
             raise ValueError("Pinned renderer changed; review lighting adapter before updating")
         source = source.replace(old, new)
-    return source
+    front = "gl_FragColor.xyz *= vLightFront;"
+    if source.count(front) != 3:
+        raise ValueError("Pinned renderer changed; review Lambert lighting before updating")
+    return source.replace(front, "gl_FragColor.xyz *= vec3(atomLight.x) + atomLight.y * vLightFront;")

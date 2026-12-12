@@ -6,15 +6,12 @@
   <header><h1 id="filename" data-empty-title>结构与轨迹</h1>
     <nav class="header-tools" aria-label="查看器工具">
       <div id="desktop-tools" hidden>
-        <span class="desktop-location">
-          <select id="desktop-host" aria-label="查看位置"></select>
-          <svg class="icon desktop-location-chevron" aria-hidden="true"><use href="#i-chevron"/></svg>
-        </span>
         <details id="workspace-menu" class="header-menu"><summary role="button" title="打开与连接" aria-label="打开与连接" aria-controls="workspace-actions"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg></summary>
           <section class="tool-card card-actions" id="workspace-actions" aria-label="打开与连接">
             <button data-close-menu id="local-open">打开本地…</button>
             <button data-close-menu id="browse" hidden>浏览服务器目录</button>
             <button data-close-menu id="servers">服务器…</button>
+            <button data-close-menu id="show-guide">使用教程</button>
             <button data-close-menu id="check-updates">检查更新…</button>
             <button data-close-menu id="codex"><span>Codex 插件…</span><span class="installation-status" id="codex-status"></span></button>
           </section>
@@ -23,21 +20,53 @@
       <details id="file-menu" class="header-menu"><summary role="button" title="文件" aria-label="文件" aria-controls="file-card"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></summary>
         <section id="file-card" class="tool-card" aria-label="文件选项"><h2>文件</h2>
           <div class="card-actions"><button data-close-menu id="open-path"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>按路径打开</button><button data-close-menu id="open-file"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>本地文件</button></div><input id="file-picker" type="file" multiple hidden>
-          <label class="card-field">格式识别 <select id="import-format"><option value="auto">自动识别</option><option value="extxyz">XYZ / extxyz</option><option value="vasp">POSCAR / CONTCAR</option><option value="vasp-xdatcar">XDATCAR</option><option value="lammps-dump-text">LAMMPS dump（文本）</option><option value="lammps-data">LAMMPS data</option><option value="gromacs">GROMACS GRO</option><option value="trr">GROMACS TRR</option><option value="xtc">GROMACS XTC</option><option value="proteindatabank">PDB</option><option value="cif">CIF</option></select></label>
+          <label class="card-field">格式识别 <select id="import-format"><option value="auto">自动识别</option><option value="extxyz">XYZ / extxyz</option><option value="vasp">POSCAR / CONTCAR</option><option value="vasp-xdatcar">XDATCAR</option><option value="lammps-dump-text">LAMMPS dump（文本）</option><option value="lammps-data">LAMMPS data</option><option value="gromacs">GROMACS GRO</option><option value="trr">GROMACS TRR</option><option value="xtc">GROMACS XTC</option><option value="proteindatabank">PDB</option><option value="cif">CIF / mmCIF</option></select></label>
           <div class="card-actions card-divider"><button data-close-menu id="source-toggle"><svg class="icon" aria-hidden="true"><use href="#i-software"/></svg>源码</button></div>
         </section>
       </details>
       <details id="view-menu" class="header-menu"><summary role="button" title="显示" aria-label="显示" aria-controls="view-card"><svg class="icon" aria-hidden="true"><use href="#i-appearance"/></svg></summary>
-        <section id="view-card" class="tool-card" aria-label="显示选项"><h2>显示</h2>
-          <label class="card-field">显示方式 <select id="style" aria-label="显示方式"><option value="sphere">原子球</option><option value="ballstick">球棍</option><option value="stick">线棒</option></select></label>
-          <label class="card-field">原子配色 <select id="palette" aria-label="原子配色"><option value="jmol">Jmol</option><option value="rasmol">RasMol / CPK</option><option value="vesta">VESTA</option></select></label>
-          <label class="card-field">原子半径比例 <select id="radius-scale" aria-label="原子半径比例" title="原子半径比例"><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option></select></label>
-          <div class="card-checks card-divider"><label><input id="cell" type="checkbox" checked>晶胞</label><label><input id="labels" type="checkbox">序号</label><label><input id="hbonds" type="checkbox">氢键</label><label><input id="wrap" type="checkbox">Wrap</label></div>
-          <div class="card-actions card-divider"><button data-close-menu id="display-settings"><svg class="icon" aria-hidden="true"><use href="#i-appearance"/></svg>显示设置</button><button data-close-menu id="drift-settings" disabled><svg class="icon" aria-hidden="true"><use href="#i-drift"/></svg>质心漂移校正</button></div>
+        <section id="view-card" class="tool-card" aria-label="显示选项"><div class="display-heading">
+            <h2 id="display-scope" aria-live="polite">全部原子</h2>
+            <button id="scope-clear" hidden title="清除选择" aria-label="清除选择"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+            <button id="reset-display">重置</button>
+          </div>
+          <label class="card-field">显示方式 <select id="style" aria-label="显示方式"><option value="mixed" disabled hidden>多种值</option><optgroup id="protein-styles" label="蛋白质" hidden><option value="cartoon">卡通</option><option value="ribbon">丝带</option><option value="trace">主链轨迹</option></optgroup><option selected value="sphere">原子球</option><option value="ballstick">球棍</option><option value="stick">线棒</option></select></label>
+          <label class="card-field">原子配色 <select id="palette" aria-label="原子配色"><option value="mixed" disabled hidden>多种值</option><option value="jmol">Jmol</option><option value="rasmol">RasMol / CPK</option><option value="vesta">VESTA</option></select></label>
+          <label class="card-field">原子半径比例 <select id="radius-scale" aria-label="原子半径比例" title="原子半径比例"><option value="mixed" disabled hidden>多种值</option><option value="0.75">75%</option><option value="1" selected>100%</option><option value="1.25">125%</option></select></label>
+          <div class="card-checks">
+            <label><input id="labels" type="checkbox">序号</label>
+            <label hidden><input id="atom-visible" type="checkbox" checked>可见</label>
+            <button id="show-elements" hidden>全部显示</button>
+          </div>
+          <div id="element-list" role="group" aria-label="元素显隐" hidden></div>
+          <h2 class="card-divider">场景 <span id="protein-summary" hidden></span></h2>
+          <div id="protein-controls" hidden>
+            <label class="card-field">蛋白配色 <select id="protein-color" aria-label="蛋白配色"><option value="chain">按链</option><option value="structure">二级结构</option><option value="sequence">序列渐变</option><option value="element">按元素</option></select></label>
+            <div id="protein-key" hidden><span>螺旋</span><span>折叠片</span><span>环区</span></div>
+            <label class="card-field">显示链 <select id="protein-chain" aria-label="显示链"><option value="">全部链</option></select></label>
+            <div class="card-checks">
+              <label><input type="checkbox" id="protein-sidechains">侧链</label>
+              <label><input type="checkbox" id="protein-ligands" checked>配体与离子</label>
+              <label><input type="checkbox" id="protein-water">水分子</label>
+              <label><input type="checkbox" id="protein-hydrogens">氢原子</label>
+            </div>
+          </div>
+          <label class="card-field">光影 <span class="lighting-field"><select id="lighting" aria-label="光影"><option value="studio">影棚</option><option value="matte">柔光</option><option value="gloss">亮面</option><option value="side">侧光</option><option value="depth">环境遮蔽</option></select></span></label>
+          <div class="card-checks"><label><input id="cell" type="checkbox" checked>晶胞</label><label><input id="hbonds" type="checkbox">氢键</label><label title="Wrap (⌥W / Alt+W)"><input id="wrap" type="checkbox" aria-keyshortcuts="Alt+W">Wrap</label></div>
+          <div id="ion-controls" class="card-divider" hidden>
+            <label class="ion-switch"><input id="ion-enabled" type="checkbox">水离子候选<span data-no-i18n>H₃O⁺ · OH⁻</span></label>
+            <div id="ion-options" hidden>
+              <label class="card-field">O–H 上限 (Å)<input id="ion-cutoff" type="number" min="1" max="2" step="0.05" value="1.35"></label>
+              <label><input id="ion-only" type="checkbox">仅显示候选</label>
+              <button id="ion-scope" type="button" disabled>限定到所选氧</button>
+            </div>
+          </div>
+          <div class="card-actions card-divider"><button data-close-menu id="drift-settings" disabled><svg class="icon" aria-hidden="true"><use href="#i-drift"/></svg>质心漂移校正</button></div>
         </section>
       </details>
-      <details id="export-menu" class="header-menu"><summary role="button" title="导出" aria-label="导出" aria-controls="export-card"><svg class="icon" aria-hidden="true"><use href="#i-snapshot"/></svg></summary>
+      <details id="export-menu" class="header-menu"><summary role="button" title="导出" aria-label="导出" aria-controls="export-card"><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg></summary>
         <section id="export-card" class="tool-card" aria-label="导出选项"><h2>导出</h2>
+          <button id="window-shot" data-close-menu hidden>截取窗口…</button>
           <p class="empty-export">请先打开结构</p><div class="card-actions"><button data-close-menu id="snapshot"><svg class="icon" aria-hidden="true"><use href="#i-snapshot"/></svg>快照</button><button data-close-menu id="animation-export"><svg class="icon" aria-hidden="true"><use href="#i-timeline"/></svg>导出动画</button></div>
         </section>
       </details>
@@ -51,7 +80,81 @@
     </nav>
   </header>
   <div id="status" role="alert" hidden></div>
-  <div id="viewports" class="viewports" data-layout="single" data-mode="rotate"><section id="atom-panel" hidden><strong id="atom-title"></strong><output id="measurement"></output><span id="atom-list"></span><button id="clear-selection" disabled>清除选择</button></section><button id="open-empty" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>打开结构文件</button></div>
+  <div id="stage" tabindex="-1">
+    <button id="ion-summary" hidden title="查看本帧水离子候选" aria-controls="structure-inspector">
+      <span data-no-i18n>H₃O⁺ <b id="ion-plus"></b></span><span data-no-i18n>OH⁻ <b id="ion-minus"></b></span><span>共享氢 <b id="ion-shared"></b></span>
+    </button>
+    <div id="viewports" class="viewports" data-layout="single" data-mode="rotate">
+      <section id="atom-panel" hidden>
+        <strong id="atom-title"></strong><output id="measurement"></output>
+        <span id="atom-list"></span>
+        <button id="clear-selection" title="清除选择" aria-label="清除选择" disabled><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+      </section>
+      <button id="open-empty" type="button"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>打开结构文件</button>
+    </div>
+    <div class="bottom-toolbar" id="bottom-toolbar" role="group" aria-label="查看器工具" aria-keyshortcuts="H">
+      <div class="view-actions">
+        <details class="bottom-menu" id="mode-menu">
+          <summary title="鼠标操作" aria-label="鼠标操作" role="button"><svg class="icon" aria-hidden="true"><use id="active-mode" href="#i-rotate"/></svg><svg class="mode-caret" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></summary>
+          <section class="tool-card card-actions" aria-label="鼠标操作">
+            <button data-close-menu id="rotate" data-mode-button="rotate" aria-pressed="true"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg>旋转</button>
+            <button data-close-menu id="pan" data-mode-button="pan" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-pan"/></svg>平移</button>
+            <button data-close-menu id="zoom" data-mode-button="zoom" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg>缩放</button>
+            <button data-close-menu id="select" title="点击点选，拖动框选" data-mode-button="select" aria-pressed="false"><svg class="icon" aria-hidden="true"><use href="#i-cursor"/></svg>选择</button>
+          </section>
+        </details>
+        <button type="button" id="reset" aria-label="适应视图" title="适应视图"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
+        <button type="button" id="pin-player" aria-pressed="false" aria-label="固定工具栏" title="固定工具栏">
+          <svg viewBox="0 0 20 20" class="icon" aria-hidden="true" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" fill="none">
+            <g transform="rotate(34 10 10)"><path class="pin-head" d="M6 2.75h8l-1.2 1.8v4.1l2.5 2.45v1.15H4.7V11.1l2.5-2.45v-4.1z"/><path d="M10 12.25v5.25"/></g>
+          </svg>
+        </button>
+      </div>
+      <div id="trajectory-tools">
+        <div class="playback" role="group" aria-label="轨迹播放"><button type="button" id="first" aria-label="第一帧" title="第一帧"><svg class="icon" aria-hidden="true"><use href="#i-first"/></svg></button>
+          <button type="button" id="previous" aria-label="上一帧" aria-keyshortcuts="ArrowLeft" title="上一帧，长按以 2× 倒放"><svg class="icon" aria-hidden="true"><use href="#i-previous"/></svg></button>
+          <button type="button" id="play" aria-label="播放轨迹" title="播放轨迹"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
+          <button type="button" id="next" aria-label="下一帧" aria-keyshortcuts="ArrowRight" title="下一帧，长按以 2× 快进"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
+          <button type="button" id="last" aria-label="最后一帧" title="最后一帧"><svg class="icon" aria-hidden="true"><use href="#i-last"/></svg></button>
+        </div>
+        <div id="timeline-panel">
+          <label class="frame-tools">
+            <input id="frame-number" type="number" inputmode="numeric" min="1" step="1" value="1" title="帧号" aria-label="帧号">
+            <span aria-hidden="true">/</span><span id="frame-total" data-no-i18n>—</span>
+          </label>
+          <div class="ruler">
+            <div id="ticks" aria-hidden="true"></div>
+            <input id="timeline" type="range" min="0" max="0" value="0" aria-label="轨迹帧滑块" disabled>
+            <output id="scrub-label" aria-hidden="true" data-no-i18n></output>
+          </div>
+          <details id="playback-menu" class="bottom-menu"><summary id="playback-settings" role="button" title="播放设置" aria-label="播放设置"><span id="speed-label" data-no-i18n>1×</span></summary>
+        <section id="playback-dialog" class="tool-card"><h2>播放设置</h2>
+          <label class="card-field">播放速度 <select id="playback-speed"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="5">5×</option><option value="10">10×</option><option value="20">20×</option></select></label>
+          <label class="card-field">每秒帧数 <input id="animation-fps" type="number" min="1" max="120" step="1" value="60"></label>
+          <label class="card-field">每隔 N 帧播放 <input id="playback-step" type="number" min="1" max="10000" step="1" value="1"></label>
+          <label class="check-row"><input id="playback-loop" type="checkbox" checked>循环播放</label>
+        </section></details>
+        </div>
+      </div>
+      <div class="view-rail">
+        <details id="viewport-menu" class="bottom-menu"><summary id="more-tools" role="button" title="视角与布局" aria-label="视角与布局"><svg class="icon" aria-hidden="true"><use href="#i-view"/></svg></summary>
+          <section class="tool-card"><h2>视图</h2><div id="view-control-fields"><label class="card-field">视图方向<span class="orientation-control"><select id="orientation" aria-label="视图方向">
+            <option value="xy" data-shortcut="Z" aria-label="Top · XY (+Z)">Top · XY</option>
+            <option value="bottom" data-shortcut="⌥Z" aria-label="Bottom · XY (−Z)">Bottom · XY</option>
+            <option value="back" data-shortcut="Y" aria-label="Back · XZ (+Y)">Back · XZ</option>
+            <option value="xz" selected data-shortcut="⌥Y" aria-label="Front · XZ (−Y)">Front · XZ</option>
+            <option value="right" data-shortcut="X" aria-label="Right · YZ (+X)">Right · YZ</option>
+            <option value="yz" data-shortcut="⌥X" aria-label="Left · YZ (−X)">Left · YZ</option>
+            <option value="perspective">Perspective</option>
+          </select><kbd id="orientation-key" class="view-shortcut" aria-hidden="true">⌥Y</kbd></span></label><label class="card-field">视图布局<select id="layout" aria-label="视图布局"><option value="single">单视图</option><option value="dual">双视图</option><option value="quad">四视图</option></select></label></div>
+            <div class="card-actions"><button id="view-reset" data-close-menu>适应视图</button><button type="button" id="expand" aria-label="展开 / 恢复多视图" title="展开 / 恢复多视图"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg><span>展开 / 恢复多视图</span></button></div>
+            <button type="button" id="compact-inspector" aria-expanded="false" aria-controls="structure-inspector" data-close-menu>结构信息</button>
+          </section></details>
+        <button id="inspector-toggle" title="结构详情" aria-label="结构详情" aria-expanded="false" aria-controls="structure-inspector"><svg class="icon" aria-hidden="true"><use href="#i-info"/></svg></button>
+        <button id="hide-player" title="隐藏工具栏 (H)" aria-label="隐藏工具栏 (H)"><svg class="icon" aria-hidden="true" viewBox="0 0 20 20"><path d="m4.5 7.5 5.5 5.4 5.5-5.4" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      </div>
+    </div>
+  </div>
 
   <section id="source-panel" hidden><div class="section-head"><strong id="source-title">当前帧源码</strong></div><p id="import-note"></p><textarea id="source" readonly spellcheck="false" aria-label="当前结构源码"></textarea></section>
   <footer id="viewer-footer">
@@ -60,65 +163,17 @@
         <button id="particles-tab" role="tab" aria-selected="true" aria-controls="inspector-content" data-inspector-tab="particles">粒子</button>
         <button id="types-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="types" tabindex="-1">类型</button>
         <button id="cell-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="cell" tabindex="-1">晶胞</button>
-      </div><span id="inspector-frame" data-no-i18n></span><button id="inspector-close" aria-label="关闭结构信息" title="关闭结构信息">×</button></div>
+        <button id="ions-tab" role="tab" aria-selected="false" aria-controls="inspector-content" data-inspector-tab="ions" tabindex="-1" hidden>水离子</button>
+      </div><span id="inspector-frame" data-no-i18n></span><button id="inspector-close" aria-label="关闭结构信息" title="关闭结构信息"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button></div>
       <div class="inspector-filters"><input id="particle-filter" type="search" placeholder="筛选编号、类型、元素、原子名" aria-label="筛选粒子"><label><input id="inspector-selected" type="checkbox">仅选中</label>
+        <input id="type-filter" type="search" placeholder="筛选类型或元素" aria-label="筛选类型或元素" hidden>
+        <select id="ion-filter" aria-label="筛选水离子" hidden><option value="all">全部候选</option><option value="plus">H₃O⁺</option><option value="minus">OH⁻</option><option value="shared">共享氢</option></select>
         <select id="cell-mode" aria-label="晶胞显示方式" hidden><option value="vectors">晶胞向量</option><option value="parameters">晶胞参数</option></select>
         <span id="inspector-count" data-no-i18n></span>
-        <button id="inspector-previous" aria-label="上一页" title="上一页">‹</button><button id="inspector-next" aria-label="下一页" title="下一页">›</button>
+        <button id="inspector-previous" aria-label="上一页" title="上一页"><svg class="icon" aria-hidden="true"><use href="#i-previous"/></svg></button><button id="inspector-next" aria-label="下一页" title="下一页"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
       </div>
       <div id="inspector-content" role="tabpanel" aria-labelledby="particles-tab" tabindex="0"></div>
-      <p id="inspector-note"></p>
     </section>
-    <div class="bottom-toolbar" id="bottom-toolbar">
-      <div id="trajectory-tools">
-        <div id="timeline-panel">
-          <div class="ruler"><div id="ticks" aria-hidden="true"></div><input id="timeline" type="range" min="0" max="0" value="0" aria-label="轨迹帧滑块" disabled></div>
-          <div class="timeline-entry"><label class="frame-label" for="frame-number">帧号</label><input id="frame-number" type="number" min="1" value="1" aria-label="帧号"></div>
-        </div>
-        <div class="transport"><div class="playback" role="group" aria-label="轨迹播放"><button type="button" id="first" aria-label="第一帧" title="第一帧"><svg class="icon" aria-hidden="true"><use href="#i-first"/></svg></button>
-          <button type="button" id="previous" aria-label="上一帧" title="上一帧"><svg class="icon" aria-hidden="true"><use href="#i-previous"/></svg></button>
-          <button type="button" id="play" aria-label="播放轨迹" title="播放轨迹"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg></button>
-          <button type="button" id="next" aria-label="下一帧" title="下一帧"><svg class="icon" aria-hidden="true"><use href="#i-next"/></svg></button>
-          <button type="button" id="last" aria-label="最后一帧" title="最后一帧"><svg class="icon" aria-hidden="true"><use href="#i-last"/></svg></button>
-</div>
-          <div class="frame-tools"><button type="button" id="frame-toggle" title="打开时间轴" aria-label="打开时间轴" aria-describedby="frame-current frame-total" aria-expanded="false" aria-controls="timeline-panel"><span id="frame-current">1</span><span aria-hidden="true">/</span><span id="frame-total">—</span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></button><details id="playback-menu" class="bottom-menu"><summary id="playback-settings" role="button" title="播放设置" aria-label="播放设置"><svg class="icon" aria-hidden="true"><use href="#i-speed"/></svg></summary>
-        <section id="playback-dialog" class="tool-card"><h2>播放设置</h2>
-          <label class="card-field">每秒帧数 <input id="animation-fps" type="number" min="1" max="120" step="1" value="60"></label>
-          <label class="card-field">播放速度 <select id="playback-speed"><option value="0.25">× 0.25</option><option value="0.5">× 0.5</option><option value="1" selected>× 1</option><option value="2">× 2</option><option value="5">× 5</option><option value="10">× 10</option><option value="20">× 20</option></select></label>
-          <label class="card-field">每隔 N 帧播放 <input id="playback-step" type="number" min="1" max="10000" step="1" value="1"></label>
-          <label class="check-row"><input id="playback-loop" type="checkbox" checked>循环播放</label>
-        </section></details></div>
-        </div>
-      </div>
-      <div class="view-tools"><div class="navigation" role="group" aria-label="视图操作"><button type="button" id="rotate" data-mode-button="rotate" aria-pressed="true" aria-label="旋转" title="旋转"><svg class="icon" aria-hidden="true"><use href="#i-rotate"/></svg></button>
-          <button type="button" id="pan" data-mode-button="pan" aria-pressed="false" aria-label="平移" title="平移"><svg class="icon" aria-hidden="true"><use href="#i-pan"/></svg></button>
-          <button type="button" id="zoom" data-mode-button="zoom" aria-pressed="false" aria-label="缩放" title="缩放"><svg class="icon" aria-hidden="true"><use href="#i-zoom"/></svg></button>
-          <button type="button" id="select" data-mode-button="select" aria-pressed="false" aria-label="选择原子" title="选择原子"><svg class="icon" aria-hidden="true"><use href="#i-cursor"/></svg></button>
-          <button type="button" id="box" data-mode-button="box" aria-pressed="false" aria-label="框选原子" title="框选原子"><svg class="icon" aria-hidden="true"><use href="#i-box"/></svg></button>
-          <button type="button" id="reset" aria-label="适应视图" title="适应视图"><svg class="icon" aria-hidden="true"><use href="#i-fit"/></svg></button>
-</div>
-        <div class="view-rail"><details id="viewport-menu" class="bottom-menu"><summary id="more-tools" role="button" title="更多底栏选项" aria-label="更多底栏选项"><svg class="icon" aria-hidden="true"><use href="#i-more"/></svg></summary>
-          <section class="tool-card"><h2>视图</h2><div id="view-control-fields"><span class="orientation-control"><select id="orientation" aria-label="视图方向">
-            <option value="xy" data-shortcut="Z" aria-label="Top · XY (+Z)">Top · XY</option>
-            <option value="bottom" data-shortcut="⌥Z" aria-label="Bottom · XY (−Z)">Bottom · XY</option>
-            <option value="back" data-shortcut="Y" aria-label="Back · XZ (+Y)">Back · XZ</option>
-            <option value="xz" selected data-shortcut="⌥Y" aria-label="Front · XZ (−Y)">Front · XZ</option>
-            <option value="right" data-shortcut="X" aria-label="Right · YZ (+X)">Right · YZ</option>
-            <option value="yz" data-shortcut="⌥X" aria-label="Left · YZ (−X)">Left · YZ</option>
-            <option value="perspective">Perspective</option>
-          </select><kbd id="orientation-key" class="view-shortcut" aria-hidden="true">⌥Y</kbd></span><select id="layout" aria-label="视图布局"><option value="single">单视图</option><option value="dual">双视图</option><option value="quad">四视图</option></select></div>
-            <label class="card-field">鼠标操作 <select id="navigation-mode"><option value="rotate">旋转</option><option value="pan">平移</option><option value="zoom">缩放</option><option value="select">选择原子</option><option value="box">框选原子</option></select></label>
-            <div class="card-actions"><button id="view-reset">适应视图</button><button type="button" id="expand" aria-label="展开 / 恢复多视图" title="展开 / 恢复多视图"><svg class="icon" aria-hidden="true"><use href="#i-expand"/></svg><span>展开 / 恢复多视图</span></button></div>
-            <div class="card-actions compact-actions">
-              <button type="button" id="compact-playback" data-close-menu>播放设置</button>
-              <button type="button" id="compact-inspector" aria-expanded="false" aria-controls="structure-inspector" data-close-menu>结构信息</button>
-            </div>
-            <label class="check-row"><input id="compact-footer" type="checkbox">始终使用单行底栏</label>
-          </section></details>
-          <button id="inspector-toggle" title="结构信息" aria-label="结构信息" aria-expanded="false" aria-controls="structure-inspector"><svg class="icon" aria-hidden="true"><use href="#i-table"/></svg></button>
-        </div>
-      </div>
-    </div>
   </footer>
 </main>
 <dialog id="drift-dialog" class="floating-panel"><h2>质心漂移校正</h2><fieldset>
@@ -130,19 +185,13 @@
 </fieldset>
 <output id="drift-error" role="alert"></output><div class="dialog-actions"><button id="drift-close">关闭</button><button id="drift-apply">应用</button></div></dialog>
 
-<dialog id="display-dialog" class="floating-panel">
-  <h2>显示设置</h2>
-  <fieldset><legend>元素显隐</legend><div id="element-list"></div><button id="show-elements">全部显示</button></fieldset>
-  <fieldset><legend id="selection-count">选中原子</legend>
-    <label>显示方式 <select id="selection-style"><option value="">跟随全局</option><option value="mixed" hidden disabled>多种值</option><option value="sphere">原子球</option><option value="ballstick">球棍</option><option value="stick">线棒</option></select></label>
-    <label>配色 <select id="selection-palette"><option value="">跟随全局</option><option value="mixed" hidden disabled>多种值</option><option value="jmol">Jmol</option><option value="rasmol">RasMol / CPK</option><option value="vesta">VESTA</option></select></label>
-    <label>显隐 <select id="selection-visible"><option value="">跟随全局</option><option value="mixed" hidden disabled>多种值</option><option value="show">显示</option><option value="hide">隐藏</option></select></label>
-    <button id="reset-selected-style">恢复选中原子默认</button>
-  </fieldset>
-  <div class="dialog-actions"><button id="reset-display">恢复所有显示设置</button><button id="display-close">关闭</button></div>
-</dialog>
 <dialog id="path-dialog"><h2>打开文件或目录</h2><label for="structure-path" id="path-host">当前主机上的完整路径</label><input id="structure-path" type="text" placeholder="~/计算目录/ 或 /完整路径/轨迹文件" autocomplete="off" spellcheck="false"><details><summary>高级：手动指定配套文件</summary><label for="companion-paths">配套文件路径（每行一个，可留空）</label><textarea id="companion-paths" rows="2"></textarea></details><output id="path-error" role="alert"></output><div class="dialog-actions"><button id="path-close">关闭</button><button id="path-load">打开</button></div></dialog>
-<dialog id="discovery-dialog"><h2>选择要查看的结构</h2><p id="discovery-path"></p><select id="discovery-options" aria-label="自动识别结果"></select><div class="dialog-actions"><button id="discovery-close">取消</button><button id="discovery-open">打开</button></div></dialog>
+<dialog id="discovery-dialog" aria-labelledby="discovery-heading">
+  <h2 id="discovery-heading">选择要查看的结构</h2>
+  <p id="discovery-path" data-no-i18n></p>
+  <div id="discovery-options" role="radiogroup" aria-label="自动识别结果" data-no-i18n></div>
+  <div class="dialog-actions"><button id="discovery-close">取消</button><button id="discovery-open">打开</button></div>
+</dialog>
 <dialog id="snapshot-dialog">
   <h2>保存快照</h2>
   <div class="snapshot-preview"><img id="snapshot-preview" alt="当前构型快照" hidden></div>
@@ -164,6 +213,6 @@
 <label>保存到<select id="animation-destination"><option value="local">本地 Mac</option><option value="server">服务器</option></select></label>
 <label id="animation-directory-row">目录<input id="animation-directory" placeholder="结构所在目录"></label></fieldset>
 <output id="animation-result"></output><div class="dialog-actions"><button id="animation-close">关闭</button><button id="animation-save">导出并保存</button></div></dialog>
-<script>/*__I18N__*/</script><script>/*__3DMOL__*/</script><script>/*__PARSER__*/</script><script>/*__APPEARANCE__*/</script><script>/*__GEOMETRY__*/</script><script>/*__ASE_TRAJ__*/
-/*__VASP_STREAM__*/</script><script>/*__TRAJECTORY_STORE__*/</script><script>/*__SNAPSHOT__*/</script><script>/*__SELECTION__*/</script><script>/*__SCENE__*/</script><script>/*__VIEWPORT__*/</script><script>/*__CONTROLS__*/</script><script>/*__INSPECTOR__*/</script><script>/*__LAMMPS__*/</script><script>/*__MD__*/</script><script>/*__XTC_DECODER__*/</script><script>/*__XTC__*/</script><script>/*__PAIRED__*/</script><script>/*__IMPORT__*/</script><script>/*__HOST_FILES__*/</script><script>/*__APP__*/</script><script>/*__ANIMATION__*/</script>
+<script>/*__I18N__*/</script><script>/*__3DMOL__*/</script><script>/*__PARSER__*/</script><script>/*__APPEARANCE__*/</script><script>/*__GEOMETRY__*/</script><script>/*__WATER_IONS__*/</script><script>/*__ASE_TRAJ__*/
+/*__VASP_STREAM__*/</script><script>/*__TRAJECTORY_STORE__*/</script><script>/*__SNAPSHOT__*/</script><script>/*__SELECTION__*/</script><script>/*__SCENE__*/</script><script>/*__VIEWPORT__*/</script><script>/*__CONTROLS__*/</script><script>/*__INSPECTOR__*/</script><script>/*__LAMMPS__*/</script><script>/*__MD__*/</script><script>/*__XTC_DECODER__*/</script><script>/*__XTC__*/</script><script>/*__PAIRED__*/</script><script>/*__PROTEIN__*/</script><script>/*__IMPORT__*/</script><script>/*__HOST_FILES__*/</script><script>/*__APP__*/</script><script>/*__ANIMATION__*/</script>
 <script type="module">/*__CHOICES_JS__*/</script></body></html>

@@ -16,11 +16,11 @@ from urllib.parse import urlsplit
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from connection import host_aliases
 from desktop_backend import DesktopSessions, bootstrap, root
-from desktop_profiles import ProfileStore, normalize_profile
+from desktop_profiles import ProfileStore, ViewerPreferences, normalize_profile
 from desktop_updates import DesktopUpdates
-from remote_bootstrap import codex_plugin_installed, find_codex
+from remote_bootstrap import codex_plugin_installed, find_codex, plugin_needs_link
 sys.path.insert(0, str(root / "plugin"))
-from server import localization_js, widget_html
+from server import localization_js, plugin_version, widget_html
 
 
 class DesktopHost(ThreadingHTTPServer):
@@ -30,6 +30,7 @@ class DesktopHost(ThreadingHTTPServer):
         self.secret = secrets.token_urlsafe(32)
         self.sessions = DesktopSessions()
         self.profiles = ProfileStore(profiles_path)
+        self.preferences = ViewerPreferences(self.profiles.path.with_name("viewer.json"))
         self.updates = DesktopUpdates(root / "desktop-release.json")
         self.startup_lock = threading.Lock()
         self.started = False
@@ -37,7 +38,10 @@ class DesktopHost(ThreadingHTTPServer):
         self.localizer = localization_js().encode()
         self.theme_script = (root / "plugin/web/theme.js").read_bytes()
         self.theme_style = (root / "plugin/web/theme.css").read_bytes()
-        self.shell = (root / "native/desktop.html").read_bytes()
+        icons = (root / "plugin/web/ui-icons.svg").read_bytes()
+        self.shell = ((root / "native/desktop.html").read_bytes()
+                      .replace(b"<!--desktop-icons-->", icons)
+                      .replace(b"__ATOM_LENS_VERSION__", plugin_version.encode()))
         super().__init__(("127.0.0.1", port), DesktopHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
 
@@ -50,6 +54,18 @@ class DesktopHost(ThreadingHTTPServer):
         return {"restoreProfiles": [
             {field: profile[field] for field in ("id", "name")} for profile in self.profiles.reconnect_profiles()
         ]}
+
+    def viewer_preferences(self) -> dict:
+        """A delayed file-open permission prompt must not block the first window."""
+        values: dict = {}
+
+        def load() -> None:
+            values.update(self.preferences.read())
+
+        reader = threading.Thread(target=load, daemon=True)
+        reader.start()
+        reader.join(timeout=0.25)
+        return {} if reader.is_alive() else values
 
     def restore(self, identifier: str) -> dict:
         profile = next((item for item in self.profiles.reconnect_profiles() if item["id"] == identifier), None)
@@ -156,7 +172,17 @@ class DesktopHandler(BaseHTTPRequestHandler):
             request = json.loads(self.rfile.read(length))
             sessions = self.server.sessions
             if route == "state":
-                result = sessions.state()
+                result = {**sessions.state(), "preferences": self.server.viewer_preferences()}
+            elif route == "player-pin":
+                result = self.server.preferences.update(playerPinned=request.get("pinned"))
+            elif route == "appearance":
+                result = self.server.preferences.update(mode=request.get("mode"), fontSize=request.get("fontSize"))
+            elif route == "guide":
+                marker = self.server.profiles.path.with_name("intro-v1.seen")
+                if request.get("dismiss") is True:
+                    marker.parent.mkdir(parents=True, exist_ok=True)
+                    marker.touch(exist_ok=True)
+                result = {"seen": marker.exists()}
             elif route == "startup":
                 result = self.server.startup_state()
             elif route == "restore":
@@ -170,7 +196,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 self.server.updates.install()
                 result = {}
             elif route == "local-codex":
-                result = {"installed": codex_plugin_installed(find_codex())}
+                installed = codex_plugin_installed(find_codex())
+                result = {"installed": installed, "needsLink": bool(installed and plugin_needs_link(root))}
             elif route == "location":
                 result = {"directory": self.server.opening_directory(request["session"])}
             elif route == "profiles":

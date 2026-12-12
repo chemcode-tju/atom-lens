@@ -3,6 +3,8 @@ from pathlib import Path
 import importlib.util
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -15,6 +17,70 @@ spec.loader.exec_module(installer)
 
 
 class InstallerTests(unittest.TestCase):
+    def test_remote_helper_follows_managed_backend(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="Backend '") as directory:
+            source = Path(directory) / "backend"
+            (source / "plugin").mkdir(parents=True)
+            (source / ".atom-lens-managed").touch()
+            shutil.copytree(root / ".agents/plugins", source / ".agents/plugins")
+            shutil.copytree(root / "plugin/.codex-plugin", source / "plugin/.codex-plugin")
+            shutil.copy2(root / "plugin/.mcp.json", source / "plugin/.mcp.json")
+            cache = Path(directory) / "cache"
+            installer.prepare_package(source, cache, Path(sys.executable), shared_runtime=True)
+            for revision in ("initial", "updated"):
+                queue = source / "plugin/snapshot_queue.py"
+                queue.write_text(f'def watch() -> None:\n    print("{revision}")\n')
+                result = subprocess.run([sys.executable, "-B", "-c", "from snapshot_queue import watch; watch()"],
+                                        cwd=cache / "plugin", capture_output=True, text=True, check=True, timeout=5)
+                self.assertEqual(result.stdout.strip(), revision)
+
+    def test_cached_registration_follows_app_replacement(self) -> None:
+        """An unchanged Codex cache must serve the newly installed widget and backend."""
+        with tempfile.TemporaryDirectory(prefix="Atom Lens '") as directory:
+            folder = Path(directory)
+            resources = folder / "Atom Lens.app/Contents/Resources"
+            shutil.copytree(root / "plugin", resources / "plugin",
+                            ignore=shutil.ignore_patterns("archive", "__pycache__"))
+            shutil.copytree(root / ".agents/plugins", resources / ".agents/plugins")
+            home = folder / "home"
+            with patch.object(installer, "register_plugin"):
+                target = installer.install(resources, Path("codex"), home, Path(sys.executable),
+                                           shared_runtime=True)
+            cache = folder / "cache"
+            shutil.copytree(target / "plugin", cache)
+            self.assertFalse((cache / "web").exists())
+            self.assertFalse((cache / "server.py").exists())
+            config = json.loads((cache / ".mcp.json").read_text())["mcpServers"]["structure-viewer"]
+
+            def read_widget() -> tuple[str, str]:
+                requests = [
+                    {"id": 1, "jsonrpc": "2.0", "method": "initialize", "params": {}},
+                    {"id": 2, "jsonrpc": "2.0", "method": "resources/read",
+                     "params": {"uri": "ui://structure-viewer/editor.html"}},
+                ]
+                result = subprocess.run([config["command"], *config["args"]], cwd=cache / config["cwd"],
+                                        env={**os.environ, **config["env"]}, capture_output=True, text=True,
+                                        input="".join(json.dumps(item) + "\n" for item in requests),
+                                        check=True, timeout=30)
+                info, resource = [json.loads(line)["result"] for line in result.stdout.splitlines()]
+                return info["serverInfo"]["version"], resource["contents"][0]["text"]
+
+            version, original = read_widget()
+            self.assertIn('id="lighting"', original)
+            self.assertIn(f'version: "{version}"', original)
+            updated = folder / "replacement"
+            shutil.copytree(resources, updated)
+            manifest = updated / "plugin/.codex-plugin/plugin.json"
+            manifest.write_text(json.dumps({**json.loads(manifest.read_text()), "version": "9.8.7"}))
+            page = updated / "plugin/web/index.html"
+            page.write_text(page.read_text() + "<!-- next build -->")
+            resources.rename(folder / "old")
+            updated.rename(resources)
+            next_version, widget = read_widget()
+            self.assertEqual(next_version, "9.8.7")
+            self.assertIn('version: "9.8.7"', widget)
+            self.assertTrue(widget.endswith("<!-- next build -->"))
+
     def test_staged_package_runs_without_source_or_path_python(self) -> None:
         original = (root / "plugin/.mcp.json").read_bytes()
         with tempfile.TemporaryDirectory(prefix="atom lens '") as directory:

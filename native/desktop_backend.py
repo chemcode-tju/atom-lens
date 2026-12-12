@@ -31,6 +31,7 @@ sys.path.insert(0, str(root / "plugin"))
 from snapshot import save_file
 from trajectory import is_trajectory_index
 from desktop_profiles import maximum_remote_connections, normalize_profile
+from remote_bootstrap import runtime_digest, runtime_files
 
 
 def ssh_command(profile: dict[str, Any]) -> list[str]:
@@ -65,14 +66,8 @@ def runtime_bundle(source: Path = root) -> bytes:
     """Transfer only program files and a tiny fixture; no trajectories or SSH secrets."""
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as bundle:
-        for directory, folders, filenames in os.walk(source / "plugin"):
-            folders[:] = sorted(name for name in folders if name not in {"archive", "__pycache__"})
-            for name in sorted(filenames):
-                path = Path(directory) / name
-                if not path.is_symlink() and path.suffix != ".pyc" and path.name != ".DS_Store":
-                    bundle.write(path, str(path.relative_to(source)))
-        for name in ("LICENSE", "install.py", ".agents/plugins/marketplace.json", "native/desktop_worker.py", "examples/water.xyz"):
-            bundle.write(source / name, name)
+        for path in runtime_files(source):
+            bundle.write(path, path.relative_to(source).as_posix())
     return output.getvalue()
 
 
@@ -96,8 +91,8 @@ def bootstrap(profile: dict[str, Any], install: bool = False, codex: bool = Fals
         raise RuntimeError(f"{message}\n请确认此主机已能通过 SSH 密钥或 SSH agent 登录；首次连接需先确认主机指纹。")
     try:
         state = json.loads(result.stdout.strip().splitlines()[-1])
-        reader_hash = hashlib.sha256((root / "plugin/md_import.py").read_bytes()).hexdigest()
-        state["trajectoryUpdateAvailable"] = bool(state["version"] and state.get("trajectoryReaderHash") != reader_hash)
+        if inspect_codex:
+            state["runtimeUpdateAvailable"] = bool(state["version"] and state.get("runtimeHash") != runtime_digest(root))
         return state
     except (ValueError, IndexError) as error:
         raise RuntimeError("服务器没有返回有效检查结果，请检查登录脚本是否改写了标准输出") from error

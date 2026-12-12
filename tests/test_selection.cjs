@@ -28,6 +28,26 @@ assert.equal(state.resolve(atoms[0],1,{palette:'rasmol'}).palette,'rasmol');
 assert.equal(state.resolve(atoms[0],1,{}).style,'ballstick');
 state.reset(reordered,[1]);assert.equal(state.overrides.size,0);
 assert.equal(JSON.stringify(frame),original);
+{
+  const display=new DisplayState(),defaults={style:'sphere',palette:'jmol',scale:1,labels:false};
+  display.apply(frame,[0],{style:'stick',scale:.75,labels:true,visible:false,palette:'vesta'});
+  display.apply(frame,[1],{visible:false});
+  assert.equal(display.valueFor(frame,[0],defaults,'scale'),.75);
+  assert.equal(display.valueFor(frame,[0,1],defaults,'visible'),false);
+  assert.equal(display.valueFor(frame,[0,3],defaults,'visible'),'mixed');
+  assert.equal(display.valueFor(frame,[],defaults,'style'),'mixed');
+  display.clearField('style');
+  assert.equal(display.valueFor(frame,[],defaults,'style'),'sphere');
+  assert.equal(display.valueFor(frame,[],defaults,'labels'),'mixed');
+  display.setElement(frame,'H',true);
+  assert.deepEqual(display.resolve(atoms[0],0,defaults),{...defaults,palette:'vesta',scale:.75,labels:true,visible:true});
+  assert.equal(display.resolve(atoms[1],1,defaults).visible,false);
+  display.transition(frame,reordered);
+  assert.equal(display.valueFor(reordered,[1],defaults,'scale'),.75);
+  display.reset(reordered,[1]);
+  assert.equal(display.valueFor(reordered,[],defaults,'scale'),1);
+  assert.equal(display.valueFor(reordered,[2],defaults,'visible'),false);
+}
 assert.deepEqual(inRectangle([{x:5,y:5,index:3},{x:1,y:1,index:2},{x:12,y:9,index:0}],{x:10,y:10},{x:2,y:2}),[3]);
 console.log('Selection: ordered distances/angles/dihedrals, degeneracy, stable IDs, hidden elements, immutable display rules, reverse box drag passed.');
 const {outlineRing}=require('../plugin/web/selection.js');
@@ -36,7 +56,7 @@ for(const normal of [[0,0,1],[1,0,0],[.3,.4,.5]])for(const distance of [Infinity
   const mesh=outlineRing(center,1.28,normal,.03,distance),n=normal.map(v=>v/Math.hypot(...normal));
   const offset=Number.isFinite(distance)?1.28**2/distance:0;
   for(const p of mesh.vertexArr)assert.ok(Math.abs((p.x-center.x)*n[0]+(p.y-center.y)*n[1]+(p.z-center.z)*n[2]-offset)<1e-10);
-  assert.equal(mesh.faceArr.length,48*6);assert.equal(mesh.color,0x004500);
+  assert.equal(mesh.faceArr.length,48*6);assert.equal(mesh.color,require('../plugin/web/selection.js').selectionColor);
   for(let j=0;j<mesh.faceArr.length;j+=3) {
     const [a,b,c]=mesh.faceArr.slice(j,j+3).map(i=>mesh.vertexArr[i]);
     const u=[b.x-a.x,b.y-a.y,b.z-a.z],v=[c.x-a.x,c.y-a.y,c.z-a.z];
@@ -47,6 +67,7 @@ for(const normal of [[0,0,1],[1,0,0],[.3,.4,.5]])for(const distance of [Infinity
 console.log('Selection silhouette: camera-facing tangent planes, perspective correction and outward faces passed.');
 
 const {toggleIndices,formula}=require('../plugin/web/selection.js');
+assert.deepEqual(toggleIndices(toggleIndices([4],[0,1]),[0,1]),[4]);
 assert.deepEqual(toggleIndices([0,1,2],[1,2,3]),[0,3]);
 assert.deepEqual(toggleIndices([0,3],[1,2,3]),[0,1,2]);
 assert.equal(formula([{elem:'H'},{elem:'C'},{elem:'C'},{elem:'C'},{elem:'O'}],[0,1,2,3,4]),'H+3C+O');

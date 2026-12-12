@@ -55,6 +55,12 @@ async function main(){
   assert.equal(batches.length,1,'Eight foreground frames use one transport call');
   await buffered.prefetch(8);assert(buffered.cache.size<=16);assert(buffered.bytes<=buffered.maxBytes);
   buffered.setActive(false);await buffered.prefetch(20);assert.equal(batches.length,2);
+  buffered.setActive(true);await buffered.prefetch(29,-1);
+  assert.equal(batches[2].offset,2100);
+  assert.equal(batches[2].frameLimit,8);
+  for(let i=28;i>=21;i--)assert.equal((await buffered.get(i)).frame.atoms[0].x,i);
+  await buffered.prefetch(0,-1);
+  assert.equal(batches.length,3,'Reverse playback does not prefetch before frame zero');
   const vaspHeader='Cu\n1\n10 0 0\n0 10 0\n0 0 10\nCu\n1\n';
   const vasp=host('XDATCAR',async args=>({text:vaspHeader+Array.from({length:args.frameLimit},(_,i)=>`Direct configuration= ${i+2}\n${(i+1)/10} 0 0\n`).join('')}),
     {offsets:[0,100,200],headerOffsets:[0,0,0],text:vaspHeader+'Direct configuration= 1\n0 0 0\n',nextOffset:300,eof:true});

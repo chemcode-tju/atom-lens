@@ -5,6 +5,7 @@ global.StructureTrajectory = require('../plugin/web/trajectory-store.js');
 global.StructureLammps = require('../plugin/web/lammps-metadata.js');
 global.StructurePaired = require("../plugin/web/paired.js");
 global.StructureMD = require('../plugin/web/md-stream.js');
+global.StructureProtein = require('../plugin/web/protein.js');
 
 (async () => {
   for (const name of ['POSCAR', 'CONTCAR', 'poscar.relaxed', 'sample.vasp']) assert.equal(localName(name), 'POSCAR');
@@ -30,7 +31,7 @@ global.StructureMD = require('../plugin/web/md-stream.js');
   assert.equal(request.text,await data.text()); // Companion inputs never uploaded/executed.
   assert.equal(imported.store.count, 1);
   global.StructureHostFiles.call=async()=>{throw Error('ASE unavailable');};
-  await assert.rejects(open(new File(['x'], 'x.pdb')), /ASE unavailable/);
+  await assert.rejects(open(new File(['data_crystal\n_cell_length_a 5'], 'crystal.cif')), /ASE unavailable/);
   await assert.rejects(open([file,new File([xyz],'other.xyz')]),/一条轨迹/);
   await assert.rejects(open([file,new File(['units real'],'in.lammps')]),/不匹配/);
   const dump='ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS pp pp pp\n0 10\n0 10\n0 10\nITEM: ATOMS id type x y z\n1 1 1 2 3\n';

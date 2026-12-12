@@ -45,14 +45,15 @@ const StructureSnapshot = (() => {
     // WebGL readPixels is bottom-up; write explicitly top-down without browser canvas readback ambiguity.
     for(let y=0;y<h;y++)image.data.set(pixels.subarray((h-y-1)*w*4,(h-y)*w*4),y*w*4);
     ctx.putImageData(image,0,0);
-    const rect=crop ? cropBounds(ctx.getImageData(0,0,raw.width,raw.height).data,raw.width,raw.height) : {x:0,y:0,width:raw.width,height:raw.height};
+    const rect=crop ? cropBounds(image.data,w,h) : {x:0,y:0,width:w,height:h};
     const output=document.createElement('canvas');output.width=rect.width;output.height=rect.height;const painter=output.getContext('2d');
     if(!transparent||format!=='png'){painter.fillStyle='#fff';painter.fillRect(0,0,output.width,output.height);}
     painter.drawImage(raw,rect.x,rect.y,rect.width,rect.height,0,0,rect.width,rect.height);
     let bytes,mime;
-    if(format==='png'){bytes=pngDpi(bytesFromURL(output.toDataURL('image/png')),dpi);mime='image/png';}
+    const preview=output.toDataURL('image/png');
+    if(format==='png'){bytes=pngDpi(bytesFromURL(preview),dpi);mime='image/png';}
     else {const jpeg=bytesFromURL(output.toDataURL('image/jpeg',0.97));bytes=format==='pdf'?pdf(jpeg,output.width,output.height,dpi):jpegDpi(jpeg,dpi);mime=format==='pdf'?'application/pdf':'image/jpeg';}
-    return {bytes,mime,width:output.width,height:output.height,preview:output.toDataURL('image/png')};
+    return {bytes,mime,width:output.width,height:output.height,preview};
   }
   return {capture,cropBounds,pngDpi,jpegDpi,pdf};
 })();

@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
+#import "PlaybackPanel.h"
 
 extern void ShowAtomLensInstaller(void);
 extern BOOL AtomLensInstallationBusy(void);
@@ -11,13 +12,56 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     return [[NSUserDefaults.standardUserDefaults stringForKey:AtomLensLanguageKey] isEqualToString:@"en"] ? en : zh;
 }
 
-@interface AtomLensDesktop : NSObject <NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
+// Cache the empty space between tabs and tools. Waiting for a JavaScript
+// mouseDown callback loses the original event on quick drags.
+@interface AtomLensWebView : WKWebView
+@property NSRect dragArea;
+@property NSEvent *titlebarPress;
+@end
+
+@implementation AtomLensWebView
+- (void)mouseDown:(NSEvent *)event {
+    self.titlebarPress = nil; // WindowServer may have consumed the last mouseUp.
+    NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+    if (!NSPointInRect(point, self.dragArea) || (self.window.styleMask & NSWindowStyleMaskFullScreen)) {
+        [super mouseDown:event];
+        return;
+    }
+    [self evaluateJavaScript:@"window.atomLensDismissTools?.()" completionHandler:nil];
+    if (event.clickCount == 2) {
+        NSString *action = [NSUserDefaults.standardUserDefaults stringForKey:@"AppleActionOnDoubleClick"];
+        if ([action isEqual:@"Minimize"]) [self.window performMiniaturize:nil];
+        else if (![action isEqual:@"None"]) [self.window performZoom:nil];
+    } else {
+        self.titlebarPress = event;
+        [self.window performWindowDragWithEvent:event];
+    }
+}
+- (void)mouseDragged:(NSEvent *)event {
+    if (!self.titlebarPress) { [super mouseDragged:event]; return; }
+    // Normally WindowServer handles the drag. For events delivered directly
+    // to the view, keep the pointer anchored to the same point in the window.
+    NSPoint cursor = [self.window convertPointToScreen:event.locationInWindow];
+    NSPoint anchor = self.titlebarPress.locationInWindow;
+    [self.window setFrameOrigin:NSMakePoint(cursor.x - anchor.x, cursor.y - anchor.y)];
+}
+- (void)mouseUp:(NSEvent *)event {
+    if (self.titlebarPress) self.titlebarPress = nil;
+    else [super mouseUp:event];
+}
+@end
+
+@interface AtomLensDesktop : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
 @property NSWindow *window;
-@property WKWebView *web;
+@property AtomLensWebView *web;
+@property NSPopover *playbackPopover;
 @property NSTask *backend;
 @property NSPipe *input;
 @property NSURL *baseURL;
 @property NSArray<NSString *> *pendingFiles;
+@property NSString *pendingCommand;
+@property BOOL waitingForDocument;
+@property BOOL presented;
 @property BOOL ready;
 @property BOOL updateInProgress;
 @end
@@ -35,10 +79,17 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     NSMenuItem *file = [NSMenuItem new]; [bar addItem:file]; file.submenu = [[NSMenu alloc] initWithTitle:AtomLensText(@"文件", @"File")];
     [file.submenu addItemWithTitle:AtomLensText(@"打开…", @"Open…") action:@selector(openDocument:) keyEquivalent:@"o"];
     [file.submenu addItemWithTitle:AtomLensText(@"服务器…", @"Servers…") action:@selector(showServers:) keyEquivalent:@"k"];
+    [file.submenu addItemWithTitle:AtomLensText(@"关闭窗口", @"Close Window") action:@selector(performClose:) keyEquivalent:@"w"];
+    NSMenuItem *capture = [file.submenu addItemWithTitle:AtomLensText(@"截取窗口…", @"Save Window Screenshot…")
+        action:@selector(captureWindow:) keyEquivalent:@"s"];
+    capture.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
     NSMenuItem *edit = [NSMenuItem new]; [bar addItem:edit]; edit.submenu = [[NSMenu alloc] initWithTitle:AtomLensText(@"编辑", @"Edit")];
     for (NSArray *item in @[@[@"撤销",@"Undo",@"undo:",@"z"],@[@"剪切",@"Cut",@"cut:",@"x"],@[@"拷贝",@"Copy",@"copy:",@"c"],@[@"粘贴",@"Paste",@"paste:",@"v"],@[@"全选",@"Select All",@"selectAll:",@"a"]]) {
         [edit.submenu addItemWithTitle:AtomLensText(item[0], item[1]) action:NSSelectorFromString(item[2]) keyEquivalent:item[3]];
     }
+    NSMenuItem *help = [bar addItemWithTitle:AtomLensText(@"帮助", @"Help") action:nil keyEquivalent:@""];
+    help.submenu = [[NSMenu alloc] initWithTitle:help.title];
+    [help.submenu addItemWithTitle:AtomLensText(@"使用教程", @"Getting Started") action:@selector(showGuide:) keyEquivalent:@""];
     NSApp.mainMenu = bar;
 }
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
@@ -47,28 +98,98 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     self.window = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 1160, 780)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView
         backing:NSBackingStoreBuffered defer:NO];
-    self.window.title = @"Atom Lens"; self.window.minSize = NSMakeSize(850, 600);
+    self.window.title = @"Atom Lens"; self.window.minSize = NSMakeSize(620, 440);
+    self.window.sharingType = NSWindowSharingReadOnly;
     self.window.titlebarAppearsTransparent = YES;
     self.window.titleVisibility = NSWindowTitleHidden;
+    // AppKit places the real traffic lights on the same baseline as the web tabs.
+    self.window.titlebarSeparatorStyle = NSTitlebarSeparatorStyleNone;
+    self.window.toolbarStyle = NSWindowToolbarStyleUnifiedCompact;
+    self.window.toolbar = [[NSToolbar alloc] initWithIdentifier:@"AtomLensWorkspace"];
+    self.window.delegate = self;
     self.window.releasedWhenClosed = NO;
+    [self.window center];
+    // Start Python while WebKit prepares its processes. Do not navigate through a splash page.
+    [self startBackend];
+    [self prepareWorkspace];
+}
+- (void)prepareWorkspace {
+    if (!self.window || self.web) return;
     WKWebViewConfiguration *configuration = [WKWebViewConfiguration new];
+    configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     [configuration.userContentController addScriptMessageHandler:self name:@"atomLens"];
-    self.web = [[WKWebView alloc] initWithFrame:self.window.contentView.bounds configuration:configuration];
+    self.web = [[AtomLensWebView alloc] initWithFrame:self.window.contentView.bounds configuration:configuration];
     self.web.translatesAutoresizingMaskIntoConstraints = NO;
     self.web.navigationDelegate = self; self.web.UIDelegate = self;
     [self.window.contentView addSubview:self.web];
-    NSLayoutGuide *layout = self.window.contentLayoutGuide;
+    NSView *layout = self.window.contentView;
     [NSLayoutConstraint activateConstraints:@[
         [self.web.topAnchor constraintEqualToAnchor:layout.topAnchor],
         [self.web.bottomAnchor constraintEqualToAnchor:layout.bottomAnchor],
         [self.web.leadingAnchor constraintEqualToAnchor:layout.leadingAnchor],
         [self.web.trailingAnchor constraintEqualToAnchor:layout.trailingAnchor],
     ]];
-    [self.window center]; [self.window makeKeyAndOrderFront:nil]; [NSApp activateIgnoringOtherApps:YES];
-    NSString *loading = [NSString stringWithFormat:@"<html><body style='font:15px -apple-system;padding:36px'>%@</body></html>", AtomLensText(@"正在启动 Atom Lens…", @"Starting Atom Lens…")];
-    [self.web loadHTMLString:loading baseURL:nil];
-    [self startBackend];
+    [self.window.contentView layoutSubtreeIfNeeded];
+    if (self.baseURL) [self.web loadRequest:[NSURLRequest requestWithURL:self.baseURL]];
+    // A failed script or unavailable runtime must not leave an invisible app.
+    [self schedulePresentationAfter:6];
 }
+- (void)schedulePresentationAfter:(NSTimeInterval)delay {
+    __weak WKWebView *source = self.web;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay*NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (source && self.web == source && !self.presented) [self presentWorkspace];
+    });
+}
+- (void)presentWorkspace {
+    if (!self.web || self.presented) return;
+    self.presented = YES;
+    [self.window makeKeyAndOrderFront:nil];
+    [NSApp activateIgnoringOtherApps:YES];
+    [self refreshTitlebar];
+    if (self.pendingCommand) {
+        [self.web evaluateJavaScript:self.pendingCommand completionHandler:nil];
+        self.pendingCommand = nil;
+    }
+}
+- (BOOL)applicationShouldHandleReopen:(NSApplication *)sender hasVisibleWindows:(BOOL)flag {
+    if (!self.web) [self prepareWorkspace];
+    else if (self.presented) {
+        if (self.window.miniaturized) [self.window deminiaturize:nil];
+        [self.window makeKeyAndOrderFront:nil];
+    }
+    return NO;
+}
+- (BOOL)windowShouldClose:(NSWindow *)sender {
+    if (self.updateInProgress) { NSBeep(); return NO; }
+    return YES;
+}
+- (void)windowWillClose:(NSNotification *)notification {
+    if (notification.object != self.window) return;
+    // Closing discards the document UI, decoded frames and WebGL contexts.
+    // The loopback host and the user's existing SSH connections remain warm.
+    [self.playbackPopover close]; self.playbackPopover = nil;
+    self.presented = self.ready = self.waitingForDocument = NO;
+    self.pendingFiles = nil; self.pendingCommand = nil;
+    [self.web.configuration.userContentController removeScriptMessageHandlerForName:@"atomLens"];
+    self.web.navigationDelegate = nil; self.web.UIDelegate = nil;
+    [self.web stopLoading]; [self.web removeFromSuperview]; self.web = nil;
+}
+- (NSDictionary *)titlebarMetrics {
+    NSButton *zoom = [self.window standardWindowButton:NSWindowZoomButton];
+    if (!zoom || (self.window.styleMask & NSWindowStyleMaskFullScreen)) {
+        return @{@"left":@10, @"height":@38};
+    }
+    NSRect button = [zoom convertRect:zoom.bounds toView:self.web];
+    return @{@"left":@(ceil(NSMaxX(button)) + 18),
+             @"height":@(MAX(36, round(2 * NSMidY(button))))};
+}
+- (void)refreshTitlebar {
+    [self.web callAsyncJavaScript:@"window.atomLensTitlebar?.(metrics)"
+        arguments:@{@"metrics":[self titlebarMetrics]} inFrame:nil
+        inContentWorld:WKContentWorld.pageWorld completionHandler:nil];
+}
+- (void)windowDidEnterFullScreen:(NSNotification *)notification { [self refreshTitlebar]; }
+- (void)windowDidExitFullScreen:(NSNotification *)notification { [self refreshTitlebar]; }
 - (void)startBackend {
     NSString *resources = NSBundle.mainBundle.resourcePath;
     self.backend = [NSTask new]; self.input = [NSPipe pipe]; NSPipe *output = [NSPipe pipe];
@@ -102,6 +223,8 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     });
 }
 - (void)showError:(NSString *)message {
+    if (self.web) [self presentWorkspace];
+    else [self.window makeKeyAndOrderFront:nil];
     NSAlert *alert = [NSAlert new]; alert.messageText = @"Atom Lens";
     alert.informativeText = message; [alert beginSheetModalForWindow:self.window completionHandler:nil];
 }
@@ -126,29 +249,88 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 }
 - (void)deliverFiles:(NSArray<NSString *> *)paths {
     if (!paths.count) return;
-    if (!self.ready) { self.pendingFiles = paths; return; }
+    if (!self.ready) {
+        self.pendingFiles = [(self.pendingFiles ?: @[]) arrayByAddingObjectsFromArray:paths];
+        [self prepareWorkspace];
+        return;
+    }
+    if (self.window.miniaturized) [self.window deminiaturize:nil];
+    if (self.presented) [self.window makeKeyAndOrderFront:nil];
+    else self.waitingForDocument = YES;
     NSString *json = [[NSString alloc] initWithData:[NSJSONSerialization dataWithJSONObject:paths options:0 error:nil] encoding:NSUTF8StringEncoding];
     [self.web evaluateJavaScript:[NSString stringWithFormat:@"window.atomLensOpenPaths(%@)", json] completionHandler:nil];
 }
-- (void)openDocument:(id)sender {
-    if (self.ready) [self.web evaluateJavaScript:@"window.atomLensOpenLocal?.()" completionHandler:nil];
+- (void)runWorkspaceCommand:(NSString *)command {
+    if (!self.presented || !self.ready) {
+        self.pendingCommand = command;
+        [self prepareWorkspace];
+        return;
+    }
+    [self.web evaluateJavaScript:command completionHandler:nil];
 }
+- (void)openDocument:(id)sender { [self runWorkspaceCommand:@"window.atomLensOpenLocal?.()"]; }
 - (void)showInstaller:(id)sender { if (!self.updateInProgress) ShowAtomLensInstaller(); }
 - (void)checkForUpdates:(id)sender {
-    if (self.ready) [self.web evaluateJavaScript:@"window.atomLensCheckUpdates?.()" completionHandler:nil];
+    [self runWorkspaceCommand:@"window.atomLensCheckUpdates?.()"];
 }
-- (void)showServers:(id)sender { [self.web evaluateJavaScript:@"window.atomLensShowServers?.()" completionHandler:nil]; }
+- (void)showServers:(id)sender { [self runWorkspaceCommand:@"window.atomLensShowServers?.()"]; }
+- (void)showGuide:(id)sender { [self runWorkspaceCommand:@"window.atomLensGuide?.()"]; }
+- (void)captureWindow:(id)sender {
+    if (!self.ready || self.window.attachedSheet) return;
+    // Snapshot the composited web view (including WebGL) before presenting the save sheet.
+    WKSnapshotConfiguration *configuration = [WKSnapshotConfiguration new];
+    configuration.afterScreenUpdates = YES;
+    [self.web takeSnapshotWithConfiguration:configuration completionHandler:^(NSImage *image, NSError *error) {
+        NSBitmapImageRep *bitmap = image ? [NSBitmapImageRep imageRepWithData:image.TIFFRepresentation] : nil;
+        NSData *data = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+        if (!data) {
+            [self showError:error.localizedDescription ?: AtomLensText(@"窗口截屏失败。", @"Could not capture the window.")];
+            return;
+        }
+        NSSavePanel *panel = [NSSavePanel savePanel];
+        panel.nameFieldStringValue = @"Atom Lens.png";
+        panel.canCreateDirectories = YES;
+        [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+            if (response != NSModalResponseOK) return;
+            NSError *saveError = nil;
+            if (![data writeToURL:panel.URL options:NSDataWritingAtomic error:&saveError]) [self showError:saveError.localizedDescription];
+        }];
+    }];
+}
 - (void)application:(NSApplication *)application openFiles:(NSArray<NSString *> *)filenames {
     [self deliverFiles:filenames]; [application replyToOpenOrPrint:NSApplicationDelegateReplySuccess];
 }
 - (void)userContentController:(WKUserContentController *)controller didReceiveScriptMessage:(WKScriptMessage *)message {
-    if (!message.frameInfo.mainFrame || ![message.body isKindOfClass:NSDictionary.class] ||
+    if (message.webView != self.web || !message.frameInfo.mainFrame || ![message.body isKindOfClass:NSDictionary.class] ||
         ![message.frameInfo.request.URL.host isEqualToString:@"127.0.0.1"] ||
         ![message.frameInfo.request.URL.port isEqual:self.baseURL.port]) return;
     NSString *action = message.body[@"action"]; id identifier = message.body[@"id"];
-    if ([action isEqualToString:@"ready"]) { self.ready = YES; [self deliverFiles:self.pendingFiles]; self.pendingFiles = nil; }
+    if ([action isEqualToString:@"ready"]) {
+        self.ready = YES;
+        [self deliverFiles:self.pendingFiles]; self.pendingFiles = nil;
+        [self schedulePresentationAfter:1.2];
+    } else if ([action isEqualToString:@"viewerReady"] && !self.waitingForDocument) {
+        [self presentWorkspace];
+    } else if ([action isEqualToString:@"documentReady"]) {
+        [self presentWorkspace];
+    }
+    else if ([action isEqualToString:@"titlebarSpace"]) {
+        NSNumber *left = message.body[@"left"], *width = message.body[@"width"];
+        if (![left isKindOfClass:NSNumber.class] || ![width isKindOfClass:NSNumber.class]) return;
+        CGFloat height = [[self titlebarMetrics][@"height"] doubleValue];
+        self.web.dragArea = NSMakeRect(left.doubleValue, 0, width.doubleValue, height);
+    }
     else if ([action isEqualToString:@"readLanguage"]) {
-        [self respond:identifier value:@{@"language":AtomLensText(@"zh-CN", @"en")}];
+        [self respond:identifier value:@{@"language":AtomLensText(@"zh-CN", @"en"),
+                                        @"titlebar":[self titlebarMetrics],
+                                        @"glassPlayback":@([AtomLensPlaybackPanel isAvailable])}];
+    } else if ([action isEqualToString:@"showPlayback"]) {
+        [self.playbackPopover close];
+        self.playbackPopover = [AtomLensPlaybackPanel showForWebView:self.web settings:message.body];
+        [self respond:identifier value:@{@"shown":@(self.playbackPopover != nil)}];
+    } else if ([action isEqualToString:@"closePlayback"]) {
+        [self.playbackPopover close];
+        self.playbackPopover = nil;
     } else if ([action isEqualToString:@"setLanguage"]) {
         id language = message.body[@"language"];
         if ([@[@"en", @"zh-CN"] containsObject:language ?: NSNull.null]) {
@@ -171,6 +353,8 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
         [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
             [self respond:identifier value:@{@"path":response == NSModalResponseOK ? panel.URL.path : @""}];
         }];
+    } else if ([action isEqualToString:@"captureWindow"]) {
+        [self captureWindow:nil];
     } else if ([action isEqualToString:@"installCodex"]) {
         [self showInstaller:nil]; [self respond:identifier value:@{}];
     } else if ([action isEqualToString:@"prepareUpdate"]) {
@@ -221,7 +405,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
         if (dispatch_semaphore_wait(finished, dispatch_time(DISPATCH_TIME_NOW, 8 * NSEC_PER_SEC))) [self.backend terminate];
     }
 }
-- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return YES; }
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)sender { return NO; }
 @end
 
 int main(int argc, const char *argv[]) {

@@ -29,6 +29,11 @@ class DiscoveryTests(unittest.TestCase):
         return server.dispatch("tools/call", {"name": "open_structure_path", "arguments": {
             "path": str(path), "companions": companions or []}})["structuredContent"]
 
+    def test_mmcif_can_be_opened_from_a_path_or_directory(self) -> None:
+        path = self.write("protein/fold.mmcif", "data_model\n")
+        for entry in (path, path.parent):
+            self.assertEqual(self.open(entry)["file"]["name"], path.name)
+
     def dump(self, name: str = "run/traj.lammpstrj") -> Path:
         return self.write(name, "ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n2\n"
                           "ITEM: BOX BOUNDS pp pp ff\n0 10\n0 10\n0 20\n"

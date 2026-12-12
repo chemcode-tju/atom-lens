@@ -32,7 +32,7 @@
     for(let i=0;i<frame.atoms.length;i++){
       const atom=frame.atoms[i];
       if(selected&&!selected.has(i))continue;
-      if(needle&&![i+1,atom.id,atom.sourceId,atom.type,atom.typeName,atom.elem,atom.name,atom.residue,atom.resid].some(v=>v!=null&&String(v).toLowerCase().includes(needle)))continue;
+      if(needle&&![i+1,atom.id,atom.sourceId,atom.type,atom.typeName,atom.elem,atom.name,atom.residue,atom.resid,atom.chain].some(v=>v!=null&&String(v).toLowerCase().includes(needle)))continue;
       indices.push(i);
     }
     return indices;
@@ -48,11 +48,12 @@
         button.onclick=()=>{this.tab=button.dataset.inspectorTab;this.page=0;this.draw();};
         button.onkeydown=event=>{
           if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-          event.preventDefault();const target=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length;
-          tabs[target].click();tabs[target].focus();
+          event.preventDefault();const visible=tabs.filter(t=>!t.hidden);
+          const target=event.key==='Home'?0:event.key==='End'?visible.length-1:(index+(event.key==='ArrowRight'?1:visible.length-1))%visible.length;
+          visible[target].click();visible[target].focus();
         };
       }
-      for(const id of ['particle-filter','inspector-selected','cell-mode'])this.$(id).addEventListener('input',()=>{this.page=0;this.draw();});
+      for(const id of ['particle-filter','inspector-selected','cell-mode','type-filter','ion-filter'])this.$(id).addEventListener('input',()=>{this.page=0;this.draw();});
       this.$('inspector-previous').onclick=()=>{this.page--;this.draw();};
       this.$('inspector-next').onclick=()=>{this.page++;this.draw();};
     }
@@ -66,8 +67,11 @@
       }
       this.onResize();
     }
-    clear(){this.frame=null;clearTimeout(this.timer);this.timer=null;this.$('inspector-content').replaceChildren();}
-    update(frame,index,selection,force=false){
+    clear(){this.$('ion-filter').value='all';this.$('type-filter').value='';this.frame=null;this.ions=null;this.$('ions-tab').hidden=true;if(this.tab==='ions')this.tab='particles';clearTimeout(this.timer);this.timer=null;this.$('inspector-content').replaceChildren();}
+    update(frame,index,selection,force=false,ions=this.ions){
+      if(Boolean(this.ions)!==Boolean(ions))force=true;
+      this.ions=ions;this.$('ions-tab').hidden=!ions;
+      if(!ions&&this.tab==='ions'){this.tab='particles';this.page=0;}
       this.frame=frame;this.index=index;this.selection=selection;
       if(this.$('structure-inspector').hidden)return;
       // At most four table refreshes per second, with a trailing refresh when
@@ -79,12 +83,25 @@
       const table=document.createElement('table'),head=document.createElement('thead'),body=document.createElement('tbody'),header=document.createElement('tr');
       for(const text of headings){const th=document.createElement('th');th.textContent=text;th.scope='col';header.append(th);}
       head.append(header);
+      const selected=indices&&new Set(this.selection);
       for(const [rowIndex,row] of rows.entries()){
         const tr=document.createElement('tr');
         for(const [column,value] of row.entries()){
           const td=document.createElement('td');td.dataset.noI18n='';
-          if(indices&&column===0){const button=document.createElement('button');button.textContent=value;button.onclick=()=>this.onSelect(indices[rowIndex]);td.append(button);}
-          else td.textContent=String(value??'—');
+          if(indices&&column===0){
+            const index=indices[rowIndex],button=document.createElement('button');
+            button.textContent=value;
+            button.setAttribute('aria-pressed',String(selected.has(index)));
+            const locate=this.tab==='ions';
+            if(locate)button.title='定位到当前原子';
+            const frame=this.frame,frameIndex=this.index;
+            button.onclick=()=>{if(locate||frame===this.frame)this.onSelect(index,locate,frameIndex);else this.draw();};
+            td.append(button);
+          }
+          else {
+            if(this.tab==='cell'&&column===0)delete td.dataset.noI18n;
+            td.textContent=String(value??'—');
+          }
           tr.append(td);
         }
         body.append(tr);
@@ -101,8 +118,10 @@
       const content=this.$('inspector-content');content.setAttribute('aria-labelledby',this.tab+'-tab');
       this.$('particle-filter').hidden=!isParticles;this.$('inspector-selected').parentElement.hidden=!isParticles;
       this.$('cell-mode').hidden=!isCell;
+      this.$('type-filter').hidden=this.tab!=='types';
+      this.$('ion-filter').hidden=this.tab!=='ions';
       this.$('inspector-frame').textContent=String(this.index+1);
-      let headings,rows,indices=null,note='原始坐标（Å），不包含 Wrap 或质心校正。质量 * 表示元素参考值。';
+      let headings,rows,indices=null;
       if(isCell){
         const cell=cellData(this.frame);headings=['属性','X / a','Y / b','Z / c'];rows=[];
         if(cell){
@@ -110,12 +129,28 @@
             [['长度（Å）',...cell.lengths.map(number)],['角度 α / β / γ（°）',...cell.angles.map(number)]]:
             cell.vectors.map((v,i)=>[['a（Å）','b（Å）','c（Å）'][i],...v.map(number)]);
           rows.push(['原点（Å）',...cell.origin.map(number)],['包围盒（Å）',...cell.bounds.map(number)],['周期边界',...cell.pbc.map(v=>v?'✓':'—')],['体积（Å³）',number(cell.volume),'','']);
-          note='晶胞和周期边界来自当前帧。';
-        }else note='当前帧没有晶胞信息。';
+        }
+      }else if(this.tab==='ions'){
+        headings=['定位','候选','氧序号','氢序号','δ (O)','X（Å）','Y（Å）','Z（Å）'];
+        const {sites}=this.ions,origin=this.frame.origin||[0,0,0];
+        const kind=this.$('ion-filter').value;
+        const entries=kind==='all'?this.ions.entries:this.ions.entries.filter(row=>row.kind===kind);
+        this.page=Math.max(0,Math.min(this.page,Math.ceil(entries.length/this.limit)-1));
+        const visible=entries.slice(this.page*this.limit,(this.page+1)*this.limit);
+        const ids=list=>list.map(i=>i+1).join(', ');
+        rows=visible.map(({index,kind,oxygens,hydrogens})=>{
+          const atom=this.frame.atoms[index];
+          return [index+1,StructureWaterIons.symbols[kind],ids(oxygens),ids(hydrogens),
+            oxygens.map(i=>sites.get(i).delta.toFixed(3)).join(', '),
+            ...[atom.x,atom.y,atom.z].map((v,j)=>number(v+origin[j]))];
+        });
+        this.paint(headings,rows,visible.map(item=>item.index),entries.length);return;
       }else if(this.tab==='types'){
         headings=['类型','类型名称','元素','数量','质量（u）','显示半径（Å）'];
-        rows=types(this.frame.atoms).map(group=>[group.type,group.name||'—',[...group.elements].join(' / '),group.count,[...group.masses].join(' / '),[...group.elements].map(elem=>number(StructureAppearance.radius(elem))).join(' / ')]);
-        note='类型按源文件保留；未提供类型时按元素归类。质量 * 为元素参考值；半径为默认显示半径。';
+        const query=this.$('type-filter').value.trim().toLowerCase();
+        rows=types(this.frame.atoms)
+          .filter(group=>!query||[group.type,group.name,...group.elements].some(v=>v.toLowerCase().includes(query)))
+          .map(group=>[group.type,group.name||'—',[...group.elements].join(' / '),group.count,[...group.masses].join(' / '),[...group.elements].map(elem=>number(StructureAppearance.radius(elem))).join(' / ')]);
       }else{
         const atomList=this.frame.atoms,origin=this.frame.origin||[0,0,0];
         indices=particles(this.frame,this.$('particle-filter').value,this.$('inspector-selected').checked?new Set(this.selection):null);
@@ -123,19 +158,19 @@
         rows=indices; // Materialize only the current page below.
         this.page=Math.max(0,Math.min(this.page,Math.ceil(rows.length/this.limit)-1));
         const start=this.page*this.limit,visible=indices.slice(start,start+this.limit);
-        const values=visible.map(i=>{const a=atomList[i];return [i+1,a.sourceId??a.id??'—',a.type||'—',a.elem,...[a.x,a.y,a.z].map((v,j)=>number(v+origin[j])),mass(a),a.name||'—',a.residue?`${a.residue} ${a.resid??''}`:'—',number(a.charge)];});
-        this.paint(headings,values,visible,rows.length,note);return;
+        const values=visible.map(i=>{const a=atomList[i];return [i+1,a.sourceId??a.id??'—',a.type||'—',a.elem,...[a.x,a.y,a.z].map((v,j)=>number(v+origin[j])),mass(a),a.name||'—',a.residue?`${a.chain?a.chain+' · ':''}${a.residue} ${a.resid??''}`:'—',number(a.charge)];});
+        this.paint(headings,values,visible,rows.length);return;
       }
       this.page=Math.max(0,Math.min(this.page,Math.ceil(rows.length/this.limit)-1));
-      this.paint(headings,rows.slice(this.page*this.limit,(this.page+1)*this.limit),indices,rows.length,note);
+      this.paint(headings,rows.slice(this.page*this.limit,(this.page+1)*this.limit),indices,rows.length);
     }
-    paint(headings,rows,indices,total,note){
+    paint(headings,rows,indices,total){
       const content=this.$('inspector-content'),scroll=content.scrollLeft;
       content.replaceChildren(this.table(headings,rows,indices));content.scrollLeft=scroll;
       this.$('inspector-count').textContent=total?`${this.page*this.limit+1}–${Math.min(total,(this.page+1)*this.limit)} / ${total}`:'0';
       for(const id of ['inspector-previous','inspector-next'])this.$(id).hidden=this.tab==='cell'||total<=this.limit;
       this.$('inspector-previous').disabled=this.page===0;this.$('inspector-next').disabled=(this.page+1)*this.limit>=total;
-      this.$('inspector-note').textContent=note;
+      content.setAttribute('aria-description',this.tab==='particles'?'原始坐标（Å），不包含 Wrap 或质心校正。质量 * 表示元素参考值。':'');
     }
   }
   const api={Panel,cellData,types,particles};

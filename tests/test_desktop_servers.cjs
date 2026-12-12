@@ -10,6 +10,7 @@ class Element {
   before(item){item.isConnected=true;}
   replaceChildren(...items){this.children=items;if(items[0]?.value)this.value=items[0].value;}
   querySelector(){return null;}
+  querySelectorAll(){return [];}
   setAttribute(name,value){this.attributes[name]=value;}
   addEventListener(){}
   remove(){this.isConnected=false;}
@@ -41,6 +42,7 @@ const context=vm.createContext({
     const route=url.pathname.split('/').at(-1),body=JSON.parse(options.body);calls.push({route,body});
     let result,ok=true;
     if(route==='state')result=state();
+    else if(route==='player-pin')result={playerPinned:body.pinned};
     else if(route==='startup')result=await pendingStartup;
     else if(route==='restore'){
       const restoredConnection=connections.find(item=>item.profile?.id===body.id);
@@ -68,14 +70,71 @@ const context=vm.createContext({
     return {ok,json:async()=>structuredClone(result)};
   }
 });
-const source=fs.readFileSync(path.join(__dirname,'../native/desktop.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1];
+const shell=fs.readFileSync(path.join(__dirname,'../native/desktop.html'),'utf8');
+const source=shell.match(/<script>([\s\S]*?)<\/script>/)[1];
 vm.runInContext(source,context);
 const run=code=>vm.runInContext(code,context);
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 
+async function checkMacTitlebar(){
+  const controls=new Map(),resize=new Map(),messages=[],metrics={};
+  const get=id=>{
+    if(!controls.has(id))controls.set(id,new Element());
+    return controls.get(id);
+  };
+  const strip=get('tab-strip');
+  strip.classList={add:name=>assert.equal(name,'mac')};
+  strip.style.setProperty=(key,value)=>metrics[key]=value;
+  const mac={addEventListener(){},webkit:{messageHandlers:{atomLens:{postMessage:message=>messages.push(message)}}}};
+  vm.runInNewContext(source,{
+    window:mac,document:{...context.document,getElementById:get},
+    location:context.location,URL,StructureI18n:context.StructureI18n,
+    fetch:()=>new Promise(()=>{}), // Only exercise the shell before the backend is ready.
+    ResizeObserver:class {
+      constructor(callback){this.callback=callback;}
+      observe(target){resize.set(target,this.callback);}
+    }
+  });
+  const request=messages.find(message=>message.action==='readLanguage');
+  mac.atomLensNativeResult(request.id,{language:'zh-CN',titlebar:{left:92,height:42}});
+  await settle();
+  assert.deepEqual(metrics,{'--bar-left':'92px','--bar-height':'42px'});
+  mac.atomLensTitlebar({left:10,height:38});
+  assert.equal(metrics['--bar-left'],'10px','Fullscreen reclaims the space for window buttons');
+  const space=get('titlebar-space');
+  space.getBoundingClientRect=()=>({left:291,width:117});
+  resize.get(get('workspace-tools'))();
+  assert.deepEqual({...messages.at(-1)},{action:'titlebarSpace',left:291,width:117});
+  let revealed=false;
+  get('tabs').querySelector=selector=>selector==='[data-active]'?{scrollIntoView(){revealed=true;}}:null;
+  resize.get(get('tabs'))();
+  assert(revealed,'Resizing keeps the entire active tab visible, including its close button');
+}
+
 (async()=>{
   await settle();
+  assert.equal(context.window.atomLensTitlebar,undefined,'A standard window needs no macOS inset');
+  await checkMacTitlebar();
   assert.equal(run('activeViewer().session'),'local','The local viewer opens before the SSH restore responds');
+  const steps=element('guide-steps');
+  steps.children=Array.from(shell.matchAll(/<article([^>]*)>/g),match=>({
+    id:match[1].match(/id="([^"]+)"/)?.[1]
+  }));
+  assert.equal(steps.children.length,7);
+  context.window.atomLensGuide();
+  assert.equal(element('guide-codex-install').hidden,true);
+  for(let i=0;i<3;i++)element('guide-next').onclick();
+  assert.equal(steps.children[3].id,'guide-selection');
+  element('guide-next').onclick();
+  assert.equal(steps.children[4].id,'guide-keys');
+  assert.equal(element('guide-codex-install').hidden,true);
+  element('guide-next').onclick();
+  assert.equal(steps.children[5].id,'guide-codex');
+  assert.equal(element('guide-codex-install').hidden,false);
+  assert.equal(element('guide-servers').hidden,true);
+  element('guide-next').onclick();
+  assert.equal(element('guide-codex-install').hidden,true);
+  assert.equal(element('guide-servers').hidden,false);
   await context.window.atomLensOpenPaths(['/tmp/early-local.xyz']);
   const restored={host:'nd3',remote:true,session:'nd3',profile:initialProfiles[0]};
   connections.push(restored);finishStartup({restoreProfiles:[initialProfiles[0],initialProfiles[1]]});
@@ -110,6 +169,13 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
   await message('ui/initialize',{},10);
   assert.equal(notifications.at(-1).result.hostContext.atomLensLanguage,'zh-CN');
   await message('ui/notifications/initialized');
+  await message('atomlens/player-pin',{pinned:true});
+  await run('preferenceWrites');
+  assert.equal(run('playerPinned'),true);
+  assert.equal(notifications.at(-1).method,'atomlens/player-pin');
+  assert.equal(notifications.at(-1).params.pinned,true);
+  assert.equal(calls.at(-1).route,'player-pin');
+  assert.equal(calls.at(-1).body.pinned,true);
   await message('atomlens/language',{language:'en'});
   assert.equal(notifications.at(-1).method,'atomlens/language');
   assert.equal(context.StructureI18n.language,'en');
@@ -121,6 +187,8 @@ const settle=()=>new Promise(resolve=>setImmediate(resolve));
   await run("activate('nd2')");
   assert.equal(run('activeViewer()'),remoteView,'Returning to a server preserves its iframe and frame/camera state');
   await run("activate('local')");
+  await message('atomlens/player-pin',{pinned:false});
+  assert.equal(run('playerPinned'),true,'Hidden viewers cannot change the pin preference');
   await message('atomlens/language',{language:'zh-CN'});
   assert.equal(context.StructureI18n.language,'en','An inactive viewer cannot change the desktop language');
   await listeners.message({source:remoteView.frame.contentWindow,origin:context.location.origin,data:{jsonrpc:'2.0',id:99,method:'ping'}});

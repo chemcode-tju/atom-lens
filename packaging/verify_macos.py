@@ -72,6 +72,8 @@ def verify_runtime(root: Path, app: Path, folder: Path) -> None:
             with urllib.request.urlopen(request, timeout=30) as response:
                 return json.load(response)
         state = desktop_request("state", {})
+        with urllib.request.urlopen(address + "widget", timeout=30) as response:
+            desktop_widget = response.read().decode("utf-8")
         opened = desktop_request("rpc", {"session": state["session"], "method": "tools/call", "params": {
             "name": "open_structure_path", "arguments": {"path": str(resources / "examples/water.xyz")}}})
         frames = desktop_request("rpc", {"session": state["session"], "method": "tools/call", "params": {
@@ -91,9 +93,18 @@ def verify_runtime(root: Path, app: Path, folder: Path) -> None:
     cached = home / "plugins/cache/atomic-structure-tools/structure-viewer" / version
     config = json.loads((cached / ".mcp.json").read_text())["mcpServers"]["structure-viewer"]
     assert config["command"] == str(python), config["command"]
+    assert config["args"] == ["-B", str((resources / "plugin/server.py").resolve())]
+    assert not (cached / "web").exists()
+    request = {"jsonrpc": "2.0", "id": 1, "method": "resources/read",
+               "params": {"uri": "ui://structure-viewer/editor.html"}}
+    result = subprocess.run([config["command"], *config["args"]], cwd=cached / config["cwd"],
+                            env={**environment, **config["env"]}, input=json.dumps(request) + "\n",
+                            text=True, check=True, capture_output=True, timeout=30)
+    assert json.loads(result.stdout)["result"]["contents"][0]["text"] == desktop_widget
+    print("Codex cache starts the app runtime and serves the identical desktop widget.")
     probe = f"""
 import sys, ssl, ctypes, fcntl
-sys.path.insert(0, {str(cached)!r})
+sys.path.insert(0, {str(resources / 'plugin')!r})
 import server
 opened = server.dispatch('tools/call', {{'name': 'open_structure_path', 'arguments': {{'path': {str(root / 'examples/water.xyz')!r}}}}})
 token = opened['structuredContent']['file']['token']
@@ -101,7 +112,7 @@ frames = server.dispatch('tools/call', {{'name': 'read_trajectory_frames', 'argu
 assert frames['frameCount'] == 2, frames
 sys.path.insert(0, {str(resources / 'native')!r})
 import connection, broker
-print('Relocated runtime: SSL/ctypes/fcntl, cached viewer, two frames and helper imports passed.')
+print('Relocated runtime: SSL/ctypes/fcntl, shared viewer, two frames and helper imports passed.')
 """
     subprocess.run([str(python), "-E", "-s", "-B", "-c", probe], env=environment,
                    cwd=folder, check=True, timeout=30)

@@ -15,7 +15,8 @@ spec.loader.exec_module(server)
 class ServerTests(unittest.TestCase):
     def test_entrypoint(self) -> None:
         tool = server.dispatch("tools/list", {})["tools"][0]
-        self.assertIn(".extxyz", tool["_meta"]["openai/ui"]["entrypoints"][0]["extensions"])
+        extensions = tool["_meta"]["openai/ui"]["entrypoints"][0]["extensions"]
+        self.assertTrue({".extxyz", ".pdb", ".cif", ".mmcif"}.issubset(extensions))
         self.assertEqual(tool["_meta"]["ui"]["visibility"], ["app"])
 
     def test_resource(self) -> None:
@@ -25,7 +26,9 @@ class ServerTests(unittest.TestCase):
         for obsolete in ['id="enable-edit"', 'id="apply-atom"', 'id="apply-source"', 'openai/resources/write']:
             self.assertNotIn(obsolete, resource["text"])
         self.assertIn('id="source" readonly', resource["text"])
-        self.assertIn('id="display-dialog"', resource["text"])
+        self.assertIn('id="display-scope"', resource["text"])
+        self.assertNotIn('id="display-dialog"', resource["text"])
+        self.assertNotIn('id="display-settings"', resource["text"])
         self.assertEqual(resource["mimeType"], "text/html;profile=mcp-app")
 
     def test_stdio(self) -> None:

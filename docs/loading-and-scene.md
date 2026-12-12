@@ -31,7 +31,7 @@ MCP `read_trajectory_frames` 新增 `indexOnly` 和响应中的 `offsets`。正�
 
 快照和动画沿用同一 WebGL 渲染器、半径、配色、编号、氢键。临时选择圈、测量线和界面控件仍不导出。PNG 可以透明，JPEG/PDF 和动画使用白底；画布尺寸受实际 GPU 能力限制。
 
-新光照为相机方向的柔和主光、环境补光和微弱宽高光。参考 [ovito-tachyon](https://github.com/erwanjun/ovito-tachyon) 的哑光表现，未复制其实现，未添加光线追踪、真实投影阴影或环境遮蔽。对固定版本 3Dmol 的着色器替换会检查匹配数量，防止依赖更新后静默失效。
+光影预设在 `scene.js` 集中定义主光方向、补光、漫反射、高光强度与高光指数。`renderer_adapter.py` 为原子球与键添加相同的材质参数，切换光照复用现有模型。默认影棚保留柔和主光和宽高光。环境遮蔽使用 [3Dmol.js 的 WebGL 着色器](https://github.com/3dmol/3Dmol.js/tree/master/src/WebGL/shaders)，视觉效果参考 [Speck 的环境遮蔽示例](https://github.com/wwwtyro/speck#ambient-occlusion)。该模式在 WebGL 2 上启用屏幕空间环境遮蔽，WebGL 1 保留相同的光源和材质参数。着色器适配会校验固定版本的匹配数量。
 
 ## Validation / 验证
 

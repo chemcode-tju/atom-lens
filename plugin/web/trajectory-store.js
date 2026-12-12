@@ -13,8 +13,12 @@
     }
     get count(){return this.source.count;}
     get complete(){return this.source.complete;}
+    decode(text) {
+      return this.source.decode ? this.source.decode(text) :
+        new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',text).frame(0);
+    }
     put(index,text,decode=true) {
-      const frame=decode?new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',text).frame(0):null;
+      const frame=decode?this.decode(text):null;
       const atomCount=frame?frame.atoms.length:this.vaspPreview?text.split(/\r?\n/,7)[6].trim().split(/\s+/).reduce((sum,n)=>sum+Number(n),0):Number(text.slice(0,text.indexOf('\n')).trim());
       // Conservative accounting, not a JavaScript heap measurement. One oversized
       // frame is allowed so the cache budget never becomes a file-size limit.
@@ -29,7 +33,7 @@
     async get(index) {
       if(this.disposed)throw Error('结构文件已关闭');
       if(!Number.isInteger(index)||index<0||index>=this.count)throw Error('帧尚未索引或超出范围');
-      if(this.cache.has(index)) {const record=this.cache.get(index);this.cache.delete(index);this.cache.set(index,record);if(!record.frame)record.frame=new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',record.text).frame(0);return record;}
+      if(this.cache.has(index)) {const record=this.cache.get(index);this.cache.delete(index);this.cache.set(index,record);if(!record.frame)record.frame=this.decode(record.text);return record;}
       if(this.prefetchTask&&this.prefetchTargets.includes(index)){
         await this.prefetchTask;
         if(this.disposed)throw Error('结构文件已关闭');
@@ -44,26 +48,27 @@
     setActive(active){this.active=active;}
     setPlayback(index,playing){this.playhead=index;this.playing=playing;}
     prefetch(index,step=1) {
-      if(this.disposed||!this.active||this.prefetchTask||this.pending.size||this.maxFrames<2)return;
+      if(this.source.decode||this.disposed||!this.active||this.prefetchTask||this.pending.size||this.maxFrames<2)return;
       const largest=Math.max(1024,...[...this.cache.values()].map(record=>record.bytes));
       // Retain room for the displayed frame. A large structure never turns
       // read-ahead into an unbounded trajectory download.
       const capacity=Math.min(8,this.maxFrames-1,Math.floor(this.maxBytes/largest)-1);
       const targets=[];
-      for(let i=index+step;i<this.count&&targets.length<capacity;i+=step)targets.push(i);
+      for(let i=index+step;step&&i>=0&&i<this.count&&targets.length<capacity;i+=step)targets.push(i);
       const first=targets.find(i=>!this.cache.has(i));
       if(first===undefined)return;
       // Refill at a low watermark, rather than sending one new SSH request
       // after every displayed frame when most of the window is already cached.
       if(targets.indexOf(first)>=Math.min(3,capacity))return;
-      const batch=this.source.readMany&&step===1;
+      const batch=this.source.readMany&&Math.abs(step)===1;
       this.prefetchTargets=batch?targets.slice(targets.indexOf(first)):[first];
       this.prefetchTask=(async()=>{
-        const texts=batch?await this.source.readMany(first,this.prefetchTargets.length):[await this.source.read(first)];
+        const start=batch&&step<0?this.prefetchTargets.at(-1):first;
+        const texts=batch?await this.source.readMany(start,this.prefetchTargets.length):[await this.source.read(first)];
         for(let i=0;i<texts.length;i++){
           if(this.disposed)return;
           // Keep raw neighbors; decode only the frame actually displayed.
-          this.put(first+i,texts[i],false);
+          this.put(start+i,texts[i],false);
         }
       })().catch(()=>{/* A foreground read reports errors; speculation does not stop playback. */}).finally(()=>{
         this.prefetchTask=null;this.prefetchTargets=[];

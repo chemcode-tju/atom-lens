@@ -62,7 +62,7 @@ def files_in(directory: Path) -> list[Path]:
 def format_of(path: Path) -> str | None:
     name, suffix = path.name.lower(), path.suffix.lower()
     direct = {".trr": "GROMACS TRR", ".xtc": "GROMACS XTC", ".gro": "GROMACS GRO",
-              ".pdb": "PDB", ".cif": "CIF", ".svtraj": "LAMMPS link", ".traj": "ASE",
+              ".pdb": "PDB", ".cif": "CIF", ".mmcif": "mmCIF", ".svtraj": "LAMMPS link", ".traj": "ASE",
               ".xyz": "XYZ", ".extxyz": "XYZ", ".vasp": "VASP"}
     if suffix in direct:
         return direct[suffix]

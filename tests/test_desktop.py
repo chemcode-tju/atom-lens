@@ -136,6 +136,14 @@ desktop_worker.main()
             next_page = self.sessions.client.call("atomlens/list-directory", {"path": temporary, "offset": page["next"]})
             self.assertEqual(len(next_page["entries"]), 5)
             self.assertIsNone(next_page["next"])
+            file = folder / "test with spaces.xyz"
+            file.touch()
+            query = {"path": str(file), "allowFile": True}
+            self.assertEqual(self.sessions.client.call("atomlens/list-directory", query), {"file": str(file)})
+            with self.assertRaisesRegex(RuntimeError, "目录"):
+                self.sessions.client.call("atomlens/list-directory", {"path": str(file)})
+            with self.assertRaisesRegex(RuntimeError, "绝对路径"):
+                self.sessions.client.call("atomlens/list-directory", {"path": "relative.xyz", "allowFile": True})
 
     def test_ssh_host_cannot_inject_flags_or_commands(self) -> None:
         for host in ["-oProxyCommand=evil", "nd3; touch file", "$(whoami)"]:
@@ -153,6 +161,11 @@ class DeploymentTests(unittest.TestCase):
                 first = remote_bootstrap.install(request)
                 self.assertIsNone(first["codexInstalled"])
                 self.assertTrue((target / "native/desktop_worker.py").is_file())
+                self.assertEqual(first["runtimeHash"], remote_bootstrap.runtime_digest(root))
+                asset = target / "plugin/web/scene.js"
+                asset.write_text(asset.read_text() + "\n// changed")
+                self.assertNotEqual(first["runtimeHash"], remote_bootstrap.check()["runtimeHash"])
+                self.assertEqual(remote_bootstrap.check(inspect_codex=False)["runtimeHash"], "")
                 (target / "obsolete.txt").write_text("old")
                 remote_bootstrap.install(request)
                 self.assertFalse((target / "obsolete.txt").exists())

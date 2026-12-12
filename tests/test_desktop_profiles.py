@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "native"))
-from desktop_profiles import ProfileStore, valid_directory
+from desktop_profiles import ProfileStore, ViewerPreferences, valid_directory
 from desktop_host import DesktopHost
 from desktop_backend import RPCClient
 
@@ -26,6 +26,20 @@ class ProfileTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name) / "settings/servers.json"
         self.store = ProfileStore(self.path)
+
+    def test_viewer_preferences_survive_restart_and_are_separate_from_ssh(self) -> None:
+        path = self.path.with_name("viewer.json")
+        settings = ViewerPreferences(path)
+        self.assertEqual(settings.read(), {})
+        settings.update(playerPinned=True)
+        settings.update(mode="dark", fontSize=16)
+        self.assertEqual(ViewerPreferences(path).read(), {"playerPinned": True, "mode": "dark", "fontSize": 16})
+        self.assertFalse(self.path.exists())
+        with self.assertRaises(ValueError):
+            settings.update(mode="unknown", fontSize=14)
+        self.assertEqual(settings.read()["mode"], "dark")
+        path.write_text("truncated", encoding="utf-8")
+        self.assertEqual(settings.read(), {})
 
     def test_multiple_profiles_survive_restart_and_edit_independently(self) -> None:
         first = self.store.save({"host": "nd3", "name": "实验室", "python": "/opt/env/bin/python3", "codex": True})
@@ -191,6 +205,19 @@ class ProfileTests(unittest.TestCase):
                 return json.load(response)
         try:
             before = post("state", {})
+            release = threading.Event()
+            def delayed_preferences() -> dict:
+                release.wait(timeout=2)
+                return {"playerPinned": True}
+
+            with patch.object(host.preferences, "read", side_effect=delayed_preferences):
+                try:
+                    self.assertEqual(post("state", {})["preferences"], {})
+                finally:
+                    release.set()
+            self.assertFalse(post("guide", {})["seen"])
+            self.assertTrue(post("guide", {"dismiss": True})["seen"])
+            self.assertTrue(post("guide", {})["seen"])
             first = post("profiles", {"action": "save", "profile": {"host": "nd3"}})["saved"]
             post("profiles", {"action": "save", "profile": {"host": "nd2"}})
             self.assertEqual(len(post("profiles", {})["profiles"]), 2)
@@ -200,6 +227,12 @@ class ProfileTests(unittest.TestCase):
             self.assertEqual(len(post("profiles", {})["profiles"]), 2)
             post("profiles", {"action": "remove", "id": first["id"]})
             self.assertEqual(post("state", {}), before)
+            self.assertTrue(post("player-pin", {"pinned": True})["playerPinned"])
+            post("appearance", {"mode": "light", "fontSize": 14})
+            with self.assertRaises(urllib.error.HTTPError):
+                post("player-pin", {"pinned": "false"})
+            self.assertEqual(post("state", {})["preferences"], {"mode": "light", "fontSize": 14, "playerPinned": True})
+            self.assertFalse(post("player-pin", {"pinned": False})["playerPinned"])
             self.assertEqual(post("location", {"session": before["session"]})["directory"], "~")
             post("rpc", {"session": before["session"], "method": "tools/call", "params": {
                 "name": "open_structure_path", "arguments": {"path": str(root / "examples/water.xyz")}

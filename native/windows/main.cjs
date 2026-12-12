@@ -70,9 +70,17 @@ function localResource(value) {
   return value === 'about:blank' || value.startsWith(baseURL);
 }
 
+let waitingForDocument = false, presented = false;
+function presentWorkspace() {
+  if (presented || !window || window.isDestroyed() || stopping) return;
+  presented = true;
+  window.show();
+}
+
 function deliverPaths(paths) {
   if (!paths.length) return;
   if (ready && window && !window.isDestroyed()) {
+    waitingForDocument = true;
     void window.webContents.executeJavaScript(`window.atomLensOpenPaths(${JSON.stringify(paths)})`);
   } else {
     pendingPaths.push(...paths);
@@ -130,6 +138,13 @@ function registerBridge(preferences) {
       case 'ready':
         ready = true;
         deliverPaths(pendingPaths.splice(0));
+        setTimeout(presentWorkspace, 1200);
+        return {};
+      case 'viewerReady':
+        if (!waitingForDocument) presentWorkspace();
+        return {};
+      case 'documentReady':
+        presentWorkspace();
         return {};
       default:
         throw new Error('Unsupported Atom Lens action.');
@@ -174,7 +189,7 @@ async function createWindow() {
     event.preventDefault();
     void contents.executeJavaScript(`window.${shortcut}()`);
   });
-  window.once('ready-to-show', () => window.show());
+  window.once('ready-to-show', () => setTimeout(presentWorkspace, 6000));
   await contents.loadURL(baseURL);
 }
 

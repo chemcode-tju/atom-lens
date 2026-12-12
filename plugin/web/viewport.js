@@ -33,6 +33,7 @@ function cameraView(viewer) {
 class StructureViews {
   constructor(container, onAtom, onBox, comparison = false) {
     this.container = container;
+    this.dark = container.ownerDocument?.documentElement.dataset.theme === "dark";
     this.onAtom = onAtom; this.onBox = onBox;
     this.panes = [];
     this.active = 1;
@@ -47,12 +48,14 @@ class StructureViews {
     const element = document.createElement("section");
     element.className = "viewport";
     element.tabIndex = -1;
-    element.innerHTML = '<button class="view-title" type="button"></button><div class="view-canvas"></div><div class="pointer-layer"><div class="selection-rectangle" hidden></div></div><div class="selection-rectangle shortcut-rectangle" hidden></div><svg class="axis-gizmo" viewBox="0 0 78 78" aria-label="坐标轴"></svg>';
+    element.innerHTML = '<button class="view-title" type="button"></button><div class="view-canvas"></div><div class="pointer-layer"></div><div class="selection-rectangle shortcut-rectangle" hidden></div><svg class="axis-gizmo" viewBox="0 0 78 78" aria-label="坐标轴"></svg>';
     this.container.append(element);
     const canvas = element.querySelector(".view-canvas");
     let renderer;
     const createRenderer = () => {
-      const viewer = $3Dmol.createViewer(canvas, {canvas: document.createElement("canvas"), row:0, col:0, rows:1, cols:1, backgroundColor: "#ffffff", antialias: true, orthographic: true, disableFog: true, manualResize: true});
+      // Only the on-screen backdrop follows CSS. Switching themes should neither
+      // rebuild a large atom model nor change the background of exported images.
+      const viewer = $3Dmol.createViewer(canvas, {canvas: document.createElement("canvas"), row:0, col:0, rows:1, cols:1, backgroundColor: "#000000", backgroundAlpha:0, antialias: true, orthographic: true, disableFog: true, manualResize: true});
       viewer.setViewChangeCallback(() => { this.drawAxes(pane); this.drawSelection(pane); });
       return viewer;
     };
@@ -71,7 +74,7 @@ class StructureViews {
     // Own resize scheduling; the pinned renderer's automatic listeners are
     // disabled with manualResize. resize() already paints the existing scene.
     new ResizeObserver(() => this.scheduleResize(pane)).observe(canvas);
-    this.bindShiftSelection(pane);
+    this.bindSelection(pane);
     let rightPointer=null;
     element.addEventListener('contextmenu',event=>event.preventDefault());
     element.addEventListener('mousedown',event=>{if(event.button===2){event.preventDefault();event.stopImmediatePropagation();}},true);
@@ -96,7 +99,6 @@ class StructureViews {
     layer.onpointerdown = event => {
       if (event.button !== 0) return;
       pointer = {id: event.pointerId, x: event.clientX, y: event.clientY, startX:event.clientX, startY:event.clientY,mode:this.mode,dragged:false};
-      if(this.mode==='box') {const box=layer.querySelector('.selection-rectangle');box.hidden=false;box.style.cssText='left:0;top:0;width:0;height:0';}
       layer.setPointerCapture(event.pointerId); event.preventDefault();
     };
     layer.onpointermove = event => {
@@ -104,22 +106,11 @@ class StructureViews {
       const dx = event.clientX - pointer.x, dy = event.clientY - pointer.y;
       if(Math.hypot(event.clientX-pointer.startX,event.clientY-pointer.startY)>4)pointer.dragged=true;
       if(!pointer.dragged)return;
-      if(pointer.mode==='box') {
-        const rect=layer.getBoundingClientRect(),box=layer.querySelector('.selection-rectangle');
-        box.style.cssText=`left:${Math.min(pointer.startX,event.clientX)-rect.left}px;top:${Math.min(pointer.startY,event.clientY)-rect.top}px;width:${Math.abs(event.clientX-pointer.startX)}px;height:${Math.abs(event.clientY-pointer.startY)}px`;
-      } else if (pointer.mode === "pan") this.pan(pane,dx,dy);
+      if (pointer.mode === "pan") this.pan(pane,dx,dy);
       else pane.viewer.zoom(Math.exp(-dy * 0.012));
       pointer.x = event.clientX; pointer.y = event.clientY;
     };
-    layer.onpointerup = event => {
-      if(pointer?.id===event.pointerId&&pointer.mode==='box'&&pointer.dragged) {
-        const atoms=this.latest?.[0].atoms||[];
-        const points=this.visibleIndices.map(index=>({...pane.viewer.modelToScreen(atoms[index]),index}));
-        this.onBox(StructureSelection.inRectangle(points,{x:pointer.startX+scrollX,y:pointer.startY+scrollY},{x:event.clientX+scrollX,y:event.clientY+scrollY}),event.shiftKey);
-      }
-      layer.querySelector('.selection-rectangle').hidden=true;pointer=null;
-    };
-    layer.onpointercancel=layer.onlostpointercapture=()=>{layer.querySelector('.selection-rectangle').hidden=true;pointer=null;};
+    layer.onpointerup=layer.onpointercancel=layer.onlostpointercapture=()=>{pointer=null;};
     layer.addEventListener("wheel", event => { event.preventDefault(); pane.viewer.zoom(Math.exp(-event.deltaY * 0.001)); }, {passive: false});
   }
   scheduleResize(pane) {
@@ -193,7 +184,7 @@ class StructureViews {
     pane.lastSize=size;
     if(pane.pendingFit)this.fit(pane);
   }
-  bindShiftSelection(pane) {
+  bindSelection(pane) {
     const {element,canvas}=pane;
     const rectangle=element.querySelector('.shortcut-rectangle');
     let gesture=null;
@@ -201,7 +192,7 @@ class StructureViews {
     const finish=()=>{rectangle.hidden=true;gesture=null;};
     // Capture before either 3Dmol or the active navigation overlay handles input.
     element.addEventListener('pointerdown',event=>{
-      if(event.button!==0||!event.shiftKey||event.target.closest('button'))return;
+      if(event.button!==0||(!event.shiftKey&&this.mode!=='select')||event.target.closest('button'))return;
       gesture={id:event.pointerId,x:event.clientX,y:event.clientY,dragged:false};
       element.setPointerCapture(event.pointerId);stop(event);
     },true);
@@ -222,7 +213,7 @@ class StructureViews {
       if(current.dragged){
         const atoms=this.latest?.[0].atoms||[];
         const points=this.visibleIndices.map(index=>({...viewer.modelToScreen(atoms[index]),index}));
-        this.onBox(StructureSelection.inRectangle(points,{x:current.x+scrollX,y:current.y+scrollY},{x:event.clientX+scrollX,y:event.clientY+scrollY}),true);
+        this.onBox(StructureSelection.inRectangle(points,{x:current.x+scrollX,y:current.y+scrollY},{x:event.clientX+scrollX,y:event.clientY+scrollY}));
       }else{
         const rect=canvas.getBoundingClientRect();
         if(!rect.width||!rect.height)return;
@@ -234,7 +225,7 @@ class StructureViews {
       if(gesture?.id===event.pointerId)finish();
     },true);
     for(const name of ['mousedown','mouseup','click'])element.addEventListener(name,event=>{
-      if((gesture||event.shiftKey)&&!event.target.closest('button'))stop(event);
+      if((gesture||event.shiftKey||this.mode==='select')&&!event.target.closest('button'))stop(event);
     },true);
   }
   title(preset) { return document.querySelector(`#orientation option[value="${preset}"]`).label; }
@@ -263,7 +254,7 @@ class StructureViews {
     if (this.scene) this.renderScene(this.scene,this.latest[2],false);
     document.getElementById("layout").value = layout;
     const single = layout === "single";
-    document.getElementById("expand").querySelector("use").setAttribute("href", "#i-" + (single ? "multi-view" : "expand"));
+    document.getElementById("expand").querySelector("use").setAttribute("href", "#i-" + (single ? (this.previousLayout==="dual"?"split":"quad") : "expand"));
   }
   toggleExpand() {
     if (this.layout === "single") this.setLayout(this.previousLayout);
@@ -271,7 +262,8 @@ class StructureViews {
   }
   setMode(mode) {
     this.mode = mode;
-    const control=document.getElementById('navigation-mode');if(control)control.value=mode;
+    const icon=document.getElementById(mode).querySelector('use');
+    document.getElementById('active-mode').setAttribute('href',icon.getAttribute('href'));
     this.container.dataset.mode = mode;
     document.querySelectorAll("[data-mode-button]").forEach(button => button.setAttribute("aria-pressed", String(button.dataset.modeButton === mode)));
   }
@@ -349,20 +341,31 @@ class StructureViews {
         const factor=labelScreenScale(2*radius/unitsPerPixel,fontSize,textWidth)/sampling;
         label.sprite.scale.set(factor,factor,1);
       }
-      let combined={vertexArr:[],normalArr:[],faceArr:[],color:0x004500,opacity:1};
-      const flush=()=>{if(combined.vertexArr.length)pane.markerShapes.push(viewer.addCustom(combined));combined={vertexArr:[],normalArr:[],faceArr:[],color:0x004500,opacity:1};};
+      // Two depth-tested bands keep the selected edge visible on dark atoms and white space.
+      // Batch each material separately and use a single, simpler band for large box selections.
+      const bands=[{color:StructureSelection.selectionColor,inner:0,outer:1}];
+      if(pane.markers?.length<=32)bands.push({color:0x103e43,inner:1,outer:1.4});
+      const flush=band=>{
+        if(band.mesh?.vertexArr.length)pane.markerShapes.push(viewer.addCustom(band.mesh));
+        band.mesh={vertexArr:[],normalArr:[],faceArr:[],color:band.color,opacity:1};
+      };
       for(const {atom,radius} of pane.markers||[]) {
         const delta=[camera.x-atom.x,camera.y-atom.y,camera.z-atom.z];
         const distance=pane.preset==='perspective'?Math.hypot(...delta):Infinity;
         const normal=Number.isFinite(distance)?delta:forward;
         const origin=viewer.modelToScreen(atom);
-        const unitsPerPixel=viewer.screenToModelDistance({x:origin.x+2.5,y:origin.y},atom);
-        if(combined.vertexArr.length>32000)flush();
-        const mesh=StructureSelection.outlineRing(atom,radius,normal,Math.min(radius*.12,unitsPerPixel),distance),offset=combined.vertexArr.length;
-        combined.vertexArr.push(...mesh.vertexArr);combined.normalArr.push(...mesh.normalArr);
-        combined.faceArr.push(...mesh.faceArr.map(i=>i+offset));
+        const pixel=viewer.screenToModelDistance({x:origin.x+1,y:origin.y},atom);
+        const width=Math.min(radius*.23,pixel*2.2);
+        const segments=radius<16*pixel?24:48;
+        for(const band of bands){
+          if(!band.mesh||band.mesh.vertexArr.length>32000)flush(band);
+          const mesh=StructureSelection.outlineRing(atom,radius,normal,width*band.outer,distance,segments,width*band.inner);
+          const offset=band.mesh.vertexArr.length;
+          band.mesh.vertexArr.push(...mesh.vertexArr);band.mesh.normalArr.push(...mesh.normalArr);
+          for(const index of mesh.faceArr)band.mesh.faceArr.push(index+offset);
+        }
       }
-      flush();
+      bands.forEach(flush);
       pane.markerView=key;viewer.render();
     } finally {pane.drawingSelection=false;}
   }
@@ -379,21 +382,45 @@ class StructureViews {
     }
   }
   prepareSelection(pane,frame,options,selected) {
-    const visibleSet=new Set(this.visibleIndices);
-    pane.markers=selected.filter(i=>visibleSet.has(i)).map(i=>{
+    const visible=i=>this.rules[i]&&this.rules[i].visible!==false;
+    pane.markers=selected.filter(visible).map(i=>{
       const atom=frame.atoms[i],rule=this.rules[i];
-      return {atom,radius:rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*options.scale*(rule.style==='ballstick'?.45:1)};
+      return {atom,radius:rule.markerRadius??(rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*(rule.scale??options.scale)*(rule.style==='ballstick'?.45:1))};
     });
     pane.measureShapes=[];
     if(selected.length>=2&&selected.length<=4)for(let j=1;j<selected.length;j++) {
-      if(visibleSet.has(selected[j-1])&&visibleSet.has(selected[j]))pane.measureShapes.push(pane.viewer.addLine({start:frame.atoms[selected[j-1]],end:frame.atoms[selected[j]],color:'#075dce',linewidth:2}));
+      if(visible(selected[j-1])&&visible(selected[j]))pane.measureShapes.push(pane.viewer.addLine({start:frame.atoms[selected[j-1]],end:frame.atoms[selected[j]],color:'#087d79',linewidth:2}));
     }
   }
-  setLighting(viewer, profile = StructureScene.lighting) {
-    // Match the studio shaders bundled by server.py, on screen and in exports.
-    const light = viewer.scene?.__lights?.[0];
-    if (light) { light.position.set(...profile.direction).normalize(); light.intensity = profile.intensity; }
-    viewer.setViewStyle({style: ""});
+  get cellColor() { return this.dark ? "#c6cbd2" : "#333333"; }
+  setDark(dark) {
+    if (this.dark === dark) return;
+    this.dark = dark;
+    for (const pane of this.panes) {
+      if (pane.element.hidden || !pane.cellLines?.length) continue;
+      for (const line of pane.cellLines) line.updateStyle({color:this.cellColor});
+      pane.viewer.render();
+    }
+  }
+  setLighting(viewer, profile = StructureScene.lights.studio) {
+    const renderer = viewer.getRenderer();
+    renderer.atomLight = profile.material;
+    viewer.scene?.__lights?.[0]?.position.set(...profile.direction).normalize();
+    const ao = profile.occlusion && !renderer.isWebGL1();
+    viewer.setViewStyle(ao ? {style:"ambientOcclusion", strength:profile.occlusion} : {style:""});
+  }
+  changeLighting(light) {
+    if (!this.scene) return;
+    const lighting=StructureScene.lightingFor(light);
+    const options=Object.freeze({...this.scene.options,light,lighting});
+    this.scene=Object.freeze({...this.scene,options});
+    this.latest[1]=options;
+    // Only the light uniforms and the optional AO pass change. Reuse atom buffers and camera.
+    for (const pane of this.panes) {
+      if (pane.element.hidden || !pane.ready) continue;
+      this.setLighting(pane.viewer,lighting);
+      pane.viewer.render();
+    }
   }
   captureScene() {
     const pane=this.panes[this.active];
@@ -432,21 +459,61 @@ class StructureViews {
     exporter.drawSelection(pane);
     return pane;
   }
+  // All visible panes use the same model data. Keep camera and renderer state per pane.
+  prepareModel(frame,options,rules) {
+    const groups=new Map(),palettes=new Map(),lines=[];
+    let assignBonds=false;
+    this.visibleIndices=[];
+    for(let index=0;index<rules.length;index++){
+      const rule=rules[index];
+      if(!rule.visible)continue;
+      const {elem,x,y,z}=frame.atoms[index];
+      const highlight=options.ions?.marks.get(index);
+      const key=rule.style+'|'+rule.palette+'|'+rule.scale+'|'+elem+'|'+(highlight??'');
+      let group=groups.get(key);
+      if(!group){
+        if(!palettes.has(rule.palette))palettes.set(rule.palette,StructureAppearance.palette(rule.palette,$3Dmol.elementColors));
+        const color=highlight??palettes.get(rule.palette)[elem]??0xff1493;
+        const radius=StructureAppearance.radius(elem)*(rule.scale??options.scale);
+        const style=rule.style==='sphere'?{sphere:{radius,color}}:rule.style==='stick'?{stick:{radius:.16,color}}:{sphere:{radius:radius*.45,color},stick:{radius:.10,color}};
+        group={style,members:new Set()};
+        if(highlight && elem==='O')style.sphere={radius:rule.markerRadius,color};
+        groups.set(key,group);
+        if(rule.style!=='sphere')assignBonds=true;
+      }
+      group.members.add(lines.length);
+      this.visibleIndices.push(index);
+      lines.push(`${elem} ${x} ${y} ${z}`);
+    }
+    return {xyz:`${lines.length}\n\n${lines.join("\n")}\n`,groups,assignBonds};
+  }
   render(frame, options, selected, reset) {
     this.latest = [frame, options, selected];
     this.follow = options.follow || null;
     const rules=frame.atoms.map((atom,index)=>options.display?.resolve(atom,index,options)||{...options,visible:true});
+    if(options.ions)rules.forEach((rule,i)=>{
+      if(!options.ions.marks.has(i)){
+        if(options.water.only)rules[i]={...rule,visible:false};
+      }else if(frame.atoms[i].elem==='O'){
+        const markerRadius=StructureAppearance.radius('O')*(rule.scale??options.scale)*(rule.style==='sphere'?1.12:.65);
+        rules[i]={...rule,markerRadius};
+      }
+    });
     this.rules=rules;
-    this.visibleIndices=rules.flatMap((rule,index)=>rule.visible?[index]:[]);
-    const visibleSet=new Set(this.visibleIndices);
-    const hydrogenBonds = options.hbonds ? StructureGeometry.hydrogenBonds(frame).filter(b=>visibleSet.has(b.donor)&&visibleSet.has(b.hydrogen)&&visibleSet.has(b.acceptor)) : [];
+    const protein=frame.protein&&options.protein?StructureProtein.prepare(frame,options,rules):null;
+    const modelData=protein||this.prepareModel(frame,options,rules);
+    if(protein)this.visibleIndices=protein.indices;
+    const hydrogenBonds = options.hbonds ? StructureGeometry.hydrogenBonds(frame).filter(b=>
+      rules[b.donor]?.visible&&rules[b.hydrogen]?.visible&&rules[b.acceptor]?.visible) : [];
 
     const vertices = options.cell && frame.cell ? Array.from({length:8}, (_,mask) => Object.fromEntries(["x","y","z"].map((axis,j) => [axis, frame.cell.reduce((sum,v,k) => sum + ((mask>>k)&1)*v[j], 0)]))) : [];
     this.bounds = {min:[Infinity,Infinity,Infinity], max:[-Infinity,-Infinity,-Infinity]};
-    for (const atom of [...this.visibleIndices.map(i=>frame.atoms[i]), ...vertices]) {
-      const radius = atom.elem ? StructureAppearance.radius(atom.elem)*options.scale : 0;
+    const includePoint=(atom,scale)=>{
+      const radius=atom.elem?StructureAppearance.radius(atom.elem)*scale:0;
       ["x","y","z"].forEach((axis,i) => { this.bounds.min[i] = Math.min(this.bounds.min[i], atom[axis]-radius); this.bounds.max[i] = Math.max(this.bounds.max[i], atom[axis]+radius); });
-    }
+    };
+    for(const index of this.visibleIndices)includePoint(frame.atoms[index],rules[index].scale??options.scale);
+    vertices.forEach(includePoint);
     if(!Number.isFinite(this.bounds.min[0]))this.bounds={min:[-1,-1,-1],max:[1,1,1]};
     for (const pane of this.panes) {
       if (pane.element.hidden) { pane.stale = true; continue; }
@@ -458,32 +525,29 @@ class StructureViews {
       pane.drawingSelection=true;
       pane.markers=[];pane.markerShapes=[];pane.markerView=null;
       viewer.removeAllModels(); viewer.removeAllShapes(); viewer.removeAllLabels();
-      // Build only visible atoms, so hidden atoms cannot leave bonds or click targets.
-      const visibleAtoms=this.visibleIndices.map(i=>frame.atoms[i]);
-      const xyz = `${visibleAtoms.length}\n\n${visibleAtoms.map(a => `${a.elem} ${a.x} ${a.y} ${a.z}`).join("\n")}\n`;
-      if(visibleAtoms.length) {
-        const model = viewer.addModel(xyz, "xyz", {assignBonds: rules.some(r=>r.visible&&r.style!=="sphere")});
-        model.selectedAtoms({}).forEach((atom,index)=>{atom.index=index;});
-        viewer.setStyle({},{});
-        const groups=new Map(), palettes=new Map();
-        this.visibleIndices.forEach((originalIndex,index)=>{
-          const atom=frame.atoms[originalIndex],rule=rules[originalIndex];
-          if(!palettes.has(rule.palette))palettes.set(rule.palette,StructureAppearance.palette(rule.palette,$3Dmol.elementColors));
-          const color=palettes.get(rule.palette)[atom.elem]??0xff1493;
-          const radius=StructureAppearance.radius(atom.elem)*options.scale;
-          const style=rule.style==='sphere'?{sphere:{radius,color}}:rule.style==='stick'?{stick:{radius:.16,color}}:{sphere:{radius:radius*.45,color},stick:{radius:.10,color}};
-          const key=JSON.stringify(style);if(!groups.has(key))groups.set(key,{style,indices:[]});groups.get(key).indices.push(index);
-        });
-        // 3Dmol checks an index array linearly for every atom (quadratic for
-        // large water boxes). Set membership keeps each style pass linear.
-        for(const {style,indices} of groups.values()){
-          const members=new Set(indices);
-          viewer.setStyle({predicate:atom=>members.has(atom.index)},style);
+      if(this.visibleIndices.length) {
+        if(protein) {
+          const model=viewer.addModel();
+          model.addAtoms(protein.atoms);
+          model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
+        } else {
+          const {xyz,groups,assignBonds}=modelData;
+          const model = viewer.addModel(xyz, "xyz", {assignBonds});
+          model.selectedAtoms({}).forEach((atom,index)=>{atom.index=index;});
+          viewer.setStyle({},{});
+          // 3Dmol checks index arrays linearly for every atom. Set membership
+          // keeps each style pass linear, including for large water boxes.
+          for(const {style,members} of groups.values()){
+            viewer.setStyle({predicate:atom=>members.has(atom.index)},style);
+          }
+          model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
         }
-        model.setClickable({},true,atom=>this.onAtom(this.visibleIndices[atom.index]));
       }
+      pane.cellLines = [];
       if (options.cell && frame.cell) {
-        for (let mask=0; mask<8; mask++) for (let k=0; k<3; k++) if (!(mask & (1<<k))) viewer.addLine({start:vertices[mask], end:vertices[mask | (1<<k)], color:"#333333", linewidth:1});
+        for (let mask=0; mask<8; mask++) for (let k=0; k<3; k++) if (!(mask & (1<<k))) {
+          pane.cellLines.push(viewer.addLine({start:vertices[mask], end:vertices[mask | (1<<k)], color:this.cellColor, linewidth:1}));
+        }
       }
       for (const bond of hydrogenBonds) {
         const length = Math.hypot(...bond.end.map((x,i)=>x-bond.start[i]));
@@ -494,9 +558,10 @@ class StructureViews {
         }
       }
       pane.atomLabels=[];
-      if(options.labels)this.visibleIndices.forEach(i=>{
+      this.visibleIndices.forEach(i=>{
+        if(!rules[i].labels)return;
         const atom=frame.atoms[i],rule=rules[i];
-        const radius=rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*options.scale*(rule.style==='ballstick'?.45:1);
+        const radius=rule.markerRadius??(rule.style==='stick'?.19:StructureAppearance.radius(atom.elem)*(rule.scale??options.scale)*(rule.style==='ballstick'?.45:1));
         // Rasterize above device resolution, then shrink the sprite to keep
         // the same screen size. A 13px texture was enlarged on Retina screens.
         const sampling=Math.max(3,Math.ceil(globalThis.devicePixelRatio||1));

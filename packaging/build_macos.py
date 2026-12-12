@@ -3,9 +3,9 @@ from __future__ import annotations
 
 # Configuration
 target_architecture = "arm64"
-release_version = "0.0.1"
+release_version = "0.0.2"
 preview_revision = None
-build_revision = 2
+build_revision = 10
 python_download_url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.11.18%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz"
 python_sha256 = "f3e1cd83a7f1d70e58b0d69102c18bd6867d2f973068dc5cbfd5822e445c66df"
 signing_identity = "-"
@@ -109,7 +109,8 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
     (resources / "examples").mkdir()
     shutil.copy2(root / "examples/water.xyz", resources / "examples/water.xyz")
     run(["xcrun", "clang", "-arch", target_architecture, "-mmacosx-version-min=12.0", "-fobjc-arc", "-fblocks",
-         str(root / "native/Desktop.m"), str(root / "native/Installer.m"), "-o", str(contents / "MacOS/AtomLens"),
+         str(root / "native/Desktop.m"), str(root / "native/Installer.m"), str(root / "native/PlaybackPanel.m"),
+         "-o", str(contents / "MacOS/AtomLens"),
          "-framework", "Cocoa", "-framework", "WebKit"])
     compile_program(root / "native/SnapshotSaver.m", native / "SnapshotSaver", "UniformTypeIdentifiers")
     compile_program(root / "native/MacUpdater.m", native / "MacUpdater")
@@ -122,7 +123,7 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
             "LSMinimumSystemVersion": "12.0", "NSHighResolutionCapable": True,
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
             "CFBundleDocumentTypes": [{"CFBundleTypeName": "Atomic structures", "CFBundleTypeRole": "Viewer",
-                "LSHandlerRank": "Alternate", "CFBundleTypeExtensions": ["xyz", "extxyz", "traj", "vasp", "gro", "lammpstrj", "dump", "trr", "xtc", "cif", "pdb", "svtraj"]}]}
+                "LSHandlerRank": "Alternate", "CFBundleTypeExtensions": ["xyz", "extxyz", "traj", "vasp", "gro", "lammpstrj", "dump", "trr", "xtc", "cif", "mmcif", "pdb", "svtraj"]}]}
     if preview_revision is not None:
         info["AtomLensPreviewRevision"] = preview_revision
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))

@@ -8,7 +8,11 @@ const element=id=>{
   return elements.get(id);
 };
 const doc={count:100,setPlayback(){},prefetch(){}};
+const delays=new Map();
 const context=vm.createContext({$:element,doc,frameIndex:2,timer:null,readGeneration:1,
+  framePress:null,navigationTask:null,document:{addEventListener(){},querySelector(){return null;}},
+  setTimeout(callback,ms){delays.set(++sequence,{callback,ms});return sequence;},
+  clearTimeout(id){delays.delete(id);},player:{show(){}},
   playbackGeneration:0,timelineSeek:null,resumeWhenVisible:false,viewVisible:true,streamComplete:true,views:null,
   playback:{fps:60,speed:1,step:1,loop:true},performance:{now:()=>0},
   window:{addEventListener:(name,callback)=>windowEvents.set(name,callback)},
@@ -21,6 +25,27 @@ vm.runInContext(source.slice(source.indexOf('function beginTimelineSeek()'),sour
 const event=name=>element('timeline').events.get(name);
 
 (async()=>{
+  const hold=async(code,ms)=>{
+    context.transportKey(code,true);
+    const delay=delays.get(context.framePress.delay);
+    assert.equal(delay.ms,300);delay.callback();
+    const tick=scheduled.get(context.timer);
+    scheduled.delete(context.timer);await tick(ms);
+    context.transportKey(code,false);
+  };
+  context.frameIndex=40;
+  context.playback.step=4;context.playback.speed=.5;
+  context.transportKey('ArrowLeft',true);context.transportKey('ArrowLeft',false);
+  assert.equal(context.frameIndex,39);assert.equal(delays.size,0);
+  await hold('ArrowRight',100);
+  assert.equal(context.frameIndex,51);assert(!playing);
+  element('play').onclick();await hold('ArrowLeft',100);
+  assert.equal(context.frameIndex,39);assert(playing);assert.equal(element('speed-label').textContent,'0.5×');
+  context.stop();context.frameIndex=2;await hold('ArrowLeft',100);
+  assert.equal(context.frameIndex,0,'Rewinding clamps at the first frame');
+  context.transportKey('ArrowRight',true);windowEvents.get('blur')();
+  assert.equal(delays.size,0);assert.equal(context.frameIndex,0);
+  context.playback.step=1;context.playback.speed=1;
   element('play').onclick();assert(playing);
   event('pointerdown')();assert.equal(context.timer,null);assert(playing);
   element('timeline').value=52;await event('input')({target:element('timeline')});
@@ -72,30 +97,41 @@ const event=name=>element('timeline').events.get(name);
   context.displayState=new context.StructureSelection.DisplayState();
   context.frameData={atoms:[{elem:'O',x:0,y:0,z:0},{elem:'H',x:1,y:0,z:0}]};
   context.selection=[0];
-  context.document.createElement=()=>({append(...children){this.children=children;}});
+  context.document.createElement=()=>({dataset:{},setAttribute(key,value){this[key]=value;},getAttribute(key){return this[key];}});
+  element('element-list').dataset={};
+  element('atom-visible').parentElement={};
+  for(const id of ['labels','atom-visible'])element(id).type='checkbox';
   context.document.createTextNode=text=>({textContent:text});
   element('element-list').replaceChildren=function(...children){this.children=children;};
-  element('display-dialog').close=function(){this.open=false;};
+  element('radius-scale').value='1';
   vm.runInContext(source.slice(source.indexOf('function clearFollow()'),source.indexOf('function sceneSettings()')),context);
   vm.runInContext(source.slice(source.indexOf('function resetDisplayState()'),source.indexOf('async function go(')),context);
-  vm.runInContext(source.slice(source.indexOf('for (const id of ["style", "palette"'),source.indexOf('function openPanel(')),context);
+  vm.runInContext(source.slice(source.indexOf('for (const id of ["cell", "hbonds"'),source.indexOf('function openPanel(')),context);
   vm.runInContext(source.slice(source.indexOf('$("drift-settings").onclick='),source.indexOf('$("source-toggle").onclick')),context);
   const displayIds=['style','palette','radius-scale','cell','labels','hbonds','wrap'];
   const changeDisplay=()=>{
+    context.selection=[0];context.syncDisplayControls();
+    element('style').value='ballstick';element('style').onchange();
+    element('radius-scale').value='1.25';element('radius-scale').onchange();
     for(const id of displayIds)element(id).onchange();
-    element('display-settings').onclick();assert(element('display-dialog').open);
-    const oxygen=element('element-list').children.find(label=>label.children[1].textContent==='O').children[0];
-    oxygen.checked=false;oxygen.onchange();assert(context.displayState.hiddenElements.has('O'));
+    context.selection=[];context.syncDisplayControls();
+    assert.equal(element('style').value,'mixed');
+    element('style').value='sphere';element('style').onchange();
+    assert.equal(context.displayState.overrides.get(0).style,undefined);
+    assert.equal(context.displayState.overrides.get(0).scale,1.25);
+    const oxygen=element('element-list').children.find(button=>button.textContent==='O');
+    oxygen.onclick();assert(context.displayState.hiddenElements.has('O'));
     element('show-elements').onclick();assert.equal(context.displayState.hiddenElements.size,0);
-    context.selection=[0];element('selection-style').value='stick';element('selection-style').onchange();
+    context.selection=[0];element('style').value='stick';element('style').onchange();
     assert.equal(context.displayState.overrides.get(0).style,'stick');
-    element('reset-selected-style').onclick();assert.equal(context.displayState.overrides.size,0);
-    element('reset-display').onclick();element('display-close').onclick();
+    element('reset-display').onclick();assert.equal(context.displayState.overrides.size,0);
+    context.selection=[];element('reset-display').onclick();
   };
+  let tickTime=100;
   const advance=async()=>{
     const before=context.frameIndex,callback=scheduled.get(context.timer);
     assert(callback,'Playback still has a scheduled tick');scheduled.delete(context.timer);
-    await callback(1000);assert.notEqual(context.frameIndex,before,'Frames continue advancing');
+    await callback(tickTime+=100);assert.notEqual(context.frameIndex,before,'Frames continue advancing');
   };
   context.startPlayback();const playbackRun=context.playbackGeneration;
   element('animation-fps').value=10;element('playback-speed').value=2;element('playback-step').value=3;element('playback-loop').checked=true;
@@ -117,5 +153,5 @@ const event=name=>element('timeline').events.get(name);
   element('drift-enabled').checked=false;await element('drift-apply').onclick();assert.equal(context.drift,null);
   context.stop();changeDisplay();element('playback-speed').events.get('input')();assert(!playing);assert.equal(context.timer,null);
   console.log('Timeline: playing/paused scrubs, keyboard seek, duplicate completion, explicit pause and stale-file guards passed.');
-  console.log('Display controls: global settings, advanced display, reset and async drift correction preserve playback intent.');
+  console.log('Display controls: scoped edits, reset and async drift correction preserve playback intent.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

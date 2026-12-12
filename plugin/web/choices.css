@@ -1,8 +1,8 @@
 /* The closed control remains a native select for labels, validation and forms. */
 html select:not([multiple],[size]),html .map-board .map-subtools select {
   appearance:none; cursor:pointer;
-  border:.5px solid var(--border); border-radius:10px;
-  background-color:var(--panel);
+  border:.5px solid var(--border); border-radius:var(--radius-control);
+  background-color:var(--control-fill);
   background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23798089' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   background-position:right 9px center; background-size:14px; background-repeat:no-repeat;
   padding:6px 30px 6px 10px; font:400 14px/20px var(--font-ui); text-overflow:ellipsis;
@@ -12,13 +12,15 @@ html select[aria-expanded=true] { border-color:var(--strong-border); }
 html select:disabled { cursor:default; }
 html .workspace-picker select { background:none; padding:0; border:0; }
 html .chat-model-picker select,html .map-board .map-subtools select { background-color:transparent; border-color:transparent; font-size:13px; }
+:root[data-theme=dark] select:not([multiple],[size]) {
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23ddd' stroke-width='1.45' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+}
 .choice-menu {
   z-index:1000;
   inset:auto; position:fixed; margin:0; padding:4px; overflow:auto; overscroll-behavior:contain;
-  border:1px solid var(--border); border-radius:14px; background:var(--raised); color:var(--text);
-  font:400 14px/20px var(--font-ui); box-shadow:var(--floating-shadow); text-align:start;
+  font:400 14px/20px var(--font-ui); text-align:start;
 }
-.choice-menu [role=option],.choice-group { display:block; position:relative; padding:7px 32px 7px 10px; border-radius:9px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.choice-menu [role=option],.choice-group { display:block; position:relative; padding:7px 32px 7px 10px; border-radius:var(--radius-control); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .choice-menu [role=option] { cursor:pointer; }
 .choice-menu [role=option][data-active] { background:var(--hover); }
 .choice-menu [aria-selected=true]::after { content:""; position:absolute; right:12px; top:50%; width:8px; height:4px; border:solid currentColor; border-width:0 0 1.5px 1.5px; transform:translateY(-65%) rotate(-45deg); }
@@ -37,3 +39,24 @@ html .chat-model-picker select,html .map-board .map-subtools select { background
 .orientation-control .view-shortcut { position:absolute; right:21px; top:50%; transform:translateY(-50%); }
 .choice-menu [role=option].with-shortcut { display:flex; align-items:center; gap:12px; }
 .with-shortcut .view-shortcut { margin-left:auto; }
+
+/* Neutral material swatches preview lighting without changing element colors. */
+.lighting-field { position:relative; min-width:0; }
+.lighting-field #lighting,.choice-menu [data-lighting] { padding-left:33px; }
+.lighting-field::before,.choice-menu [data-lighting]::before {
+  content:""; position:absolute; pointer-events:none; top:50%; left:10px; transform:translateY(-50%);
+  width:15px; height:15px; border-radius:50%; box-shadow:0 0 0 1px var(--border);
+  background:radial-gradient(circle at 33% 24%,#f6f8fb,#b0b7be 38%,#535961 85%);
+}
+.lighting-field:has([value=matte]:checked)::before,.choice-menu [data-lighting=matte]::before {
+  background:radial-gradient(circle at 40% 30%,#e4e8ec,#a2a9b3 85%);
+}
+.lighting-field:has([value=gloss]:checked)::before,.choice-menu [data-lighting=gloss]::before {
+  background:radial-gradient(circle at 63% 26%,white 4%,#c4c9ce 17%,#727a84 53%,#32383e 85%);
+}
+.lighting-field:has([value=side]:checked)::before,.choice-menu [data-lighting=side]::before {
+  background:radial-gradient(circle at 8% 33%,#fff,#9ca3ac 29%,#292f37 69%);
+}
+.lighting-field:has([value=depth]:checked)::before,.choice-menu [data-lighting=depth]::before {
+  background:radial-gradient(circle at 37% 31%,#f5f8fa,#bfc5ce 28%,#555e68 60%,#19212a 73%);
+}

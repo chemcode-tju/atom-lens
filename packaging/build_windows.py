@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 # Configuration
-release_version = "0.0.1"
+release_version = "0.0.2"
 preview_revision = None
-build_revision = 2
+build_revision = 10
 electron_version = "45.4.1"
 electron_sha256 = "2ba6223afa9121f42831fefe92c434334907540165294fc56697449d12e7cfe9"
 python_build = "20261026"

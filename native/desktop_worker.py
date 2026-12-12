@@ -21,7 +21,15 @@ from trajectory import is_trajectory_index
 
 def directory_page(arguments: dict[str, Any]) -> dict[str, Any]:
     path = Path(arguments.get("path") or "~").expanduser()
-    if not path.is_absolute() or "archive" in path.parts or "archive" in path.resolve().parts or not path.is_dir():
+    if not path.is_absolute() or "archive" in path.parts or "archive" in path.resolve().parts:
+        if arguments.get("allowFile"):
+            raise ValueError("请输入文件或目录的绝对路径")
+        raise ValueError("请输入服务器上可读取目录的绝对路径")
+    if arguments.get("allowFile") and path.is_file():
+        return {"file": str(path)}
+    if not path.is_dir():
+        if arguments.get("allowFile"):
+            raise ValueError("路径不存在或无法读取")
         raise ValueError("请输入服务器上可读取目录的绝对路径")
     offset = int(arguments.get("offset", 0))
     if offset < 0 or offset >= directory_scan_limit:

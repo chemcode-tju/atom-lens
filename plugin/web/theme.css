@@ -539,14 +539,14 @@ body {
   --raised: var(--dsw-alias-bg-layer-2);
   --subtle: var(--dsw-alias-bg-module-platform);
   --sidebar-fill: var(--dsw-specific-sidebar-fill);
-  --selected: var(--dsw-specific-sidebar-nav-item-active);
-  --hover: var(--dsw-alias-interactive-bg-hover);
+  --selected: rgb(var(--ink-rgb) / 12%);
+  --hover: rgb(var(--ink-rgb) / 7%);
   --text: var(--dsw-alias-label-primary);
   --muted: var(--dsw-alias-label-secondary);
   --faint: var(--dsw-alias-label-tertiary);
   --border: var(--dsw-alias-border-l2);
   --strong-border: var(--dsw-alias-border-l4);
-  --accent: var(--dsw-alias-brand-primary-new-colorprimary-new-color);
+  --accent: var(--text);
   --on-accent: white;
   --primary: var(--dsw-alias-button-primary-fill);
   --on-primary: var(--dsw-alias-label-primary-inverted);
@@ -592,7 +592,7 @@ a {
 button {
   border:1px solid var(--border);
   background:var(--surface);
-  border-radius:12px;
+  border-radius:var(--radius-control);
   padding:6px 12px;
 }
 button:hover,a:hover {
@@ -605,7 +605,7 @@ button:disabled {
 input,select,textarea {
   background:var(--surface);
   border:1px solid var(--strong-border);
-  border-radius:12px;
+  border-radius:var(--radius-control);
   padding:7px 12px;
 }
 textarea {
@@ -690,7 +690,85 @@ details[open]>summary>.disclosure {
 
 code,pre,kbd,samp { font-family:var(--font-code); }
 ::selection { background:color-mix(in srgb,var(--accent) 25%,transparent); }
-dialog::backdrop { background:var(--mask); }
+/* Shared by the desktop shell and each viewer, including top-layer menus.
+   Only navigation and floating controls sample the scene underneath. */
+:root {
+  --radius-small:7px;
+  --radius-control:10px;
+  --radius-inner:14px;
+  --radius-panel:18px;
+  --radius-dialog:22px;
+  --ink-rgb:22 24 29;
+  --scene-background:#fff;
+  --glass-rgb:255 255 255;
+  --glass-edge:rgb(31 35 42 / 14%);
+  --glass-rim:#ffffffed;
+  --glass-sheen:#ffffff54;
+  --glass-shade:rgb(26 33 44 / 13%);
+  --control-fill:rgb(255 255 255 / 55%);
+  --control-inset:rgb(20 24 31 / 5%);
+  --scrim:rgb(28 32 40 / 19%);
+  --glass-filter:blur(24px) saturate(145%);
+  --glass-opacity:.73;
+  --panel-opacity:.86;
+  --dialog-opacity:.91;
+}
+:root[data-theme=dark] {
+  --ink-rgb:248 249 250;
+  --scene-background:#202226;
+  --glass-rgb:30 31 34;
+  --glass-edge:rgb(255 255 255 / 15%);
+  --glass-rim:#ffffff30;
+  --glass-sheen:#ffffff10;
+  --glass-shade:rgb(0 0 0 / 29%);
+  --control-fill:rgb(255 255 255 / 8%);
+  --control-inset:rgb(0 0 0 / 14%);
+  --scrim:rgb(0 0 0 / 34%);
+  --glass-opacity:.8;
+  --panel-opacity:.89;
+  --dialog-opacity:.94;
+}
+@media (prefers-reduced-transparency:reduce), (prefers-contrast:more), (forced-colors:active) {
+  :root[data-theme] {
+    --glass-opacity:1; --panel-opacity:1; --dialog-opacity:1; --glass-filter:none;
+    --glass-edge:rgb(var(--ink-rgb) / 32%);
+  }
+}
+:root {
+  --glass-light:linear-gradient(150deg,var(--glass-sheen),transparent 44%);
+  --glass-surface:rgb(var(--glass-rgb) / var(--glass-opacity));
+  --glass-panel:rgb(var(--glass-rgb) / var(--panel-opacity));
+  --glass-dialog:rgb(var(--glass-rgb) / var(--dialog-opacity));
+  --glass-shadow:inset 0 1px 0 var(--glass-rim),0 1px 3px #0001,0 6px 20px var(--glass-shade);
+  --focus:rgb(var(--ink-rgb) / 55%);
+  --track:rgb(var(--ink-rgb) / 23%);
+}
+:root :is(.tool-card,.choice-menu,.tab-actions section,.view-menu-items,dialog),
+.bottom-toolbar::before {
+  border:1px solid var(--glass-edge);
+  border-radius:var(--radius-panel);
+  color:var(--text);
+  background:var(--glass-light),var(--glass-panel);
+  box-shadow:var(--glass-shadow);
+  -webkit-backdrop-filter:var(--glass-filter);
+  backdrop-filter:var(--glass-filter);
+}
+/* A filter directly on the toolbar would isolate nested menus from the scene. */
+.bottom-toolbar::before {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none;
+  border-radius:inherit; corner-shape:inherit;
+  background:var(--glass-light),var(--glass-surface);
+}
+:root dialog:not(.floating-panel) {
+  border-radius:var(--radius-dialog);
+  background:var(--glass-light),var(--glass-dialog);
+  box-shadow:var(--glass-shadow),0 20px 48px var(--glass-shade);
+}
+dialog::backdrop { background:var(--scrim); }
+:root :is(button,input,select,textarea,summary):focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+:root :is(input,select,textarea) { caret-color:var(--text); accent-color:var(--accent); }
+:root :is(button,summary,select) { transition:background-color .12s ease,border-color .12s ease; }
+:root :is(button,summary):active:not(:disabled) { background-color:var(--selected); }
 @supports (corner-shape:superellipse(1.5)) {
-  button,input,select,textarea,dialog { corner-shape:superellipse(1.5); }
+  button,input,select,textarea,dialog,.tool-card,.choice-menu,.bottom-toolbar,.structure-tab,.tab-actions section { corner-shape:superellipse(1.5); }
 }

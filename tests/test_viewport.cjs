@@ -43,6 +43,18 @@ assert.equal(viewer.model,model);assert.deepEqual(viewer.getView(),camera);
 views.updateSelection([]);assert.equal(pane.markers.length,0);assert.equal(pane.measureShapes.length,0);
 console.log('Selection updates preserve the atom model and camera, including clear selection.');
 
+// Theme changes only recolor visible cell edges. The export renderer has no screen theme.
+{
+ const colors=[];
+ pane.cellLines=[{updateStyle:({color})=>colors.push(color)}];
+ const exporter=Object.create(StructureViews.prototype);
+ views.setDark(true);views.setDark(true);
+ assert.equal(exporter.cellColor,'#333333');
+ views.setDark(false);
+ assert.equal(colors.length,2);assert.notEqual(colors[0],colors[1]);
+ assert.equal(viewer.model,model);assert.deepEqual(viewer.getView(),camera);
+}
+
 // Exercise actual pointer handlers and ResizeObserver without a GPU.
 {
  const handlers={},translations=[],resizes=[],paints=[];
@@ -117,11 +129,11 @@ console.log('Selection updates preserve the atom model and camera, including cle
  assert.deepEqual(resizes.at(-1),[490,600]);assert.equal(pane.resizeCover,null);
  assert.equal(timers.size,0);assert.equal(removals,3);
  const afterInterrupt=resizes.length;settle();assert.equal(resizes.length,afterInterrupt);
- interaction.mode='box';let boxes=0;interaction.onBox=()=>boxes++;
+ interaction.mode='pan';
  const mouse={button:0,pointerId:1,clientX:100,clientY:100,preventDefault(){}};
- layer.onpointerdown(mouse);layer.onpointerup(mouse);assert.equal(boxes,0);
- layer.onpointerdown(mouse);layer.onpointermove({...mouse,clientX:102});layer.onpointerup({...mouse,clientX:102});assert.equal(boxes,0);
- layer.onpointerdown(mouse);layer.onpointercancel();layer.onpointerup(mouse);assert.equal(boxes,0);
+ layer.onpointerdown(mouse);layer.onpointerup(mouse);assert.equal(translations.length,1);
+ layer.onpointerdown(mouse);layer.onpointermove({...mouse,clientX:102});layer.onpointerup({...mouse,clientX:102});assert.equal(translations.length,1);
+ layer.onpointerdown(mouse);layer.onpointercancel();layer.onpointerup(mouse);assert.equal(translations.length,1);
  console.log('Sidebar resize settles once; footer toggles paint immediately and clear stale covers without resetting the view.');
 }
 
@@ -136,17 +148,25 @@ console.log('Selection updates preserve the atom model and camera, including cle
  const viewer={targetedObjects:(x,y)=>{assert.equal(x,0);assert.equal(y,0);return hits;},modelToScreen:a=>({x:a.x,y:a.y})};
  Object.assign(view,{mode:'rotate',visibleIndices:[0,2],latest:[{atoms:[{x:80,y:80},{x:85,y:85},{x:100,y:100}]}],onAtom:(...args)=>picks.push(args),onBox:(...args)=>boxes.push(args)});
  global.scrollX=global.scrollY=0;
- view.bindShiftSelection({element,canvas,viewer});
+ view.bindSelection({element,canvas,viewer});
  const emit=(name,props={})=>{const e={button:0,shiftKey:true,pointerId:1,clientX:220,clientY:340,target:{closest:()=>null},preventDefault(){this.prevented=true;},stopImmediatePropagation(){this.stopped=true;},...props};for(const handler of handlers[name]||[])handler(e);return e;};
  assert.equal(emit('pointerdown').stopped,true);assert.equal(emit('mousedown').stopped,true);
  emit('pointerup');assert.deepEqual(picks,[[2,true]]);assert.equal(view.mode,'rotate');
  emit('pointerdown');emit('pointermove',{clientX:222,clientY:341});emit('pointerup');assert.equal(picks.length,2);assert.equal(boxes.length,0);
  emit('pointerdown',{clientX:150,clientY:150});emit('pointermove',{clientX:50,clientY:50});assert.equal(rectangle.hidden,false);
- emit('pointerup',{clientX:50,clientY:50,shiftKey:false});assert.deepEqual(boxes,[[[0,2],true]]);assert.equal(rectangle.hidden,true);
+ emit('pointerup',{clientX:50,clientY:50,shiftKey:false});assert.deepEqual(boxes,[[[0,2]]]);assert.equal(rectangle.hidden,true);
  emit('pointerdown');emit('pointercancel');emit('pointerup');assert.equal(picks.length,2);
  hits=[];emit('pointerdown');emit('pointerup');assert.equal(picks.length,2);
  assert.equal(emit('pointerdown',{shiftKey:false}).stopped,undefined);
  assert.equal(emit('pointerdown',{button:2}).stopped,undefined);
+ view.mode='select';hits=[{clickable:{index:0}}];
+ emit('pointerdown',{shiftKey:false});emit('pointerup',{shiftKey:false});
+ assert.deepEqual(picks.at(-1),[0,true]);
+ emit('pointerdown',{shiftKey:false,clientX:60,clientY:60});
+ emit('pointermove',{shiftKey:false,clientX:110,clientY:110});
+ emit('pointerup',{shiftKey:false,clientX:110,clientY:110});
+ assert.deepEqual(boxes.at(-1),[[0,2]],'Select and Shift drags use the same hit list');
+ assert.equal(emit('click',{shiftKey:false}).stopped,true,'Do not pass a second click through to the renderer');
  console.log('Shift click/front-atom picking, drag toggle, hidden-atom exclusion, jitter and cancellation passed.');
 }
 
@@ -202,4 +222,28 @@ for(const preset of ['xz','perspective']){
  comparison.comparison=false;
  comparison.resizePane(pane,650,800,'650:800:2');
  assert.ok(Math.abs(focalLength(650,800)-initial)<1e-9);
+}
+
+// Each model contains only the visible atoms. All panes reuse style groups,
+// whose indices are relative to the filtered XYZ, not the source atom array.
+{
+ const view=Object.create(StructureViews.prototype);
+ global.$3Dmol={elementColors:{Jmol:{O:5,H:7}}};
+ const rows=['O','H','O','H','O'].map((elem,index)=>({elem,x:index,y:0,z:0}));
+ const rules=rows.map((_,index)=>({visible:index!==1,style:index===3?'stick':'sphere',palette:'jmol'}));
+ const {xyz,groups,assignBonds}=view.prepareModel({atoms:rows},{scale:1},rules);
+ assert.deepEqual(view.visibleIndices,[0,2,3,4]);
+ assert.equal(xyz,'4\n\nO 0 0 0\nO 2 0 0\nH 3 0 0\nO 4 0 0\n');
+ assert.equal(groups.size,2);assert(assignBonds);
+ const [oxygen,hydrogen]=groups.values();
+ assert.deepEqual([...oxygen.members],[0,1,3]);assert.equal(oxygen.style.sphere.color,5);
+ assert.deepEqual([...hydrogen.members],[2]);assert.equal(hydrogen.style.stick.color,7);
+ rules[4].scale=1.25;
+ const scaled=view.prepareModel({atoms:rows},{scale:1},rules);
+ assert.equal(scaled.groups.size,3);
+ const enlarged=[...scaled.groups.values()].find(group=>group.members.has(3));
+ assert.deepEqual([...enlarged.members],[3]);
+ assert.equal(enlarged.style.sphere.radius,oxygen.style.sphere.radius*1.25);
+ rules[3].visible=false;
+ assert.equal(view.prepareModel({atoms:rows},{scale:1},rules).assignBonds,false);
 }

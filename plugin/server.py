@@ -1,7 +1,6 @@
 """Dependency-free MCP server for the native Codex file-editor entrypoint."""
 
 # Configuration
-plugin_version = "0.13.3"
 resource_uri = "ui://structure-viewer/editor.html"
 
 from pathlib import Path
@@ -25,6 +24,7 @@ media_exports = MediaExports()
 selected_paths = StructurePaths()
 
 plugin_root = Path(__file__).resolve().parent
+plugin_version = json.loads((plugin_root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
 
 
 def localization_js() -> str:
@@ -47,6 +47,7 @@ def widget_html() -> str:
         ("/*__XTC_DECODER__*/", "vendor/xtc-decoder.js"),
         ("/*__XTC__*/", "xtc.js"),
         ("/*__PAIRED__*/", "paired.js"),
+        ("/*__PROTEIN__*/", "protein.js"),
         ("/*__IMPORT__*/", "import.js"),
         ("/*__HOST_FILES__*/", "host-files.js"),
         ("/*__STYLE__*/", "style.css"),
@@ -55,6 +56,7 @@ def widget_html() -> str:
         ("/*__PARSER__*/", "parser.js"),
         ("/*__APPEARANCE__*/", "appearance.js"),
         ("/*__GEOMETRY__*/", "geometry.js"),
+        ("/*__WATER_IONS__*/", "water-ions.js"),
         ("/*__ASE_TRAJ__*/", "ase-traj.js"),
         ("/*__VASP_STREAM__*/", "vasp-stream.js"),
         ("/*__TRAJECTORY_STORE__*/", "trajectory-store.js"),
@@ -72,9 +74,11 @@ def widget_html() -> str:
             asset = asset.replace("<svg ", '<svg aria-hidden="true" style="display:none" ', 1)
         if filename == "i18n.js":
             asset = localization_js()
+        if filename == "app.js":
+            asset = asset.replace("__ATOM_LENS_VERSION__", plugin_version)
         if filename == "vendor/3Dmol-min.js":
-            from renderer_adapter import resize_safe_renderer, studio_lighting_renderer
-            asset = studio_lighting_renderer(resize_safe_renderer(asset))
+            from renderer_adapter import resize_safe_renderer, lighting_renderer
+            asset = lighting_renderer(resize_safe_renderer(asset))
         html = html.replace(placeholder, asset.replace("</script", "<\\/script"))
     return html
 
@@ -92,7 +96,7 @@ def tool_descriptor() -> dict[str, Any]:
         "_meta": {
             "ui": {"resourceUri": resource_uri, "visibility": ["app"]},
             "openai/ui": {"entrypoints": [{"type": "file", "extensions": [
-                ".extxyz", ".xyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".data", ".lmp", ".lammps", ".pdb", ".cif", ".svtraj", ".trr", ".xtc"]}]},
+                ".extxyz", ".xyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".data", ".lmp", ".lammps", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc"]}]},
         },
     }
 

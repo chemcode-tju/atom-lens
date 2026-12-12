@@ -12,7 +12,7 @@ macOS 与 Windows 独立 App、Codex 侧栏插件和 Linux 远程后端共用核
 | `native/remote_bootstrap.py` | 校验并安装服务器后端，可选注册远程 Codex 插件 |
 | `native/Installer.m` / `packaging/build_macos.py` | 可选本地插件安装器与内置运行环境的 DMG 构建 |
 | `native/windows/` / `packaging/build_windows.py` | Windows 原生文件面板与窗口宿主，以及带运行时的 NSIS 安装包构建 |
-| `plugin/` | MCP 服务、格式解析、导出和 WebGL 界面；由 Codex 安装缓存加载 |
+| `plugin/` | MCP 服务、格式解析、导出和 WebGL 界面。独立应用和 Codex 均由 server.widget_html() 生成查看器 |
 | `.agents/plugins/marketplace.json` | 仓库市场清单 |
 | `native/` | 可选的 Mac 保存助手与 SSH 导出队列连接 |
 | `examples/` | 小型结构及配套文件示例 |
@@ -33,13 +33,15 @@ for test in tests/test_*.cjs; do node "$test" || exit 1; done
 
 桌面 HTTP 仅绑定 `127.0.0.1` 随机端口，使用每次启动的新路径令牌、Origin/Host 和 JSON 请求头检查；页面不加载外部资源。原生导航限制在自身地址。本地和最多 4 个远程连接各自持有 worker、文件会话和查看器。切换仅改变当前查看位置；RPC 和导出始终按来源查看器的会话 ID 路由，断开后旧 ID 失效。隐藏查看器暂停后台索引和播放。远端额外的目录列表与导出分块接口只存在于桌面 worker，Codex 工具协议保持兼容。
 
+由 Mac 应用或受管服务器安装的 Codex 插件只缓存清单与启动入口，MCP 直接运行安装位置的 `plugin/server.py`。远程缓存还保留旧保存助手需要的队列入口。独立运行 `python install.py` 仍会复制完整运行时，源码目录可移动。
+
 测试真实 CLI 安装时，将 `CODEX_HOME` 指向临时目录，再运行安装器；核对缓存里的解释器、环境和插件版本。安装器自检不等于桌面端入口已刷新，也不等于远程保存验收。
 
 正式发布前，在 Mac 新聊天验证：本地 XYZ/POSCAR、侧栏入口、保存／取消；在目标 Linux 远程聊天验证：主文件及配套文件、随机切帧、导出到服务器、可选助手导出到 Mac。缺少实际 Linux 环境时应明确标注未验收。
 
 Mac DMG 的构建见 [macOS 打包说明](macos-release.md)。
 
-两个桌面构建脚本的 `release_version` 对应公开 GitHub Release 的数字版本号。公开构建将 `preview_revision` 设为 `None`，发布使用匹配的 `vX.Y.Z` 标签和构建生成的安装包名称。内置 Codex 插件的版本独立维护。
+两个桌面构建脚本的 `release_version` 对应公开 GitHub Release 的数字版本号。公开构建将 `preview_revision` 设为 `None`，发布使用匹配的 `vX.Y.Z` 标签和构建生成的安装包名称。MCP 服务、查看器和桌面宿主握手时使用的查看器版本均取自 `plugin/.codex-plugin/plugin.json`。只改查看器功能时，无需单独构建或发布侧栏。
 
 ## Windows 打包
 

@@ -22,7 +22,7 @@
     if (localName(file.name)) return 'local';
     if (/\.gro$/i.test(file.name)) return 'gromacs';
     if (/\.pdb$/i.test(file.name)) return 'proteindatabank';
-    if (/\.cif$/i.test(file.name)) return 'cif';
+    if (/\.(?:mm)?cif$/i.test(file.name)) return 'cif';
     return 'companion';
   }
   async function companionsText(files) {
@@ -56,7 +56,11 @@
     if(name)return {name:file.name,store:await StructureTrajectory.local(file,name),note:'本地浏览器读取 · 坐标单位 Å · 未上传文件'};
     const companions=await companionsText(other);
     if(['gromacs','lammps-dump-text'].includes(selectedFormat))return {name:file.name,...await StructureMD.open(file,selectedFormat,companions)};
-    if(file.size>32*1024*1024)throw Error('单个 data/PDB/CIF 转换上传上限为 32 MiB；GRO、dump、XYZ、VASP、ASE .traj 可本地逐帧读取。');
+    if(file.size>32*1024*1024)throw Error('PDB、mmCIF、晶体 CIF 和单独的 data 文件上限为 32 MiB。');
+    if(selectedFormat==='proteindatabank'||selectedFormat==='cif') {
+      const result=await StructureProtein.open(file,selectedFormat);
+      if(result)return result;
+    }
     let metadata=null,typeMap='',primaryText;
     if(selectedFormat==='lammps-data') {
       primaryText=await file.text();

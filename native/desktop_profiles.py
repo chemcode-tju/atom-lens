@@ -50,7 +50,77 @@ def normalize_profile(profile: dict[str, Any]) -> dict[str, Any]:
     return values
 
 
-class ProfileStore:
+class LocalSettingsFile:
+    """Serialize small local preference files across desktop instances."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+
+    @contextmanager
+    def locked(self) -> Iterator[None]:
+        """Serialize read-modify-write across app instances, with an atomic JSON swap."""
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        descriptor = os.open(self.path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
+        with os.fdopen(descriptor, "r+b", buffering=0) as lock:
+            if sys.platform == "win32":
+                import msvcrt
+
+                # A Windows byte-range lock may extend beyond the end of the lock file.
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
+
+    def write(self, data: dict[str, Any]) -> None:
+        temporary_path = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, delete=False) as output:
+                temporary_path = Path(output.name)
+                json.dump(data, output, ensure_ascii=False, indent=2)
+                output.write("\n")
+                output.flush()
+                os.fsync(output.fileno())
+            temporary_path.replace(self.path)
+        finally:
+            if temporary_path is not None:
+                temporary_path.unlink(missing_ok=True)
+
+
+class ViewerPreferences(LocalSettingsFile):
+    """Remember UI choices independently of server profiles and per-launch ports."""
+
+    def read(self) -> dict[str, Any]:
+        try:
+            if self.path.is_symlink() or not self.path.is_file() or self.path.stat().st_size > 4096:
+                return {}
+            values = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(values, dict):
+            return {}
+        return self.validated(values)
+
+    @staticmethod
+    def validated(values: dict[str, Any]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        if isinstance(values.get("playerPinned"), bool):
+            result["playerPinned"] = values["playerPinned"]
+        if values.get("mode") in ("system", "light", "dark") and values.get("fontSize") in (14, 16, 18, 20):
+            result.update(mode=values["mode"], fontSize=values["fontSize"])
+        return result
+
+    def update(self, **changes: Any) -> dict[str, Any]:
+        if self.validated(changes) != changes:
+            raise ValueError("请求无效")
+        with self.locked():
+            values = {**self.read(), **changes}
+            self.write(values)
+        return values
+
+
+class ProfileStore(LocalSettingsFile):
     def __init__(self, path: Path | None = None) -> None:
         if path is None:
             if sys.platform == "win32":
@@ -58,7 +128,7 @@ class ProfileStore:
             else:
                 base = Path.home() / "Library/Application Support"
             path = base / "Atom Lens/servers.json"
-        self.path = path
+        super().__init__(path)
 
     def read(self) -> dict[str, Any]:
         if sys.platform == "win32":
@@ -140,37 +210,6 @@ class ProfileStore:
             if record and record.get("lastDirectory") != directory:
                 record["lastDirectory"] = directory
                 self.write(data)
-
-    @contextmanager
-    def locked(self) -> Iterator[None]:
-        """Serialize read-modify-write across app instances, with an atomic JSON swap."""
-        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        descriptor = os.open(self.path.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
-        with os.fdopen(descriptor, "r+b", buffering=0) as lock:
-            if sys.platform == "win32":
-                import msvcrt
-
-                # A Windows byte-range lock may extend beyond the end of the lock file.
-                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
-            else:
-                import fcntl
-
-                fcntl.flock(lock, fcntl.LOCK_EX)
-            yield
-
-    def write(self, data: dict[str, Any]) -> None:
-        temporary_path = None
-        try:
-            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=self.path.parent, delete=False) as output:
-                temporary_path = Path(output.name)
-                json.dump(data, output, ensure_ascii=False, indent=2)
-                output.write("\n")
-                output.flush()
-                os.fsync(output.fileno())
-            temporary_path.replace(self.path)
-        finally:
-            if temporary_path is not None:
-                temporary_path.unlink(missing_ok=True)
 
     def save(self, profile: dict[str, Any]) -> dict[str, Any]:
         normalized = normalize_profile(profile)

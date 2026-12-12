@@ -10,7 +10,7 @@
 
 图形安装包中也包含预编译的保存助手，勾选即可安装，无需编译。请保留主应用：插件和可选助手使用其中的 Python；如果移动主应用，重新打开应用并安装一次，以更新路径。更新应用前先退出 Atom Lens；更新保存助手时重新勾选该选项。
 
-当前包只做了本地 ad-hoc 签名，尚未使用 Developer ID 签名或通过 Apple 公证，未上传 Release。正式分发前的工作见[Mac 打包说明](macos-release.md)。
+当前包只做了本地 ad-hoc 签名，尚未使用 Developer ID 签名或通过 Apple 公证。正式分发前的工作见[Mac 打包说明](macos-release.md)。
 
 ## 源码与服务器安装
 
@@ -26,15 +26,15 @@
 
 | 内容 | 默认位置 |
 | --- | --- |
-| 安装器管理的源码副本 | `~/.codex/structure-viewer-source` |
+| 安装器管理的插件注册目录 | `~/.codex/structure-viewer-source` |
 | Codex 运行缓存 | 由 `codex plugin add` 管理 |
 | 保存助手（可选） | `~/Applications/Structure Snapshot Saver.app` |
 | 助手登录项（可选） | `~/Library/LaunchAgents/org.structure-viewer.snapshot-saver.plist` |
 | 助手独立连接设置（可选） | `~/Library/Application Support/Structure Viewer/connection.json` |
 
-设置了 `CODEX_HOME` 时，源码副本使用该目录。插件仍以 `structure-viewer@atomic-structure-tools` 标识，展示名为 Atom Lens，旧安装可直接更新。
+设置了 `CODEX_HOME` 时，插件注册目录位于该目录内。插件仍以 `structure-viewer@atomic-structure-tools` 标识，展示名为 Atom Lens，旧安装可直接更新。
 
-安装器仅复制运行文件和市场清单，不复制测试、大轨迹或设计文件；只在安装副本写入当前 Python 与检测到的程序路径。源码中的 `plugin/.mcp.json` 无需手改。源码下载目录可移动，但所绑定的 Python 环境应保留。使用 DMG 安装时，请保留 Atom Lens 应用的安装位置；移动后需重新点击安装。
+通过 App 安装时，Codex 只缓存清单与启动入口，直接使用 Mac 应用或该服务器后端的查看器。首次从旧版迁移时重新安装一次，随后原位更新对应主机的应用或后端，重新打开聊天即可。直接运行源码安装器则保留独立的运行文件副本。安装器只在安装副本写入当前 Python 与检测到的程序路径。源码中的 `plugin/.mcp.json` 无需手改。源码下载目录可移动，但所绑定的 Python 环境应保留。使用 DMG 安装时，请保留 Atom Lens 应用的安装位置；移动后需重新点击安装。
 
 重新运行安装器即可刷新安装副本。预检失败不会替换原副本；注册失败会恢复原副本文件，但 Codex 可能已记录市场地址，修复提示的问题后重试即可。安装器不会用旧配置整体覆盖用户的 Codex 设置。
 

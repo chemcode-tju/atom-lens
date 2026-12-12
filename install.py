@@ -44,10 +44,33 @@ def find_codex(home: Path) -> Path:
                        "如果 CLI 在其他目录，在 install.py 顶部的 codex_executable 填入其完整路径。")
 
 
-def prepare_package(source: Path, staged: Path, python: Path) -> None:
-    """Copy runtime files and bind this host's interpreter in the installed copy."""
-    shutil.copytree(source / "plugin", staged / "plugin",
-                    ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
+def queue_entrypoint(source: Path) -> str:
+    """Older Mac save helpers import snapshot_queue.watch from the remote Codex cache."""
+    return f'''from pathlib import Path
+import runpy
+import sys
+
+
+def watch() -> None:
+    backend = Path({str(source.absolute())!r})
+    if not (backend / ".atom-lens-managed").is_file():
+        raise SystemExit(42)
+    sys.path.insert(0, str(backend / "plugin"))
+    runpy.run_path(str(backend / "plugin/snapshot_queue.py"))["watch"]()
+'''
+
+
+def prepare_package(source: Path, staged: Path, python: Path, *, shared_runtime: bool = False) -> None:
+    """Register the managed runtime in place. Source installs remain portable."""
+    if shared_runtime:
+        # Keep only registration and launch files in the Codex cache.
+        shutil.copytree(source / "plugin/.codex-plugin", staged / "plugin/.codex-plugin")
+        shutil.copy2(source / "plugin/.mcp.json", staged / "plugin/.mcp.json")
+        if (source / ".atom-lens-managed").is_file():
+            (staged / "plugin/snapshot_queue.py").write_text(queue_entrypoint(source), encoding="utf-8")
+    else:
+        shutil.copytree(source / "plugin", staged / "plugin",
+                        ignore=shutil.ignore_patterns("archive", "__pycache__", "*.pyc", ".DS_Store"))
     catalog = staged / ".agents/plugins/marketplace.json"
     catalog.parent.mkdir(parents=True)
     shutil.copy2(source / ".agents/plugins/marketplace.json", catalog)
@@ -55,7 +78,9 @@ def prepare_package(source: Path, staged: Path, python: Path) -> None:
     config = json.loads(config_path.read_text(encoding="utf-8"))
     server = config["mcpServers"]["structure-viewer"]
     server["command"] = str(python)
-    if "-B" not in server["args"]:
+    if shared_runtime:
+        server["args"] = ["-B", str((source / "plugin/server.py").absolute())]
+    elif "-B" not in server["args"]:
         server["args"].insert(0, "-B")
     environment = server.setdefault("env", {})
     environment["PYTHONUTF8"] = "1"
@@ -137,7 +162,7 @@ def register_plugin(codex: Path, package: Path, home: Path) -> None:
         raise
 
 
-def install(source: Path, codex: Path, home: Path, python: Path) -> Path:
+def install(source: Path, codex: Path, home: Path, python: Path, *, shared_runtime: bool = False) -> Path:
     """Replace only an installer-owned package; restore its previous files on failure."""
     home.mkdir(parents=True, exist_ok=True)
     target = home / "structure-viewer-source"
@@ -146,8 +171,8 @@ def install(source: Path, codex: Path, home: Path, python: Path) -> Path:
     with tempfile.TemporaryDirectory(prefix=".structure-viewer-install-", dir=home) as temporary:
         staged = Path(temporary) / "package"
         backup = Path(temporary) / "previous"
-        prepare_package(source, staged, python)
-        check_server(staged, python)
+        prepare_package(source, staged, python, shared_runtime=shared_runtime)
+        check_server(source if shared_runtime else staged, python)
         if target.exists():
             target.rename(backup)
         try:
@@ -175,7 +200,8 @@ def main() -> None:
     python = Path(sys.executable).absolute()
     codex = find_codex(home)
     print(f"Atom Lens 安装\nPython：{python}\nCodex：{codex}", flush=True)
-    target = install(source, codex, home, python)
+    bundled = (source / "desktop-release.json").is_file() and (source / "native/desktop_host.py").is_file()
+    target = install(source, codex, home, python, shared_runtime=bundled)
     print(f"\n安装完成：{target}\n请重新打开查看器；远程使用时重新连接对应的 Codex 聊天。")
     print("可以对 Codex 说：请用 Atom Lens 打开结构文件，文件路径是……")
     print("基础查看无需额外 Python 包；可选格式和动画依赖见 README。")

@@ -24,6 +24,7 @@
   }
   function compatible(a,b) {return a.atoms.length===b.atoms.length&&a.atoms.every((atom,i)=>atom.elem===b.atoms[i].elem);}
   function remap(a,b,indices) {
+    if(!indices.length)return [];
     if(validIds(a)&&validIds(b)) {
       const lookup=new Map(b.atoms.map((atom,i)=>[atom.id,i]));
       return indices.map(i=>lookup.get(a.atoms[i]?.id)).filter(i=>i!==undefined);
@@ -51,13 +52,34 @@
       }
     }
     reset(frame,indices){for(const i of indices)this.overrides.delete(i);}
+    clearField(field,match=null){
+      for(const [index,rule] of this.overrides){
+        if(!(field in rule)||(match&&!match(index)))continue;
+        delete rule[field];
+        if(!Object.keys(rule).length)this.overrides.delete(index);
+      }
+    }
     showAll(){
       this.hiddenElements.clear();
-      for(const [index,rule] of this.overrides){
-        const {visible,...rest}=rule;
-        if(Object.keys(rest).length)this.overrides.set(index,rest);
-        else this.overrides.delete(index);
+      this.clearField('visible');
+    }
+    setElement(frame,elem,visible){
+      if(visible)this.hiddenElements.delete(elem);else this.hiddenElements.add(elem);
+      this.clearField('visible',i=>frame.atoms[i]?.elem===elem);
+    }
+    // A value shared by the whole target, even if it spans several local styles.
+    valueFor(frame,selection,defaults,field){
+      const valueAt=i=>this.overrides.get(i)?.[field]??
+        (field==='visible'?!this.hiddenElements.has(frame.atoms[i].elem):defaults[field]);
+      if(selection.length){
+        const first=valueAt(selection[0]);
+        return selection.some(i=>valueAt(i)!==first)?'mixed':first;
       }
+      if(!frame?.atoms.length||!this.overrides.size)return defaults[field];
+      const first=valueAt(0);
+      if(first!==defaults[field]&&this.overrides.size<frame.atoms.length)return 'mixed';
+      for(const i of this.overrides.keys())if(valueAt(i)!==first)return 'mixed';
+      return first;
     }
     transition(a,b){
       const next=new Map();
@@ -81,7 +103,8 @@
     const minX=Math.min(start.x,end.x),maxX=Math.max(start.x,end.x),minY=Math.min(start.y,end.y),maxY=Math.max(start.y,end.y);
     return points.filter(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)&&p.x>=minX&&p.x<=maxX&&p.y>=minY&&p.y<=maxY).map(p=>p.index);
   }
-  function outlineRing(center,radius,normal,width,cameraDistance=Infinity,segments=48) {
+  const selectionColor=0x12b6ad;
+  function outlineRing(center,radius,normal,width,cameraDistance=Infinity,segments=48,inset=0) {
     // Camera-facing silhouette ring, not a sphere shell. Its plane remains at
     // the tangent circle, so the normal WebGL depth buffer handles occlusion.
     const n=normal.map(v=>v/Math.hypot(...normal));
@@ -90,14 +113,14 @@
     const v=cross(n,u),offset=Number.isFinite(cameraDistance)?radius*radius/Math.max(radius*1.01,cameraDistance):0;
     const silhouette=Math.sqrt(Math.max(0,radius*radius-offset*offset));
     const vertexArr=[],normalArr=[],faceArr=[];
-    for(let step=0;step<=segments;step++)for(const r of [silhouette*.998,silhouette+width]) {
+    for(let step=0;step<=segments;step++)for(const r of [silhouette*.998+inset,silhouette+width]) {
       const theta=step*2*Math.PI/segments;
       const point=n.map((value,i)=>[center.x,center.y,center.z][i]+value*offset+r*(u[i]*Math.cos(theta)+v[i]*Math.sin(theta)));
       vertexArr.push({x:point[0],y:point[1],z:point[2]});normalArr.push({x:n[0],y:n[1],z:n[2]});
     }
     for(let step=0;step<segments;step++){const i=step*2;faceArr.push(i,i+1,i+2,i+1,i+3,i+2);}
-    return {vertexArr,normalArr,faceArr,color:0x004500,opacity:1};
+    return {vertexArr,normalArr,faceArr,color:selectionColor,opacity:1};
   }
-  const api={measure,remap,DisplayState,inRectangle,outlineRing,toggleIndices,formula};
+  const api={measure,remap,DisplayState,inRectangle,outlineRing,selectionColor,toggleIndices,formula};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StructureSelection=api;
 })(typeof window!=='undefined'?window:globalThis);

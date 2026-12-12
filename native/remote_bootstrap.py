@@ -56,18 +56,61 @@ def codex_plugin_installed(executable: str) -> bool | None:
         return None
 
 
+def plugin_needs_link(source: Path) -> bool:
+    """Flag an older managed snapshot without changing the user's Codex settings."""
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    package = home / "structure-viewer-source"
+    if not (package / ".structure-viewer-managed").is_file():
+        return False
+    try:
+        config = json.loads((package / "plugin/.mcp.json").read_text(encoding="utf-8"))
+        server = config["mcpServers"]["structure-viewer"]
+        return server["args"][-1] != str((source / "plugin/server.py").absolute())
+    except (OSError, ValueError, KeyError, IndexError, TypeError):
+        return False
+
+
+def runtime_files(source: Path) -> list[Path]:
+    """List the shared viewer and its worker in a stable cross-platform order."""
+    files = [source / name for name in ("LICENSE", "install.py", ".agents/plugins/marketplace.json",
+                                       "native/desktop_worker.py", "examples/water.xyz")]
+    for directory, folders, filenames in os.walk(source / "plugin"):
+        folders[:] = sorted(name for name in folders if name not in {"archive", "__pycache__"})
+        for name in sorted(filenames):
+            path = Path(directory) / name
+            if not path.is_symlink() and path.suffix != ".pyc" and path.name != ".DS_Store":
+                files.append(path)
+    return files
+
+
+def runtime_digest(source: Path) -> str:
+    """Detect changes to scripts and widget assets even within one version."""
+    digest = hashlib.sha256()
+    for path in runtime_files(source):
+        digest.update(path.relative_to(source).as_posix().encode("utf-8"))
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
+
+
 def check(inspect_codex: bool = True) -> dict:
     target = Path(backend_directory).expanduser()
     version = ""
     manifest = target / "plugin/.codex-plugin/plugin.json"
     if (target / ".atom-lens-managed").is_file() and manifest.is_file():
         version = json.loads(manifest.read_text())["version"]
-    reader = target / "plugin/md_import.py"
+    fingerprint = ""
+    if version and inspect_codex:
+        try:
+            fingerprint = runtime_digest(target)
+        except OSError:
+            pass  # Incomplete installation. The desktop will offer a backend update.
     codex = find_codex() if inspect_codex else ""
+    installed = codex_plugin_installed(codex)
     return {"python": sys.executable, "pythonVersion": platform.python_version(),
             "system": platform.system(), "architecture": platform.machine(),
-            "codex": codex, "codexInstalled": codex_plugin_installed(codex), "backend": str(target), "version": version,
-            "trajectoryReaderHash": hashlib.sha256(reader.read_bytes()).hexdigest() if version and reader.is_file() else ""}
+            "codex": codex, "codexInstalled": installed, "codexNeedsLink": bool(installed and plugin_needs_link(target)),
+            "backend": str(target), "version": version,
+            "runtimeHash": fingerprint}
 
 
 def unpack(request: dict, destination: Path) -> None:
@@ -108,7 +151,7 @@ def install(request: dict) -> dict:
             staged.rename(target)
             if codex:
                 home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-                installer.install(target, codex, home, Path(sys.executable))
+                installer.install(target, codex, home, Path(sys.executable), shared_runtime=True)
         except Exception:
             target.rename(staged)
             if backup.exists():

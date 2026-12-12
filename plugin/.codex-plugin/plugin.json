@@ -1,6 +1,6 @@
 {
   "name": "structure-viewer",
-  "version": "0.13.3",
+  "version": "0.13.4",
   "description": "Atom Lens: atomic structures and trajectories in the Codex sidebar on Mac, from local files or a connected server.",
   "author": {
     "name": "liyang-tju"

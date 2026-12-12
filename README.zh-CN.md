@@ -1,98 +1,81 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="design/atom-lens-dark.svg">
-    <img alt="Atom Lens" src="design/atom-lens.svg" width="84">
+    <img src="design/atom-lens.svg" alt="" width="68">
   </picture>
 </p>
 
 <h1 align="center">Atom Lens</h1>
 
 <p align="center">
-  <strong>面向 macOS、Windows 与远程 SSH 服务器的原子结构与分子动力学轨迹查看器。</strong><br>
-  独立桌面版内置运行环境，也可通过 Codex 聊天侧栏使用查看器。
+  <strong>在模拟运行的地方，直接查看原子结构和分子动力学轨迹。</strong><br>
+  打开本地文件，通过 SSH 按需读取服务器上的轨迹，或在 Codex 侧栏里查看结构。
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> | <strong>简体中文</strong> · <a href="https://chemcode-tju.github.io/atom-lens/?lang=zh">交互式功能轮播预览 ↗</a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.2/Atom-Lens-0.0.2-macOS-arm64.dmg"><strong>下载 Mac 版 · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.2/Atom-Lens-0.0.2-Windows-x64-Setup.exe"><strong>下载 Windows 版 · x64</strong></a>
 </p>
-
 <p align="center">
-  <img src="docs/images/overview.png" alt="Atom Lens — 独立桌面端界面与轨迹播放" width="100%">
+  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.2">v0.0.2 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
 </p>
 
----
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
+  <img width="100%" alt="Atom Lens 分屏显示按链着色的血红蛋白和暂停在第 37 帧的银水界面轨迹" src="docs/images/workspace-light.png">
+</picture>
 
-## 核心功能
+<p align="center"><sub>左侧为血红蛋白（<a href="https://www.rcsb.org/structure/4HHB">PDB 4HHB</a>），右侧为银水界面。每个窗格独立保留视角、帧号和显示设置。</sub></p>
 
-- **独立桌面 App** — 支持 Apple Silicon（macOS 12+）和 Windows 10/11 x64（预览版）。常用结构与轨迹格式无需安装 Python、conda、Git 或 Codex。macOS App 内可安装 Codex 侧栏插件。
-- **远程 SSH 直连查看** — 读取本机 OpenSSH 配置（密钥／agent 登录），通过 SSH 上传轻量后端（服务器无需访问 GitHub，也无需 `sudo`）。支持保存多台服务器配置、按主机记住上次打开的目录，轨迹按需逐帧读取，无需整文件下载。
-- **多标签页与分屏对比** — 支持同时打开多个结构标签页，任选两个结构左右或上下分屏对比，本地与远程服务器结构可同屏显示，各自保留独立的视角、播放进度和显示设置。
-- **多格式支持与计算目录自动识别** — 支持单文件或直接打开计算目录，自动配对轨迹与配套拓扑／晶胞／元数据文件（LAMMPS、CP2K、GROMACS），并支持原名打开 VASP 文件（`POSCAR`、`CONTCAR`、`XDATCAR`）而无需改后缀。
-- **大轨迹流式加载与流畅播放** — 首帧优先显示，后台索引与前台取帧并行推进；采用有界 LRU 缓存按需读帧，并支持安全查看正在追加写入的运行中轨迹。每帧保护上限达 1,000,000 原子（已实测 158,559 原子 GRO／TRR／XTC 体系）。紧凑底栏支持实时调整帧率、倍速、步长与循环，分屏或矮窗格自动切换单行模式。
-- **三维可视化、几何测量与结构信息** — 提供正交多视角（XY／XZ／YZ 及单／双／四视图）、Jmol／RasMol／VESTA 配色、球棍／线棒样式、晶胞框、原子序号、几何氢键、周期性 Wrap 与质量加权质心漂移校正；支持点选／框选、距离／夹角／二面角测量、按元素显隐与局部样式，以及只读 **结构信息** 面板（粒子、类型、晶胞）。
-- **快照与动画导出** — 支持导出高 DPI 的 **PNG**（可选透明背景）、**JPEG**、**PDF** 快照，以及 **GIF／MOV／MP4** 轨迹动画（需 FFmpeg）。独立 App 可将本地或远程结构的导出结果保存到当前电脑。
-- **双语界面与主题** — 内置英文／简体中文切换，支持跟随系统、浅色和深色主题。
+## 从计算目录到单个原子
 
-## 功能预览
+- **大轨迹留在服务器上。** 通过 SSH 打开 Linux 计算目录，自动匹配配套文件。先显示首帧，再按需读取后续帧。对于仍在追加的轨迹，重新打开即可查看新增帧。
+- **并排比较两次计算。** 本地和远程结构可以同屏查看。输入帧号直接跳转，点按 **← / →** 逐帧移动，长按以 2× 倒放或快进。按 **⌥W** 或 **Alt+W** 切换周期折回。
+- **单独突出活性位点。** 用「选择」点选或框选，再框一次即可取消。「显示」自动作用于选中原子，清空选择后调整全部原子。依次选中 2、3、4 个原子可测量距离、夹角和二面角。
+- **查看蛋白质。** 打开 PDB 或 mmCIF，单独查看某条链，在卡通、丝带、Cα 主链与原子视图之间切换，逐帧比较多个构象。[查看蛋白质示例](docs/desktop.md#查看蛋白质)
+- **导出图像和动画。** 从[五种光影](docs/images/lighting.png)中选择合适的效果，导出透明 PNG、JPEG 或 PDF。安装 FFmpeg 后可把指定帧段导出为 GIF、MOV 或 MP4。
 
-> 可左右滑动浏览各项功能，点击任意截图查看大图。
+## 用三帧看一次质子转移
 
-<table>
-  <tr>
-    <td align="center" valign="top">
-      <a href="docs/images/features-inspect-display.png"><img src="docs/images/features-inspect-display.png" alt="原子选择、几何测量与结构信息面板" width="440"></a><br>
-      <strong>原子选择、几何测量与结构信息</strong><br>
-      <sub>实时测量距离、键角与二面角，联动可筛选的粒子、类型与晶胞只读面板。</sub>
-    </td>
-    <td align="center" valign="top">
-      <a href="docs/images/features-split-dark.png"><img src="docs/images/features-split-dark.png" alt="分屏对比与深色主题" width="440"></a><br>
-      <strong>多标签分屏对比与深色主题</strong><br>
-      <sub>并排对比不同轨迹与视角，独立控制相机，自动切换紧凑单行播放栏。</sub>
-    </td>
-    <td align="center" valign="top">
-      <a href="docs/images/features-remote-ssh.png"><img src="docs/images/features-remote-ssh.png" alt="远程 SSH 服务器管理" width="440"></a><br>
-      <strong>远程 SSH 服务器管理</strong><br>
-      <sub>复用本机 OpenSSH 配置，免 <code>sudo</code> 一键部署轻量后端，按需流式读取远端轨迹。</sub>
-    </td>
-    <td align="center" valign="top">
-      <a href="docs/images/features-export.png"><img src="docs/images/features-export.png" alt="高 DPI 快照与动画导出" width="440"></a><br>
-      <strong>高清快照与动画导出</strong><br>
-      <sub>实时预览并导出高 DPI 透明 PNG、JPEG、PDF 快照或 GIF／MOV／MP4 动画。</sub>
-    </td>
-  </tr>
-</table>
+打开[三帧合成轨迹](examples/proton-transfer.extxyz)，勾选 **显示 → 水离子候选**，按两次 **→**。点击右上角的计数即可定位对应原子。
+
+| 第 1 帧 · H₃O⁺ 和 OH⁻ 候选 | 第 2 帧 · 共享氢 | 第 3 帧 · 中性水 |
+| :---: | :---: | :---: |
+| ![粉色和蓝色分别标记水合氢离子和氢氧根候选](docs/images/ion-pair.png) | ![橙色标记两个氧之间的共享氢](docs/images/shared-proton.png) | ![两个位点恢复为中性水](docs/images/neutral-water.png) |
+
+高亮依据 O–H 几何关系，表面吸附的 OH 也可能被选中。分析界面体系时，可以先限定水层中的氧，再查看相邻帧判断是否发生了反应。[判据与局限](docs/desktop.md#定位水离子候选)
 
 ## 快速安装
 
-### macOS 独立 App（Apple Silicon，macOS 12+）
+两个桌面安装包都自带基础运行环境。可以先打开 [water.xyz](examples/water.xyz)，也可以直接拖入计算目录。从 **打开与连接 → 使用教程** 可重看图解。
 
-1. 从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases) 下载 `.dmg` 安装包。
-2. 双击打开 DMG，将 **Atom Lens** 拖入 **Applications**。
-3. 从 Applications 启动 **Atom Lens**，点击 **“打开本地…”** 打开结构文件（可先用 [examples/water.xyz](examples/water.xyz) 体验）。
-4. *（可选）* 如需在 Codex 聊天侧栏使用，在 App 内点击 **“Codex 插件” → “安装到 Codex”**，完成后重新打开聊天即可。
+| 平台 | 安装方法 |
+| --- | --- |
+| macOS 12+ · Apple Silicon | 打开 DMG，将 **Atom Lens** 拖入「应用程序」。Mac 版采用本地 ad-hoc 签名，尚未通过 Apple 公证。 |
+| Windows 10/11 · x64 预览版 | 运行安装程序，从开始菜单打开。仅连接远程服务器时需要 Windows OpenSSH 客户端。 |
 
-> **说明：** macOS 安装包采用 ad-hoc 签名，尚未经过 Apple 公证。首次打开若遇 macOS 安全拦截，请在 Applications 中右键 **Atom Lens** 选择 **“打开”**，或在 **系统设置 → 隐私与安全性** 中允许运行。也可以在终端执行：
->
-> ```sh
-> xattr -dr com.apple.quarantine "/Applications/Atom Lens.app"
-> ```
->
-> 请保留 Applications 中的 **Atom Lens**，其内置了应用运行环境。
+**更新应用**
 
-### Windows 独立 App（Windows 10/11 x64，预览版）
+选择 **打开与连接 → 检查更新… → 安装并重启**。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.2 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
 
-从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases) 下载并运行 Windows x64 安装包，然后从开始菜单启动 **Atom Lens**。用 **Ctrl+O** 打开文件，或从 **打开与连接** 菜单打开本地目录。连接服务器需启用 Windows OpenSSH 客户端并配置密钥或 SSH agent。本地动画导出需将 FFmpeg 加入 PATH。
+<details>
+<summary><strong>连接 Linux 服务器</strong></summary>
 
-桌面版可从 **打开与连接 → 检查更新… → 安装并重启** 原地更新。macOS 的 **Atom Lens** 菜单也有这个入口。如果装的是首次发布的 v0.0.1，请用当前 v0.0.1 安装包覆盖一次，以启用应用内更新。
+选择现有的 OpenSSH 主机别名或填写 `user@host`。服务器需提供 Python 3.9+，并支持密钥或 SSH agent 登录。依次点击 **安装／更新** 和 **连接**，应用会通过 SSH 传输后端，无需 sudo 或服务器访问 GitHub。在浏览器的路径栏粘贴文件或目录的绝对路径，按回车即可打开。
 
-### 远程 Linux 服务器（通过 SSH）
+</details>
 
-1. 在 **Atom Lens** 中打开 **“服务器”**，从已有 SSH 配置选择主机（或新增配置并指定 Python 路径）。
-2. 点击 **“安装／更新”** 通过 SSH 上传后端（服务器需有 Python 3.9+ 且已配置 SSH 密钥／agent 登录）。
-3. 点击 **“连接”** 即可浏览服务器目录并按需读取轨迹。
-4. *（可选）* 如需同时在远程 Codex 聊天中使用，安装时勾选 **“同时安装到服务器的 Codex”**。
+<details>
+<summary><strong>在 Codex 侧栏使用同一套查看器</strong></summary>
 
-### 源码安装（可选／服务器命令行）
+在 Mac 上选择 **打开与连接 → Codex 插件… → 安装到 Codex**，重新打开聊天，试试「用 Atom Lens 打开当前目录的 POSCAR」。旧版提示「重新安装以同步」时重新安装一次。之后本机侧栏会直接加载「应用程序」中的查看器。
+
+如需在远程 Codex 中使用，部署后端时可勾选「同时安装服务器 Codex 插件」。更新该服务器上的后端后，重新打开远程聊天即可加载新版查看器。
+
+</details>
+
+<details>
+<summary><strong>从源码安装插件</strong></summary>
 
 ```sh
 git clone https://github.com/chemcode-tju/atom-lens.git
@@ -100,17 +83,20 @@ cd atom-lens
 python3 install.py
 ```
 
+</details>
+
 ## 支持格式与可选依赖
 
 | 格式／功能 | 额外依赖 |
 | --- | --- |
 | XYZ / extxyz、VASP（`POSCAR` / `CONTCAR` / `XDATCAR`）、ASE `.traj`、LAMMPS 文本 `dump`（含 `data` / input / `log`）、GROMACS `.gro` 与 `.xtc`、CP2K `.xyz` + `.cell` | 无（内置） |
-| CIF、PDB、单独的 LAMMPS `data` | `ase` |
+| PDB 和含原子坐标的 mmCIF（`.pdb`、`.cif`、`.mmcif`，单文件不超过 32 MiB） | 无（内置） |
+| 晶体 CIF、单独的 LAMMPS `data` | `ase` |
 | GROMACS `GRO + TOP/ITP`（或 `XTC + GRO + TOP`） | `MDAnalysis`（标准力场另需 GROMACS 库或 `GMXLIB`） |
 | GROMACS `TRR + TPR` / `XTC + TPR` | `GROMACS`（需兼容生成该 TPR 的版本） |
 | 动画导出（`GIF` / `MOV` / `MP4`） | `FFmpeg` |
 
-可选依赖只需安装在**读取或编码文件的主机**上（远程 SSH 服务器可在 **“服务器”** 面板填写对应 Python 路径；源码／Codex 模式可在激活目标 conda 环境后运行 `python install.py`）。
+请在读取文件或编码动画的主机上安装可选依赖。远程服务器可在设置中指定 Python 路径。从源码安装时，先激活目标环境，再运行 `python install.py`。
 
 ## 详细文档
 
