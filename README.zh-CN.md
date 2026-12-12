@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.2/Atom-Lens-0.0.2-macOS-arm64.dmg"><strong>下载 Mac 版 · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.2/Atom-Lens-0.0.2-Windows-x64-Setup.exe"><strong>下载 Windows 版 · x64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.3/Atom-Lens-0.0.3-macOS-arm64.dmg"><strong>下载 Mac 版 · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.3/Atom-Lens-0.0.3-Windows-x64-Setup.exe"><strong>下载 Windows 版 · x64</strong></a>
 </p>
 <p align="center">
-  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.2">v0.0.2 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
+  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.3">v0.0.3 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
 </p>
 
 <picture>
@@ -35,18 +35,20 @@
 - **查看蛋白质。** 打开 PDB 或 mmCIF，单独查看某条链，在卡通、丝带、Cα 主链与原子视图之间切换，逐帧比较多个构象。[查看蛋白质示例](docs/desktop.md#查看蛋白质)
 - **导出图像和动画。** 从[五种光影](docs/images/lighting.png)中选择合适的效果，导出透明 PNG、JPEG 或 PDF。安装 FFmpeg 后可把指定帧段导出为 GIF、MOV 或 MP4。
 
-## 结构分析预览
+## 结构分析
 
-**把自己的指标直接画在原子上。** 用源码版打开 [41 帧 Cu 样例](examples/property-wave.extxyz)，进入 **显示 → 属性与分析**。按 `charge` 着色，用 `local_order` 调整半径，用 `forces` 画箭头，把 `layer` 筛选为 `upper`。在直方图上拖选数值范围，可以[跟踪同一个原子](docs/images/analysis-charge.png)，也可以逐帧重新筛选。
+**把自己的指标直接画在原子上。** 打开 [41 帧 Cu 样例](examples/property-wave.extxyz)，进入 **显示 → 属性与分析**。按 `charge` 着色，用 `local_order` 调整半径，用 `forces` 画箭头，把 `layer` 筛选为 `upper`。在直方图上拖选数值范围，可以[跟踪同一个原子](docs/images/analysis-charge.png)，也可以逐帧重新筛选。
 
 [![按电荷着色、按局域指标调整大小、叠加力矢量的 Cu 表层](docs/images/analysis-properties.png)](docs/property-analysis.md)
 
-样例是为演示设计的合成数据。下列分析工具和 [Codex MCP 控制](docs/mcp.md)随源码提供，已发布的 v0.0.2 安装包暂未包含这些功能。
+两个桌面安装包均提供分析工具和[新版 MCP 控制](docs/mcp.md)。打开**使用教程 → 跟踪运动，测量表面 → 打开合成示例**，即可跟着 C #37 观察跨晶胞运动，或[计算铜表面的溶剂可及面积](docs/paths-sasa.md)。
 
 | 想看什么 | 怎么操作 |
 | --- | --- |
 | 哪一帧发生了键角变化？ | [按顺序选择 2–4 个原子](docs/property-analysis.md)，绘制距离、夹角或有符号二面角曲线，点击曲线跳转到相应帧。 |
-| 哪些原子发生了移动？ | 叠加并对齐多个结构，显示位移矢量和跨周期的运动轨迹。输入法向量或晶面指数查看截面。 |
+| 吸附物移动到了哪里？ | 用 [Cu 和 CO 合成示例](examples/path-sites.extxyz)选中 C #37，点 **路径**。查看跨胞连续的三维线，点最近邻色带回到相应帧。桌面版可保存 OBJ。 |
+| 哪些表面能被探针接触？ | 在 **分析 → 表面** 选 Cu 和探针半径，[比较有无环境遮挡时的上表面](docs/paths-sasa.md)，查看逐原子贡献和 SASA 时间曲线。 |
+| 哪些原子发生了移动？ | 叠加并对齐多个结构，显示位移矢量。输入法向量或晶面指数查看截面。 |
 | 铜表面哪里发生重构？ | [按配位数着色](docs/images/analysis-copper.png)，点击直方图筛选位点，复制对应原子编号和坐标。 |
 | 金属中心周围有哪些残基？ | [展开 5 Å 邻域](docs/images/analysis-site.png)，联动查看完整残基、附近水分子与序列。 |
 | 哪一帧、哪个原子变化最大？ | [点击 RMSD 或 RMSF 曲线](docs/images/analysis-rmsd.png)跳到对应帧或选中原子。拟合组与统计组可以分开选择。 |
@@ -75,7 +77,7 @@
 
 **更新应用**
 
-选择 **打开与连接 → 检查更新… → 安装并重启**。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.2 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
+选择 **打开与连接 → 检查更新… → 安装并重启**。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.3 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
 <summary><strong>连接 Linux 服务器</strong></summary>

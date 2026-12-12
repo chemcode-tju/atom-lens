@@ -74,8 +74,7 @@
 
   // Split a slab at its mid-plane after cutting through the largest vacuum
   // gap. This works across the fractional origin and with a sheared c vector.
-  function slabSides(frame,indices,axis=2) {
-    const sides=new Int8Array(frame.atoms.length);
+  function slabProjection(frame,indices,axis=2) {
     // Empty GRO boxes are non-periodic, and some XYZ files contain only
     // two lattice vectors. A nonzero slab normal is sufficient in that case.
     let dual=identity[axis];
@@ -102,12 +101,14 @@
     }
     let min=Infinity,max=-Infinity;
     for(const v of values){min=Math.min(min,v);max=Math.max(max,v);}
-    const mid=(min+max)/2;
-    for(let k=0;k<indices.length;k++){
-      const d=values[k]-mid;
-      sides[indices[k]]=Math.abs(d)<1e-8?0:d>0?1:-1;
-    }
-    return sides;
+    const mid=(min+max)/2,norm=Math.hypot(...dual);
+    const offsets=new Float64Array(frame.atoms.length);
+    for(let k=0;k<indices.length;k++)offsets[indices[k]]=(values[k]-mid)/norm;
+    return {normal:dual.map(x=>x/norm),offsets,tolerance:1e-8/norm};
+  }
+  function slabSides(frame,indices,axis=2) {
+    const {offsets,tolerance}=slabProjection(frame,indices,axis);
+    return Int8Array.from(offsets,d=>Math.abs(d)<tolerance?0:d>0?1:-1);
   }
 
   // Stable absolute scale. A given coordination always has the same color
@@ -144,7 +145,7 @@
     }
     return {counts,active,size,bins:new Map([...bins].sort((a,b)=>a[0]-b[0])),total:indices.length};
   }
-  const api={grid,slabSides,coordination,color};
+  const api={grid,slabSides,slabProjection,coordination,color};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.StructureSpatial=api;
 })(typeof window!=='undefined'?window:globalThis);

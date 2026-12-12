@@ -2,9 +2,9 @@
 
 [属性和轨迹指南](property-analysis.md) · [安装与依赖](installation.md) · [MCP 工具定义](../plugin/viewer_schema.py)
 
-插件、桌面应用和无界面查询共用解析、属性、拟合和时间序列代码。以下命令适用于本次源码构建。先让 Codex 使用对应版本的 Atom Lens 插件，旧版插件和已打开的旧会话不会自动增加工具。
+插件、桌面应用和无界面查询共用解析、属性、拟合和时间序列代码。以下命令适用于 Atom Lens v0.0.3 和插件 0.13.5。先让 Codex 使用对应版本的 Atom Lens 插件，旧版插件和已打开的旧会话不会自动增加工具。
 
-本地预览时，在已有改动的仓库根目录运行 `python3 install.py` 可安装这份源码中的插件。安装会更新当前账户的 Codex 插件配置。只想试用桌面分析时，直接打开预览应用即可。如果使用已经安装到「应用程序」的同版 Mac 包，优先从应用内安装，后续更新可共用运行时。
+从源码安装时，在仓库根目录运行 `python3 install.py` 可安装这份源码中的插件。安装会更新当前账户的 Codex 插件配置。只使用桌面分析时，直接打开应用即可。如果使用已经安装到「应用程序」的同版 Mac 包，优先从应用内安装，后续更新可共用运行时。
 
 ## 先选入口
 
@@ -71,13 +71,23 @@
 | `geometry` | 在外层 `selection.indices` 中按测量顺序给出 2、3 或 4 个原子。`periodic` 控制最近镜像。 |
 | `rdf` | `a`、`b`、`rMax`、`bins`。选择限制中心组。检查 `bulk` 后再解读纵轴。 |
 | `rmsd`、`rmsf` | `reference` 或 `referencePath`，统计组 `scope`、拟合组 `align`、`mode`、`pbcMode`。蛋白质 MD 支持 `whole` 重接主链。 |
-| `alignment`、`trails` | 刚体、平移或原始坐标比较。可指定显式原子对 `pairs`。路径选择 1–64 个原子。 |
+| `alignment` | 刚体、平移或原始坐标比较。可指定显式原子对 `pairs`。 |
+| `trails` | 选 1–64 个原子。用 `first`、`last`、`step` 设置帧范围，`periodic` 控制连续展开。`siteElement` 指定最近邻元素。按帧分页返回坐标和最近邻，`lengths` 和 `displacement` 覆盖完整区间。 |
+| `sasa`、`sasaSeries` | 分别返回当前帧的 `area` 和逐原子 `items`，或面积序列 `values`。探针 `probe` 单位 Å，`points` 为每原子采样数。可设 `scope`、`element`、`excludeWater`、`periodic`、`environment` 和 `side`。 |
 | `neighbors`、`section` | 邻居分析给出每个原子的配位数、变化和最多 64 个邻居明细。`section` 接收下文的平面定义，并返回所用坐标系。 |
 | `water`、`contacts`、`volume` | 水离子候选、局部接触、体数据平面平均。`axis` 取 0、1、2 表示 a、b、c。 |
 
+### 跟踪吸附物与溶剂可及表面
+
+下面的 `scene` 片段可传给 `open_structure_path` 或 `control_structure`。对应[合成示例](../examples/path-sites.extxyz)的编号，换文件时先用 `inspect_structure` 核对。
+
+- 跟踪两颗 C 并只保留 Cu 背景，使用 `{"selection":{"indices":[37,39]},"panel":"paths","orientation":"xy","trails":{"periodic":true,"focus":true,"siteElement":"Cu","contextElement":"Cu","trailMode":"growing","colorBy":"atom","radius":0.05}}`。改用 `"trailMode":"full"` 查看完整路径。清空临时选择可保留已画出的线。
+- 只计算 Cu 上表面，使用 `{"panel":"surface","surface":{"element":"Cu","probe":1.4,"points":960,"environment":"isolated","side":"top","axis":2,"periodic":true,"atoms":"target","opacity":0.42}}`。改用 `"environment":"context"` 统计其他原子同时遮挡时的剩余面积。场景中 `atoms` 控制显示范围，隐藏水分子不改变遮挡条件。
+- 用 `analyze_structure` 获取数值。示例参数为 `{"path":"/absolute/path/path-sites.extxyz","analysis":{"kind":"sasaSeries","element":"Cu","side":"top","axis":2,"environment":"context","first":1,"last":61,"step":5}}`。使用挂载会话时用 `session` 代替 `path`，加 `"show":false` 可保留当前界面。面积单位是 Å²。`axis` 是表面法向的索引，`timeAxis` 控制横轴。详见[方法与适用范围](paths-sasa.md)。
+
 ### 控制界面和导出
 
-`control_structure` 只修改传入的场景项。`mapping`、`overlays`、`selection` 在传入时整体替换。传 `"mapping": {}`、`"overlays": []`、`"selection": {"clear": true}`、`"clearSection": true` 或 `"clearTrails": true` 可分别清除。
+`control_structure` 只修改传入的场景项。`mapping`、`overlays`、`selection` 在传入时整体替换。传 `"mapping": {}`、`"overlays": []`、`"selection": {"clear": true}`、`"clearSection": true`、`"clearTrails": true` 或 `"clearSurface": true` 可分别清除。
 
 ```json
 {

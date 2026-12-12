@@ -3,9 +3,9 @@ from __future__ import annotations
 
 # Configuration
 target_architecture = "arm64"
-release_version = "0.0.2"
+release_version = "0.0.3"
 preview_revision = None
-build_revision = 10
+build_revision = 11
 python_download_url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.11.18%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz"
 python_sha256 = "f3e1cd83a7f1d70e58b0d69102c18bd6867d2f973068dc5cbfd5822e445c66df"
 signing_identity = "-"
@@ -107,7 +107,8 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
         "build": build_revision,
     }) + "\n", encoding="utf-8")
     (resources / "examples").mkdir()
-    shutil.copy2(root / "examples/water.xyz", resources / "examples/water.xyz")
+    for sample in ("water.xyz", "path-sites.extxyz"):
+        shutil.copy2(root / "examples" / sample, resources / "examples" / sample)
     run(["xcrun", "clang", "-arch", target_architecture, "-mmacosx-version-min=12.0", "-fobjc-arc", "-fblocks",
          str(root / "native/Desktop.m"), str(root / "native/Installer.m"), str(root / "native/PlaybackPanel.m"),
          "-o", str(contents / "MacOS/AtomLens"),

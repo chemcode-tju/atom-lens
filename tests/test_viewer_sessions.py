@@ -116,6 +116,8 @@ class ViewerSessionTests(unittest.TestCase):
             {"frame": True}, {"frame": 0}, {"frame": 2.5}, {"selection": {"indices": [0]}},
             {"camera": [0] * 9}, {"overlays": [{"frame": 1, "path": demo}]},
             {"wrap": 0}, {"section": {"normal": [1, 2]}}, {"clearTrails": True, "trails": {}},
+            {"surface": {"points": 0}}, {"surface": {"probe": -1}}, {"surface": {}, "clearSurface": True},
+            {"trails": {"trailMode": "wrong"}}, {"trails": {"radius": 0}},
             {"mapping": {"color": {"field": "x", "min": float("nan")}}},
             {"mapping": {"vector": {"field": "f", "scale": -1}}}, {"unknown": True}, {},
         ]
@@ -180,6 +182,24 @@ class DirectQueryTests(unittest.TestCase):
         path = self.query(analysis={"kind": "trails", "first": 2, "last": 4}, selection={"indices": [2]})
         self.assertEqual(path["frames"], geometry["frames"])
         self.assertEqual(len(path["paths"][0]), 3)
+
+    def test_path_sites_and_sasa(self) -> None:
+        selection = {"indices": [1, 2]}
+        track = self.query(selection=selection, analysis={"kind": "trails", "step": 3, "last": 5, "siteElement": "Cu"})
+        self.assertEqual(track["frames"], [1, 4, 5])
+        self.assertEqual(len(track["sites"][0]), 3)
+        self.assertGreaterEqual(track["lengths"][0], track["displacement"][0])
+        self.assertNotEqual(track["sites"][0][0]["atom"], 1)
+        config = {"probe": 1.4, "points": 960, "environment": "context", "side": "top"}
+        single = self.query(frame=3, analysis={"kind": "sasa", **config}, offset=2, limit=3)
+        self.assertEqual((single["total"], single["items"][0]["atom"]), (60, 3))
+        self.assertGreater(single["area"], 0)
+        series = self.query(analysis={"kind": "sasaSeries", "first": 1, "last": 5, "step": 2, **config})
+        self.assertEqual(series["unit"], "Å²")
+        self.assertEqual(series["frames"], [1, 3, 5])
+        self.assertAlmostEqual(single["area"], series["values"][1])
+        with self.assertRaises(ValueError):
+            self.query(analysis={"kind": "sasa", "first": 2})
 
     def test_section_coordinates_are_explicit_for_unwrapped_positions(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

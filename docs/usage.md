@@ -1,6 +1,6 @@
 # Atom Lens 使用手册
 
-[返回 README](../README.md) · [安装与依赖](installation.md) · [结构分析预览与样例](analysis.md)
+[返回 README](../README.md) · [安装与依赖](installation.md) · [结构分析与样例](analysis.md)
 
 ## 打开第一个结构
 

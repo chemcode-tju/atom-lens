@@ -94,6 +94,23 @@ alignment = {"mode": mode, "scope": scope, "periodic": boolean, "match": choice(
 overlay = record({"frame": index, "path": path, "hidden": boolean, **alignment},
                  description="Exactly one reference frame or absolute structure path. Fit the reference onto the current frame. Pairs are one-based.")
 sample = {"first": index, "last": index, "step": index, "periodic": boolean}
+path_options = {
+    "trailMode": choice("full", "growing"), "colorBy": choice("time", "atom"),
+    "radius": number(.01, .5), "focus": {**boolean, "description": "Fit paths and reimage the local periodic substrate around the tracked atoms."},
+    "contextElement": {**text, "description": "Show only this element plus tracked atoms, * for all, or none for tracked atoms only."},
+    "siteElement": {**text, "description": "Report the nearest atom of this element per sampled point, e.g. Cu. This is not a bonding criterion."},
+}
+surface_options = {
+    "probe": {**number(0, 10), "description": "Probe radius in Å. Defaults to 1.4."},
+    "points": {**number(32, 16384, True), "description": "Golden spiral samples per atom. Defaults to 960."},
+    "environment": {**choice("isolated", "context"), "description": "Occlusion by target only or by all real atoms."},
+    "element": text, "excludeWater": boolean,
+    "side": {**choice("all", "top", "bottom"), "description": "Restrict SASA probe centers to a side of the target midplane normal to the specified reciprocal axis."},
+}
+surface = record({
+    **surface_options, "scope": scope, "periodic": boolean, "axis": number(0, 2, True), "opacity": number(.05, 1),
+    "atoms": choice("all", "target", "none"), "shell": boolean, "wireframe": boolean,
+}, description="Solvent-accessible surface. Uses Alvarez vdW radii plus probe. Scope defaults to all. Use scope=selected to pin a selection.")
 dpi = {**number(96, 600, True), "enum": [96, 150, 300, 600]}
 export_settings = record({
     "format": choice("png", "jpeg", "pdf", "mp4", "mov", "gif"), "dpi": dpi,
@@ -102,7 +119,7 @@ export_settings = record({
     "first": index, "last": index, "step": index, "fps": number(1, 120, True)
 }, description="Prefill an export dialog for user review. Images use dpi/crop/transparent. Movies use edge/first/last/step/fps/freeze. No file is saved.")
 query = record({
-    "kind": choice("property", "geometry", "rdf", "rmsd", "rmsf", "trails", "neighbors", "alignment", "section", "water", "volume", "contacts"),
+    "kind": choice("property", "geometry", "rdf", "rmsd", "rmsf", "trails", "sasa", "sasaSeries", "neighbors", "alignment", "section", "water", "volume", "contacts"),
     "field": field, "op": choice("mean", "min", "max", "sum", "rms", "count"),
     "category": {**text, "description": "Count atoms with this exact string value per frame. For categorical fields, use op=count."},
     "filter": filter_rule, "timeAxis": choice("time", "frame"), "reference": index,
@@ -113,13 +130,14 @@ query = record({
     "a": text, "b": text, "bins": number(1, 4096, True), "rMax": cutoff, "section": section,
     "coordinateSpace": {**choice("source", "wrapped", "display"),
                         "description": "Section only. Defaults to display for mounted sessions (including Wrap and drift correction) and source for paths. Use wrapped for cell-wrapped source coordinates."},
-    "channel": index, "axis": number(0, 2, True), **sample, **neighbors,
+    "channel": index, "axis": number(0, 2, True), **sample, **neighbors, **path_options, **surface_options,
 }, "kind", description="Geometry uses 2–4 ordered atoms. Frame ranges inclusive. RDF uses a/b element symbols, radius in Å. channel is 1-based. axis 0/1/2 is a/b/c.")
 style = {"style": choice("sphere", "stick", "ballstick", "cartoon", "ribbon", "trace"),
          "palette": choice("jmol", "rasmol", "vesta"), "scale": number(.05, 5), "labels": boolean}
 scene = record({
     "frame": index, "selection": selection, "mapping": mapping, "section": section, "clearSection": boolean,
-    "overlays": array(overlay, 8), "trails": record(sample), "clearTrails": boolean, **style,
+    "overlays": array(overlay, 8), "trails": record({**sample, **path_options}), "clearTrails": boolean, **style,
+    "surface": surface, "clearSurface": boolean,
     "selectedStyle": record({**style, "visible": boolean}), "resetStyles": boolean, "hiddenElements": array(text, 118),
     "layout": choice("single", "dual", "quad"), "orientation": choice("xy", "xz", "yz", "bottom", "right", "back", "perspective", "section"),
     "light": choice("studio", "matte", "gloss", "side", "depth"), "fit": boolean, "focus": boolean,
@@ -137,7 +155,7 @@ scene = record({
                       "view": choice("slice", "mean")}),
     "playback": record({"play": boolean, "speed": {**positive, "enum": [.25, .5, 1, 2, 5, 10, 20]},
                         "fps": number(1, 120, True), "step": number(1, 10000, True), "loop": boolean}),
-    "panel": choice("map", "plot", "compare", "slice", "particles", "types", "cell", "sequence", "coordination",
+    "panel": choice("map", "plot", "compare", "slice", "paths", "surface", "particles", "types", "cell", "sequence", "coordination",
                     "ions", "metrics", "volume", "closed"),
     "exportDialog": choice("image", "animation"), "exportSettings": export_settings,
 }, description="Scene patch. Frame, atom, pane and reference indices are one-based. Style applies globally, selectedStyle only to the selection. Paths must be user-authorized.")
@@ -157,7 +175,7 @@ tools = [
                "Discover fields, cell, atom IDs, protein chains and a bounded property sample. Use either a path (headless) or a viewer session. Selections and fields are optional. Atom indices are one-based.",
                record({**target, "fields": array(field, 16), "fieldOffset": count, "indexAll": boolean})),
     descriptor("analyze_structure", "Analyze a structure or trajectory",
-               "Calculate a property series, geometry, coordination changes, RDF, RMSD/F, contacts or trails. Supply path for a direct result or session for a live plot. Poll get_structure_state with the returned ticket. Use offset/limit for more samples.",
+               "Calculate a property series, geometry, coordination changes, RDF, RMSD/F, contacts, 3D trails, sasa (per-atom and total Å²) or sasaSeries (total vs time). Supply path for a direct result or session for a live plot. Poll get_structure_state with the returned ticket. Use offset/limit for more samples.",
                record({**target, "analysis": query, "show": boolean}, "analysis"), edits_view=True),
     descriptor("control_structure", "Control an open Atom Lens viewer",
                "Apply a typed view patch to a specific live session. Replaces supplied selection, mapping, layers or slice. Opens export dialogs only. Check the ticket with get_structure_state before claiming success.",

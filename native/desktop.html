@@ -299,7 +299,33 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
    <h2>把原子属性画在结构上</h2>
    <p>打开「显示 → 属性与分析」。用 charge 着色，用 forces 画箭头。自定义的 extxyz 列也会出现在列表里。</p>
    <p>在分布图上拖选范围，双击清除。查看「曲线」时，选「已选原子」跟踪同一组原子，选「按筛选条件」逐帧重新筛选。</p>
-   <p>在「叠加」中对齐参考结构或画运动轨迹。在「切片」中输入法向量或晶面指数，查看截面。</p>
+   <p>在「叠加」中对齐参考结构。在「切片」中输入法向量或晶面指数，查看截面。</p>
+  </article>
+  <article id="guide-paths" hidden>
+   <div class="guide-art" aria-hidden="true">
+    <svg viewBox="0 0 400 146" fill="none" stroke-linecap="round" stroke-linejoin="round">
+     <defs>
+      <linearGradient id="motion-scale"><stop stop-color="#6651d9"/><stop offset=".43" stop-color="#09afa6"/><stop offset=".72" stop-color="#94c951"/><stop offset="1" stop-color="#e85832"/></linearGradient>
+      <radialGradient id="motion-cu" cx=".3" cy=".25" r=".86"><stop stop-color="#f5c68a"/><stop offset=".72" stop-color="#bc7136"/><stop offset="1" stop-color="#74391f"/></radialGradient>
+     </defs>
+     <g fill="url(#motion-cu)">
+      <circle cx="49" cy="90" r="15"/><circle cx="85" cy="90" r="15"/><circle cx="121" cy="90" r="15"/><circle cx="157" cy="90" r="15"/>
+      <circle cx="67" cy="115" r="15"/><circle cx="103" cy="115" r="15"/><circle cx="139" cy="115" r="15"/>
+      <circle cx="261" cy="90" r="16"/><circle cx="297" cy="90" r="16"/><circle cx="333" cy="90" r="16"/>
+      <circle cx="279" cy="63" r="16"/><circle cx="315" cy="63" r="16"/><circle cx="297" cy="36" r="16"/>
+     </g>
+     <path d="M45 61 57 66 68 43 62 39 72 47 77 38 90 49 98 40 103 56 117 59 128 42 123 38 139 31 153 47" stroke="url(#motion-scale)" stroke-width="4"/>
+     <circle cx="45" cy="61" r="4" fill="#6651d9"/><circle cx="153" cy="47" r="8" fill="#e85832"/>
+     <path d="M200 24v98" stroke="currentColor" opacity=".14"/>
+     <path d="M249 57a28 28 0 0 1 19-21 29 29 0 0 1 58 0 28 28 0 0 1 19 21c26 11 21 62-11 62h-74c-32 0-37-51-11-62Z" fill="#19ada9" fill-opacity=".24" stroke="#1eaaa3" stroke-width="2"/>
+     <circle cx="335" cy="25" r="13" stroke="#1eaaa3" stroke-width="1.5" stroke-dasharray="3 3"/>
+     <circle cx="335" cy="25" r="2.5" fill="#1eaaa3"/>
+    </svg>
+   </div>
+   <h2>跟踪运动，测量表面</h2>
+   <p>选中一个或多个原子，点击「路径」。取消选择后，线条仍会保留。选择「截至当前帧」可随播放逐步画出路径。</p>
+   <p>将「最近邻」设为 Cu，点击色带跳到对应帧。聚焦路径可查看边界附近的周期镜像。</p>
+   <p>进入「分析 → 表面」，选择分析对象和探针半径。仅分析基底时可选 Cu；需要考虑水和吸附物时，切换到「全体系遮挡」。</p>
   </article>
   <article id="guide-keys" hidden>
    <h2>常用快捷键</h2>
@@ -347,7 +373,7 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
    <ol><li>先在终端确认可以用 SSH 密钥登录。服务器需要 Python 3.9 或更高版本。</li><li>打开“服务器”，选择 SSH 别名或填写 user@host，点击“检查环境”。</li><li>首次使用先点“安装／更新”，完成后点“连接”。需要 Codex 插件时，可在高级设置中勾选。</li></ol>
   </article>
  </div>
- <footer><button id="guide-codex-install" hidden>安装到 Codex</button><button id="guide-servers" hidden>配置服务器</button><span class="spacer"></span><button id="guide-back">上一步</button><button id="guide-next" class="primary">下一步</button></footer>
+ <footer><button id="guide-path-example" hidden>打开合成示例</button><button id="guide-codex-install" hidden>安装到 Codex</button><button id="guide-servers" hidden>配置服务器</button><span class="spacer"></span><button id="guide-back">上一步</button><button id="guide-next" class="primary">下一步</button></footer>
 </dialog>
 <dialog id="update-dialog" aria-labelledby="update-title">
  <h2 id="update-title">检查更新</h2>
@@ -480,6 +506,7 @@ function showGuideStep(index){
  $('guide-count').textContent=(index+1)+' / '+steps.length;
  $('guide-back').hidden=index===0;
  $('guide-servers').hidden=!last;
+ $('guide-path-example').hidden=steps[index].id!=='guide-paths';
  $('guide-codex-install').hidden=!!windowsBridge||steps[index].id!=='guide-codex';
  $('guide-codex-local').hidden=!!windowsBridge;
  $('guide-codex-remote').hidden=!windowsBridge;
@@ -501,6 +528,13 @@ $('guide-back').onclick=()=>showGuideStep(guideStep-1);
 $('guide-skip').onclick=()=>$('guide').close();
 $('guide-codex-install').onclick=()=>native('installCodex').catch(showError);
 $('guide-servers').onclick=()=>{$('guide').close();window.atomLensShowServers();};
+$('guide-path-example').onclick=async()=>{
+ $('guide').close();
+ try{
+  const {path}=await api('path-example');
+  await openFile(path,[],localSession(),()=>true,{pathExample:true});
+ }catch(error){showError(error);}
+};
 $('guide').addEventListener('close',()=>api('guide',{dismiss:true}).catch(showError));
 function dataOption(label,value){const option=new Option(label,value);option.setAttribute('data-no-i18n','');return option;}
 function connectionLabel(connection=currentConnection()){
@@ -902,13 +936,14 @@ function addStructure(session,label,path,method,params){
 function addDropped(files,session){
  addStructure(session,files[0].name,null,'atomlens/import',{files});
 }
-async function openFile(path,companions,session,stillWanted=()=>true){
+async function openFile(path,companions,session,stillWanted=()=>true,{pathExample=false}={}){
  allowStartupFocus=false;
  const result=await rpc('tools/call',{name:'open_structure_path',arguments:{path,companions}},session);
  if(result.isError)throw Error(result.content?.find(item=>item.text)?.text||'打开失败');
  const {file,choices,directory}=result.structuredContent||{};
  if(!file&&!choices?.length)throw Error('未返回结构文件');
  if(!connectionFor(session)||!stillWanted())return result;
+ if(pathExample&&file)result.structuredContent.pathExample=true;
  const displayPath=file?.path||directory||path;
  addStructure(session,file?.name||displayPath.split(/[\\/]/).filter(Boolean).at(-1)||displayPath,displayPath,'ui/notifications/tool-result',result);
  $('notice').textContent='';
@@ -968,7 +1003,17 @@ window.addEventListener('message',async event=>{
  let response;
  try{
   let result;
-  if(message.method==='ui/initialize')result={protocolVersion:'2026-01-26',hostInfo:{name:'Atom Lens Desktop',version:'__ATOM_LENS_VERSION__'},hostCapabilities:{atomLensConcurrentIndex:connectionFor(session)?.concurrentIndex,atomLensTabs:true,atomLensShareTab:true},hostContext:{displayMode:'fullscreen',atomLensLanguage:StructureI18n.language}};
+  if(message.method==='ui/initialize')result={protocolVersion:'2026-01-26',hostInfo:{name:'Atom Lens Desktop',version:'__ATOM_LENS_VERSION__'},hostCapabilities:{atomLensConcurrentIndex:connectionFor(session)?.concurrentIndex,atomLensTabs:true,atomLensShareTab:true,atomLensSavePaths:!!(macBridge||windowsBridge)},hostContext:{displayMode:'fullscreen',atomLensLanguage:StructureI18n.language}};
+  else if(message.method==='atomlens/save-paths'){
+   const obj=message.params?.text;
+   if(context!==activeViewer()||typeof obj!=='string'||obj.length>1048576)throw Error('无效的路径数据');
+   const [header,...lines]=obj.trimEnd().split('\n');
+   if(!/^# Atom Lens \| 3D paths in angstrom \| frames \d+-\d+$/.test(header)||
+      !lines.length||lines.length>5000||lines.some(line=>!/^o atom_[1-9]\d*$/.test(line)&&
+       !/^l(?: [1-9]\d*){2,}$/.test(line)&&!/^v(?: -?\d+(?:\.\d+)?(?:e[+-]?\d+)?){3}$/.test(line)))
+     throw Error('无效的路径数据');
+   result=await native('saveAtomPaths',{text:obj});
+  }
   else if(message.method==='atomlens/share-tab'){
    if(context.shared)await api('unshare-tab',{session:context.shared});
    result=await api('share-tab',{});

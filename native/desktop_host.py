@@ -206,6 +206,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 result = self.server.preferences.update(playerPinned=request.get("pinned"))
             elif route == "appearance":
                 result = self.server.preferences.update(mode=request.get("mode"), fontSize=request.get("fontSize"))
+            elif route == "path-example":
+                result = {"path": str(root / "examples/path-sites.extxyz")}
             elif route == "guide":
                 marker = self.server.profiles.path.with_name("intro-v1.seen")
                 if request.get("dismiss") is True:

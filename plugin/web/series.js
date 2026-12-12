@@ -10,6 +10,8 @@
   const metrics=node?require('./metrics.js'):root.StructureMetrics;
   const geometry=node?require('./geometry.js'):root.StructureGeometry;
   const spatial=node?require('./spatial.js'):root.StructureSpatial;
+  const sasa=node?require('./sasa.js'):root.StructureSASA;
+  const paths=node?require('./paths.js'):root.StructurePaths;
   const finite=Number.isFinite;
 
   function range(store,spec){
@@ -119,39 +121,13 @@
     }
   }
 
-  class Trail {
-    constructor(source,selected,total){
-      if(!selected.length||selected.length>64)throw Error('轨迹线需要选择 1–64 个原子');
-      if(total<2)throw Error('轨迹线至少需要两帧');
-      this.selected=selected.slice();this.source=source;
-      this.stride=Math.max(1,Math.ceil((total-1)*selected.length/4000));
-      this.frames=[];this.points=selected.map(()=>[]);
-    }
-    add(frame,ids,periodic,index,keep){
-      const image=fields.image(frame,periodic);
-      const current=ids.map(i=>metrics.position(frame,i));
-      if(this.previous){
-        for(let i=0;i<ids.length;i++){
-          const d=image(layers.sub(current[i],this.previous[i]));
-          for(let k=0;k<3;k++)this.unwrapped[i][k]+=d[k];
-        }
-      }else this.unwrapped=current.map(p=>p.slice());
-      this.previous=current;
-      if(!keep)return;
-      this.frames.push(index);
-      this.points.forEach((p,i)=>p.push(this.unwrapped[i].slice()));
-    }
-    result(){
-      const {selected,source,stride,frames,points}=this;
-      return {kind:'trails',selected,source,stride,frames,points};
-    }
-  }
   const geometryLabels=['','','距离','夹角','二面角'];
   async function analyze(store,source,selected,spec,hooks={}){
     const {kind='property',field,scope='all',category,op=category!=null?'count':'mean',periodic=fields.periodic(source)}=spec;
     const {first,last,step,count}=range(store,spec);
+    const pathCount=count+Number((last-first)%step!==0);
     const isMetric=kind==='rmsd'||kind==='rmsf';
-    if(!['property','geometry','trails','rdf','rmsd','rmsf'].includes(kind))throw Error('不支持的分析类型');
+    if(!['property','geometry','trails','rdf','rmsd','rmsf','sasaSeries'].includes(kind))throw Error('不支持的分析类型');
     if(kind==='geometry'&&!(selected.length>=2&&selected.length<=4))throw Error('请按顺序选择 2–4 个原子');
     const atomScope=['geometry','trails'].includes(kind)?'selected':scope;
     const subset=atomScope==='all'&&!isMetric?null:metrics.scope(source,atomScope,selected);
@@ -159,7 +135,7 @@
     const idMap=subset?metrics.idMap(source.atoms):null;
     const mapTo=frame=>subset?metrics.correspondence(source,frame,subset,idMap):null;
     const radial=kind==='rdf'?new Radial(source,spec):null;
-    const trail=kind==='trails'?new Trail(source,subset,count):null;
+    const trail=kind==='trails'?new paths.Trail(source,subset,pathCount,{...spec,periodic}):null;
     const needsRef=isMetric||[field,spec.filter?.field].some(key=>/^@(displacement|gained|lost|deltaCN)(:|$)/.test(key));
     let reference=hooks.reference,metric,measure,align;
     if(needsRef&&!reference){
@@ -178,8 +154,10 @@
     const frames=[],values=[],times=[];
     let lastYield=Date.now(),definition,filterDefinition;
     const changed=(a,b)=>a&&['width','source','type','unit'].some(k=>a[k]!==b[k]);
-    const increment=trail&&periodic?1:step;
-    const end=first+(count-1)*step;
+    // Path lengths and changes of periodic image are evaluated at file
+    // resolution. Always keep the requested endpoint, even off-stride.
+    const increment=trail?1:step;
+    const end=trail?last:first+(count-1)*step;
     const read=store.seriesReader?.(end,increment)??(i=>store.get(i));
     for(let index=first;index<=end;index+=increment){
       hooks.frame?.(index);
@@ -190,11 +168,15 @@
       if(trail){
         // Walk even unsampled frames before decimation. A sampled jump of
         // several cells otherwise changes the direction of the trajectory.
-        trail.add(frame,ids,periodic,index,(index-first)%(step*trail.stride)===0||index===end);
+        const keep=(index-first)%(step*trail.stride)===0||index===end;
+        trail.add(frame,ids,index,keep,keep?timeOf(frame):null);
       }else if(radial)radial.add(frame,ids);
       else{
         let value=NaN;
-        if(metric)value=metric.add(frame);
+        if(kind==='sasaSeries'){
+          const options={...spec,periodic,scope:ids?'selected':'all'};
+          value=sasa.analyze(frame,options,ids??[]).total;unit='Å²';label='SASA';
+        }else if(metric)value=metric.add(frame);
         else if(kind==='geometry')value=selection.measurement(frame.atoms,ids,fields.image(frame,periodic));
         else if(fields.describe(frame,field)&&(!spec.filter?.field||fields.describe(frame,spec.filter.field))){
           const context={reference,periodic,cutoff:spec.cutoff,neighbor:spec.neighbor};
@@ -217,7 +199,8 @@
         frames.push(index);values.push(finite(value)?value:null);times.push(timeOf(frame));
       }
       if(Date.now()-lastYield>35||index===end){
-        hooks.progress?.(Math.floor((index-first)/step)+1,count);
+        if(trail)hooks.progress?.(index-first+1,end-first+1);
+        else hooks.progress?.(Math.floor((index-first)/step)+1,count);
         if(index!==end)await new Promise(resolve=>setTimeout(resolve,0));
         lastYield=Date.now();
       }
@@ -225,7 +208,7 @@
     if(trail)return trail.result();
     if(radial)return radial.result();
     if(!values.some(finite))throw Error('没有有效数据点');
-    const timed=spec.axis!=='frame'&&times.every(({time,unit},k)=>finite(time)&&unit===times[0].unit&&(!k||time>times[k-1].time));
+    const timed=(spec.timeAxis??spec.axis)!=='frame'&&times.every(({time,unit},k)=>finite(time)&&unit===times[0].unit&&(!k||time>times[k-1].time));
     let metricsResult;
     if(metric){
       const model=store.source?.modelNumbers;

@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.2/Atom-Lens-0.0.2-macOS-arm64.dmg"><strong>Download for Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.2/Atom-Lens-0.0.2-Windows-x64-Setup.exe"><strong>Download for Windows · x64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.3/Atom-Lens-0.0.3-macOS-arm64.dmg"><strong>Download for Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.3/Atom-Lens-0.0.3-Windows-x64-Setup.exe"><strong>Download for Windows · x64</strong></a>
 </p>
 <p align="center">
-  <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.2">v0.0.2 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
+  <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.3">v0.0.3 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
 </p>
 
 <picture>
@@ -35,18 +35,20 @@
 - **Inspect proteins.** Isolate a chain, switch between cartoon, ribbon, Cα trace and atomic views, or step through models in PDB and mmCIF files. [See the protein view](docs/images/protein-4hhb.png)
 - **Export the view.** Choose from [five lighting presets](docs/images/lighting.png). Save a transparent PNG, JPEG or PDF, or encode a frame range as GIF, MOV or MP4 with FFmpeg.
 
-## Analysis preview
+## Structure analysis
 
-**Bring your own atom properties.** Open the [41-frame Cu demo](examples/property-wave.extxyz) in the source build, then choose **Display → Properties & analysis**. Set color to `charge`, size to `local_order`, arrows to `forces` and filter `layer` to `upper`. Drag across the histogram to narrow the range. [Track one atom over time](docs/images/analysis-charge.png) or reapply a filter at every frame.
+**Bring your own atom properties.** Open the [41-frame Cu demo](examples/property-wave.extxyz), then choose **Display → Properties & analysis**. Set color to `charge`, size to `local_order`, arrows to `forces` and filter `layer` to `upper`. Drag across the histogram to narrow the range. [Track one atom over time](docs/images/analysis-charge.png) or reapply a filter at every frame.
 
 [![A Cu layer colored by charge, sized by a custom property and annotated with force vectors](docs/images/analysis-properties.png)](docs/property-analysis.md)
 
-The synthetic demo illustrates the display controls. The analysis tools below and the [new MCP controls](docs/mcp.md) are in the source build, ahead of the v0.0.2 downloads.
+Both installers include the analysis tools and [MCP controls](docs/mcp.md). Open the motion and surface tutorial to follow C #37 across a periodic boundary in a synthetic trajectory, or [measure the solvent-accessible area of the copper slab](docs/paths-sasa.md).
 
 | Question | Try this |
 | --- | --- |
 | When did a bond angle change? | [Select 2–4 atoms in order](docs/property-analysis.md), plot distance, angle or signed dihedral and click the curve to revisit a frame. |
-| Which atoms moved? | Align reference structures, map displacement or draw periodic motion paths. Cut the view with a plane normal or Miller indices. |
+| Where did the adsorbate go? | Open the [Cu + CO example](examples/path-sites.extxyz), select C #37 and click **Paths**. Follow the 3D line across cell edges, click a nearest-Cu change to revisit a frame, or save the line as OBJ on desktop. |
+| How much surface is accessible? | In **Analysis → Surface**, choose Cu and a probe radius. Compare the [upper face with and without surrounding atoms](docs/paths-sasa.md), inspect per-atom areas and plot SASA over time. |
+| Which atoms moved? | Align reference structures, map displacement and cut the view with a plane normal or Miller indices. |
 | Where did the surface reconstruct? | [Color Cu by coordination](docs/images/analysis-copper.png), then click a histogram bar to isolate one group or copy its atom IDs and coordinates. |
 | What surrounds a metal center? | [Open a 5 Å neighborhood](docs/images/analysis-site.png) with complete residues, nearby waters and a linked sequence. |
 | Which frame or atom moved most? | [Click an RMSD or RMSF plot](docs/images/analysis-rmsd.png) to jump to a frame or select an atom. Fit and measure different groups. |
@@ -75,7 +77,7 @@ Both installers include the runtime for basic viewing. Open [water.xyz](examples
 
 **Updating**
 
-Choose **Open & Connect → Check for Updates… → Install and Restart**. If your build only offers a download, install v0.0.2 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
+Choose **Open & Connect → Check for Updates… → Install and Restart**. If your build only offers a download, install v0.0.3 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
 <summary><strong>Connect a Linux server</strong></summary>

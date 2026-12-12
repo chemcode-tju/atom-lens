@@ -215,6 +215,9 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual(post("state", {})["preferences"], {})
                 finally:
                     release.set()
+            sample = Path(post("path-example", {})["path"])
+            self.assertEqual(sample, root / "examples/path-sites.extxyz")
+            self.assertTrue(sample.is_file())
             self.assertFalse(post("guide", {})["seen"])
             self.assertTrue(post("guide", {"dismiss": True})["seen"])
             self.assertTrue(post("guide", {})["seen"])

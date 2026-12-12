@@ -101,7 +101,7 @@ async function choosePaths(action, directory) {
 }
 
 function registerBridge(preferences) {
-  ipcMain.handle('atomlens:native', (event, action, params = {}) => {
+  ipcMain.handle('atomlens:native', async (event, action, params = {}) => {
     const contents = window?.webContents;
     if (!contents || event.sender !== contents || event.senderFrame !== contents.mainFrame ||
         event.senderFrame.url !== baseURL) throw new Error('Invalid Atom Lens window.');
@@ -122,6 +122,18 @@ function registerBridge(preferences) {
       case 'openFolder':
       case 'chooseDirectory':
         return choosePaths(action, params.directory);
+      case 'saveAtomPaths': {
+        const text = params.text;
+        if (typeof text !== 'string' || text.length > 1048576 ||
+            !text.startsWith('# Atom Lens | 3D paths in angstrom | frames ')) throw new Error('Invalid path data');
+        const choice = await dialog.showSaveDialog(window, {
+          defaultPath: 'Atom Lens Paths.obj', filters: [{name: 'Wavefront OBJ', extensions: ['obj']}],
+        });
+        if (choice.canceled || !choice.filePath) return {saved: false};
+        if (path.extname(choice.filePath).toLowerCase() !== '.obj') throw new Error('Use the .obj extension');
+        await fs.promises.writeFile(choice.filePath, text, 'utf8');
+        return {saved: true};
+      }
       case 'readLanguage':
         return {language};
       case 'setLanguage':

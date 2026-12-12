@@ -4,7 +4,7 @@
   'use strict';
   const $=id=>document.getElementById(id), el=id=>$('lab-'+id);
   const {ui,fmt,hex}=StructureLabCharts,fields=StructureFields;
-  const pages=['map','plot','compare','slice'];
+  const pages=['map','plot','paths','surface','compare','slice'];
   const keys=['color','size','vector','filter'];
   const on=(id,event,fn)=>el(id).addEventListener(event,fn);
   const val=id=>el(id).value;
@@ -101,7 +101,8 @@
         set('scope',this.app.selection.length?'selected':filter&&!picked?'filter':'all');
         el('pbc').checked=fields.periodic(this.app.frame);this.open('plot');this.run();
       });
-      on('legend','click',()=>this.open('map'));
+      on('legend','click',e=>this.open(e.target.closest('[data-page]')?.dataset.page||
+        (this.data?.legend?'map':this.trail?'paths':this.surface?'surface':'map')));
       $('plot-selection').onclick=()=>{
         const n=this.app.selection.length;
         this.ensure();
@@ -143,7 +144,6 @@
       for(const id of ['fit','group','image','match'])on(id,'change',()=>{
         if(id==='match'&&val(id)==='none'){set('fit','raw');el('image').checked=false;}
         if(id==='fit'&&val(id)!=='raw'&&val('match')==='none')set('match','identity');
-        if(id==='image')this.trail=null;
         if(this.overlays.length)this.guard(()=>this.realign());else this.draw();
       });
       on('add','click',()=>this.guard(()=>this.addFrame(num('ref'))));
@@ -158,15 +158,7 @@
         if(!off&&!this.overlays.length)await this.addFrame(num('ref'));
         set('vector',off?'':'@displacement');set('scale','');set('every',1);this.changed();
       }));
-      on('trails','click',()=>{
-        if(this.busy){this.cancel();return;}
-        if(this.trail){this.trail=null;this.changed();return;}
-        this.run({kind:'trails',first:num('from'),last:num('to'),step:num('stride'),periodic:checked('image')});
-      });
-      for(const id of ['from','to','stride'])on(id,'change',()=>{
-        if(this.busy==='trails')this.cancel();
-        if(this.trail){this.trail=null;this.changed();}
-      });
+      this.motion=new StructureMotionSurface(this);
       for(const id of ['enabled','basis','side','nx','ny','nz','offset','width','guide'])
         on(id,'change',()=>{if(id!=='enabled')el('enabled').checked=true;this.changed();});
       on('shift','input',()=>{
@@ -206,7 +198,8 @@
       this.draw();
     }
     clear(){
-      this.cancel(false);this.first=this.trail=this.result=this.hover=this.points=this.schema=this.plotContext=null;
+      this.motion.clear();
+      this.cancel(false);this.first=this.surface=this.trail=this.result=this.hover=this.points=this.schema=this.plotContext=null;
       this.clearCategories();
       this.overlays=[];this.warning='';this.fallback=null;this.classScales=new Map();this.countSource=null;
       el('legend').hidden=$('plot-selection').hidden=true;
@@ -230,6 +223,7 @@
       const symbols=new Set();
       for(const atom of frame.atoms)if(!atom.virtual)symbols.add(atom.elem);
       const elements=[...symbols].sort().map(s=>[s,s]);
+      this.motion.setup(frame,elements,pbc);
       for(const id of ['a','b','neighbor']){options(el(id),[['*','全部元素'],...elements]);set(id,'*');}
       let limit;
       // An invalid or degenerate cell must not block ordinary Cartesian viewing.
@@ -251,6 +245,7 @@
     }
     selectionInfo(){
       const n=this.app.selection.length;
+      this.motion.selection();
       $('plot-selection').hidden=!(this.store?.count>1&&n);
       $('plot-selection').title=n>=2&&n<=4?'测量曲线':'绘制属性曲线';
       $('plot-selection').setAttribute('aria-label',$('plot-selection').title);
@@ -266,7 +261,7 @@
     bindPlot(spec){
       const keys=[spec.field,spec.filter?.field];
       this.plotContext={
-        selected:spec.kind==='geometry'||spec.scope==='selected'?this.selectionKey():null,
+        selected:spec.kind!=='sasaSeries'&&(spec.kind==='geometry'||spec.scope==='selected')?this.selectionKey():null,
         filter:spec.filter?JSON.stringify(this.mapping().filter):null,
         cn:keys.some(cnKey)?[num('cutoff'),val('neighbor')]:null,
         reference:keys.some(relative)?this.overlays[0]||this.first:null
@@ -357,12 +352,12 @@
       set('side',section.mode||'slab');el('guide').checked=section.guide!==false;this.origin=section.origin||'center';
     }
     settings(){
-      if(!this.store||!(this.trail||this.overlays.length||checked('enabled')||keys.some(k=>val(k))))return null;
+      if(!this.store||!(this.trail||this.surface||this.overlays.length||checked('enabled')||keys.some(k=>val(k))))return null;
       const color=val('color');
       if(color&&fields.describe(this.app.frame,color)?.category&&!this.classScales.has(color))
         this.classScales.set(color,new Map());
       return {index:this.app.index,mapping:this.mapping(),classColors:this.classScales.get(color),section:checked('enabled')?this.section():null,
-        overlays:this.overlays.slice(),reference:this.first,trail:this.trail};
+        overlays:this.overlays.slice(),reference:this.first,trail:this.trail,surface:this.surface};
     }
     pick(key){
       const mask=key==='section'?this.data?.section?.mask:this.data?.mask;
@@ -433,17 +428,11 @@
       }
       el('layers').replaceChildren(...rows);
       note('ref-stat',this.overlays.length>1?'首个结构用于位移和邻居变化':'');
-      note('trail-info',this.busy==='trails'?this.progress:this.trail?
-        this.trail.selected.length+' '+ui('个原子')+' · '+this.trail.frames.length+' '+ui('个采样点'):
-        this.app.selection.length?ui('已选原子')+' · '+this.app.selection.length:ui('选中原子后可绘制轨迹线'));
       el('clear-ref').disabled=!this.overlays.length;
       el('image').disabled=!fields.periodic(this.app.frame)||val('match')==='none';
       el('delta').disabled=val('match')==='none';
       el('group').disabled=val('match')==='none';
       active('delta',val('vector')==='@displacement');
-      active('trails',this.trail);
-      el('trails').disabled=this.store.count<2||!!(this.busy&&this.busy!=='trails');
-      note('trails',ui(this.busy==='trails'?'取消':this.trail?'移除轨迹线':'轨迹线'));
     }
     bindHistogram(){
       const canvas=el('hist'),brush=el('brush');
@@ -501,6 +490,7 @@
     spec(){
       const m=this.mapping(),kind=val('kind');
       const spec={kind,periodic:checked('pbc'),first:num('first'),last:num('last'),step:num('step')};
+      if(kind==='sasaSeries')return {...spec,...this.motion.surfaceSpec()};
       if(kind==='rdf')return {...spec,a:val('a'),b:val('b'),bins:num('bins'),rMax:num('rmax'),
         scope:checked('selected-centers')?'selected':'all'};
       if(kind==='property'){
@@ -516,7 +506,7 @@
       return spec;
     }
     cancel(refresh=true){
-      this.generation++;this.busy=null;this.progress='';
+      this.generation++;this.busy=null;this.progress='';this.motion.selection();
       if(refresh&&this.visible()&&this.store&&this.app.frame)this.draw();
     }
     async analyze(spec,selected=this.app.selection,output=true){
@@ -537,17 +527,23 @@
           }
         });
         if(cancelled())throw Error('已取消');
-        if(output&&trail){this.trail={...result,periodic:spec.periodic};this.changed();this.app.views.fit();}
+        if(output&&trail){this.trail=result;this.changed();this.motion.fit();}
         else if(output){this.result=result;this.hover=null;}
         return result;
       }finally{
         if(!cancelled()){
-          this.busy=null;this.progress='';
+          this.busy=null;this.progress='';this.motion.selection();
           if(this.visible())this.draw();
         }
       }
     }
-    run(spec){return this.guard(()=>this.analyze(spec||this.spec()));}
+    run(spec){
+      return this.guard(()=>{
+        const recipe=spec||this.spec();
+        const selected=recipe.kind==='sasaSeries'?this.motion.ids():this.app.selection;
+        return this.analyze(recipe,selected);
+      });
+    }
     drawCurve(){
       this.graph=StructureLabCharts.curve(this.result,this.hover,this.app.index,this.busy?this.progress:'');
     }
@@ -560,9 +556,12 @@
       if(def?.category)this.countChoices(this.app.frame,val('field'));
       for(const id of ['a','b','radius','bin-field','centers'])show(id,radial);
       show('geometry',geometry);show('pick',geometry);
+      const area=kind==='sasaSeries';
+      show('sasa-link',area);show('sasa-spec',area);
+      if(area)note('sasa-spec',el('surface-scope').selectedOptions[0].textContent+' · '+val('probe-radius')+' Å · '+val('samples')+(checked('surface-pbc')?' · PBC':''));
       const conditions=property?[val('field'),['filter','intersection'].includes(val('scope'))&&!whole?val('filter'):'']:[];
       this.parameters(conditions,true);
-      el('pbc').parentElement.hidden=property&&!conditions.some(k=>cnKey(k)||relative(k));
+      el('pbc').parentElement.hidden=area||property&&!conditions.some(k=>cnKey(k)||relative(k));
       const ids=this.app.selection;
       note('geometry',ids.length>=2&&ids.length<=4?
         ui(['','','距离','夹角','二面角'][ids.length])+' · '+ids.map(i=>i+1).join('–'):ui('请按顺序选择 2–4 个原子'));
@@ -678,6 +677,8 @@
       if(this.page==='map')this.drawMap();
       if(this.page==='plot')this.drawPlot();
       if(this.page==='compare')this.drawLayers();
+      if(this.page==='paths')this.motion.drawPaths();
+      if(this.page==='surface')this.motion.drawSurface();
       if(this.page==='slice'){
         const section=this.data?.section;
         const preview=section||(!checked('enabled')&&this.app.views?.scene?StructureLayers.section(this.app.views.scene.frame,{normal:[0,0,1],guide:false}):null);
@@ -715,6 +716,7 @@
       if(arrowStats)span('↗ '+val('vector').replace('@displacement',ui('位移'))+' ×'+fmt(arrowStats.factor)+
         (arrowStats.drawn<arrowStats.count?' · '+arrowStats.drawn+'/'+arrowStats.count:''),'lab-note lab-detail');
       if(data?.mask)span(this.app.views.visibleIndices.length+' / '+this.app.frame.atoms.length,'lab-detail');
+      this.motion.legend(span);
       if(errors?.length)span(ui(errors[0]),'lab-note');
       show('legend',content.length);
       if(!content.length)return;

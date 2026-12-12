@@ -81,9 +81,13 @@ def widget_html() -> str:
         ("/*__TOPOLOGY__*/", "topology.js"),
         ("/*__FIELDS__*/", "fields.js"),
         ("/*__LAYERS__*/", "layers.js"),
+        ("/*__SASA__*/", "sasa.js"),
+        ("/*__SURFACE_MESH__*/", "surface-mesh.js"),
+        ("/*__PATHS__*/", "paths.js"),
         ("/*__SERIES__*/", "series.js"),
         ("/*__FIELD_RENDER__*/", "field-render.js"),
         ("/*__LAB_CHARTS__*/", "lab-charts.js"),
+        ("/*__MOTION_SURFACE__*/", "motion-surface.js"),
         ("/*__WORKBENCH_JS__*/", "workbench.js"),
         ("/*__QUERY__*/", "structure-query.js"),
         ("/*__VIEWER_SYNC__*/", "viewer-sync.js"),
@@ -102,8 +106,8 @@ def widget_html() -> str:
         if filename == "app.js":
             asset = asset.replace("__ATOM_LENS_VERSION__", plugin_version)
         if filename == "vendor/3Dmol-min.js":
-            from renderer_adapter import resize_safe_renderer, lighting_renderer
-            asset = lighting_renderer(resize_safe_renderer(asset))
+            from renderer_adapter import resize_safe_renderer, lighting_renderer, transparent_renderer
+            asset = transparent_renderer(lighting_renderer(resize_safe_renderer(asset)))
         html = html.replace(placeholder, asset.replace("</script", "<\\/script"))
     return html
 

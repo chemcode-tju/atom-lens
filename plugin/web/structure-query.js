@@ -7,6 +7,7 @@
   const L=node?require('./layers.js'):root.StructureLayers;
   const G=node?require('./geometry.js'):root.StructureGeometry;
   const S=node?require('./series.js'):root.StructureSeries;
+  const SASA=node?require('./sasa.js'):root.StructureSASA;
   const M=node?require('./metrics.js'):root.StructureMetrics;
   const C=node?require('./context.js'):root.StructureContext;
   const W=node?require('./water-ions.js'):root.StructureWaterIons;
@@ -18,7 +19,7 @@
   // trajectory is being indexed. Never scan a long run just to read frame 1.
   function requiredFrames(args,current=1){
     const spec=args.analysis;
-    const series=['property','geometry','trails','rdf','rmsd','rmsf'].includes(spec?.kind);
+    const series=['property','geometry','trails','rdf','rmsd','rmsf','sasaSeries'].includes(spec?.kind);
     if(args.indexAll||series&&spec.last==null)return Infinity;
     return Math.max(args.frame??current,spec?.reference??1,series?spec.last:1);
   }
@@ -87,8 +88,12 @@
     const {kind,label,axisName,axisUnit,unit,samples,dr,bulk,pair}=result;
     if(kind==='trails'){
       const sample=page(result.frames,args,Math.max(1,Math.floor(2048/result.points.length)));
-      return {kind,unit:'Å',sampleStride:result.stride,atoms:result.selected.map(one),total:sample.total,
-        offset:sample.offset,frames:sample.items.map(one),paths:result.points.map(p=>p.slice(sample.offset,sample.offset+sample.items.length))};
+      const slice=p=>p.slice(sample.offset,sample.offset+sample.items.length);
+      return {kind,unit:'Å',sampleStride:result.stride,step:result.step,periodic:result.periodic,
+        atoms:result.selected.map(one),total:sample.total,offset:sample.offset,frames:sample.items.map(one),
+        times:result.times&&slice(result.times),timeUnit:result.timeUnit,paths:result.points.map(slice),
+        lengths:result.lengths,displacement:result.displacement,siteElement:result.siteElement,
+        sites:result.sites?.map(list=>slice(list).map(s=>s&&({...s,id:bounded(s.id)})))};
     }
     const {items,total,offset}=page(result.values,args);
     const stats={valid:0,min:Infinity,max:-Infinity,mean:0};
@@ -120,6 +125,15 @@
     const meta={name:bounded(hooks.sourceName||store.name),frame:frameNumber,framesIndexed:store.count,indexComplete:store.complete,matched:ids.length};
     if(!spec)return {...meta,...inspect(frame,ids,args,context)};
     const entries=(items,extra={})=>({...meta,kind,...extra,...page(items,args)});
+    if(kind==='sasa'){
+      const scope=spec.scope??(args.selection?'selected':'all');
+      const result=SASA.analyze(frame,{...spec,scope},ids);
+      const {indices,unit,exposed,probe,points,radii,periodic,environment}=result;
+      const sample=page(indices,args,512);
+      await hooks.plot?.({kind,result},ids,scope);
+      return {...meta,kind,area:result.total,unit,exposed,probe,points,radii,periodic,environment,side:result.side,axis:result.axis,
+        total:sample.total,offset:sample.offset,items:sample.items.map(i=>SASA.row(frame,result,i))};
+    }
     if(kind==='neighbors'){
       const {cutoff=3.05,neighbor='*',periodic}=spec;
       const reference=await ref();
@@ -176,7 +190,7 @@
     const reconnect=!!(frame.protein?.md&&F.periodic(frame));
     if(spec.pbcMode==='whole'&&!reconnect)throw Error('Whole-chain RMS requires periodic protein MD.');
     const periodic=rms?(spec.pbcMode==='raw'?false:spec.pbcMode??spec.periodic??(reconnect?'whole':false)):spec.periodic;
-    const result=await S.analyze(store,frame,ids,{...spec,scope,periodic,axis:spec.timeAxis,
+    const result=await S.analyze(store,frame,ids,{...spec,scope,periodic,axis:kind==='sasaSeries'?spec.axis:spec.timeAxis,
       alignment:spec.mode&&kind==='property'?alignment(spec,frame,ids):undefined},hooks);
     await hooks.plot?.(result,ids,scope);
     return {...meta,...pack(result,args)};

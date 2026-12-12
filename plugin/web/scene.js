@@ -54,7 +54,13 @@
       local=StructureContext.environment(shown,settings.neighborhood);
       if(local)shown=StructureContext.localFrame(shown,local);
     }
-    const labData=settings.lab?StructureFieldRender.build(frame,shown,settings.lab):null;
+    if(settings.lab?.trail?.focus&&!local&&!settings.drift){
+      // The path renderer reports a missing ID without blocking frame display.
+      try{shown=StructurePaths.neighborhood(frame,shown,settings.lab.trail,settings.lab.index);}
+      catch{/* The shared identity check in build() reports the error. */}
+    }
+    const wrapped=!!settings.wrap&&!settings.whole&&!local&&!shown.pathNeighborhood;
+    const labData=settings.lab?StructureFieldRender.build(frame,shown,{...settings.lab,wrapped}):null;
     return Object.freeze({frame:shown,options:Object.freeze({...settings,display,ions,local,cn:coordination,labData})});
   }
   const api={settings,build,transform,lights,lightingFor};

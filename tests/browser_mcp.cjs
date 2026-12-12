@@ -206,6 +206,76 @@ async function main(){
     await frame.evaluate(()=>analysis.app.select([]));
     await frame.click('#lab-select');
     assert.deepEqual(await frame.evaluate(()=>selection),await frame.evaluate(()=>views.visibleIndices));
+    // Selections may change independently of the persistent path and
+    // surface layers. Use real controls for edits and a mounted session
+    // for verification, then compare to the standalone analysis worker.
+    await control({frame:11,panel:'closed',selection:{indices:[31]},mapping:{},clearSection:true,overlays:[],
+      wrap:true,cell:false,orientation:'xy',fit:true});
+    await frame.click('#trail-selection');
+    await frame.waitForFunction(()=>analysis.workbench.trail?.frames.length===41&&!analysis.workbench.busy);
+    await frame.click('#clear-selection');
+    await frame.click('#lab-path-focus');
+    const pathScene=(await control({frame:20})).structuredContent.state;
+    assert.deepEqual(pathScene.trailAtoms,[31]);assert.equal(pathScene.selectionCount,0);
+    assert.equal(pathScene.trails.colorBy,'time');assert.equal(pathScene.trails.focus,true);
+    assert.equal(pathScene.panel,'paths');assert.equal(pathScene.trails.siteElement,'Cu');
+    await shot('mcp-paths');
+    await frame.click('#lab-visits',{position:{x:2,y:5}});
+    await frame.waitForFunction(()=>frameIndex===0);
+    await frame.selectOption('#lab-path-mode','growing');
+    await control({frame:15});
+    assert.equal(await frame.evaluate(()=>analysis.workbench.data.trail[0].path.length),15);
+    const track=(await send('analyze_structure',{selection:{indices:[31,32]},analysis:{
+      kind:'trails',first:1,last:41,step:6,siteElement:'Cu'}})).structuredContent;
+    assert.equal(track.result.frames.at(-1),41);assert.equal(track.state.trails.colorBy,'atom');
+    assert.equal(track.result.sites[0].length,8);
+    const shell={element:'Cu',probe:1.4,points:960,side:'top',periodic:true};
+    const surfaceState=(await control({clearTrails:true,surface:{...shell,atoms:'none',opacity:.42},
+      panel:'surface',orientation:'xy',fit:true})).structuredContent.state.surface;
+    assert(surfaceState.area>0&&surfaceState.triangles>0);
+    const opacity=await frame.evaluate(()=>{
+      const gl=views.panes[views.active].viewer.getRenderer().getContext();
+      const pixel=new Uint8Array(4);
+      gl.readPixels(Math.floor(gl.drawingBufferWidth/2),gl.drawingBufferHeight-1-Math.floor(gl.drawingBufferHeight/2),1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+      return Array.from(pixel);
+    });
+    assert(Math.abs(opacity[3]/255-.42)<.015&&opacity[1]>opacity[0]*2,'Incorrect surface alpha '+opacity);
+    // Compare actual PNG pixels with the interactive framebuffer. A
+    // transparent white WebGL clear used to erase the free-standing shell.
+    for(const transparent of [true,false]){
+      const snapshot=await send('render_structure',{transparent,crop:false,dpi:96});
+      const png=snapshot.content.find(c=>c.type==='image')?.data;
+      assert(png?.length>1000);
+      const pixel=await frame.evaluate(async source=>{
+        const image=new Image();
+        image.src='data:image/png;base64,'+source;await image.decode();
+        const ctx=document.createElement('canvas').getContext('2d');
+        ctx.drawImage(image,-Math.floor(image.width/2),-Math.floor(image.height/2));
+        return Array.from(ctx.getImageData(0,0,1,1).data);
+      },png);
+      const expected=opacity.slice(0,3).map(x=>transparent?x*255/opacity[3]:x+255-opacity[3]);
+      expected.push(transparent?opacity[3]:255);
+      assert(pixel.every((n,k)=>Math.abs(n-expected[k])<6),'PNG '+pixel+' vs '+expected);
+    }
+    const numeric=(await call('analyze_structure',{path:fixture,frame:15,analysis:{kind:'sasa',...shell}})).structuredContent;
+    assert.equal(numeric.area,surfaceState.area);
+    await frame.selectOption('#lab-surface-atoms','target');
+    await frame.click('#lab-surface-pick');
+    assert.equal(await frame.evaluate(()=>selection.length),surfaceState.exposed);
+    await shot('mcp-sasa');
+    await frame.click('#lab-surface-plot');
+    await frame.waitForFunction(()=>analysis.workbench.result?.kind==='sasaSeries');
+    assert.equal(await frame.evaluate(()=>analysis.workbench.result.values[14]),numeric.area);
+    const areaPlot=await send('analyze_structure',{analysis:{kind:'sasaSeries',...shell,first:1,last:29,step:7}});
+    assert.equal(areaPlot.structuredContent.result.values[2],numeric.area);
+    assert.equal(areaPlot.structuredContent.state.chart.kind,'sasaSeries');
+    const cleared=(await control({clearSurface:true,selection:{clear:true},panel:'closed'})).structuredContent.state;
+    assert.equal(cleared.surface,null);assert.equal(cleared.visible,60);
+    await control({panel:'surface',surface:{element:'Cu'}});
+    await frame.selectOption('#lab-surface-scope','selected');
+    assert.equal(await frame.innerText('#lab-area'),'—','Invalid scope must clear the previous area');
+    assert.equal(await frame.evaluate(()=>analysis.workbench.surface),null);
+    assert(await frame.isDisabled('#lab-surface-csv'));
     assert.deepEqual(errors,[]);
     console.log('MCP browser protocol, headless parity, interactive commands and preview passed.');
   }catch(e){await shot('mcp-failure');throw e;}

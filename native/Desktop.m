@@ -353,6 +353,29 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
         [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
             [self respond:identifier value:@{@"path":response == NSModalResponseOK ? panel.URL.path : @""}];
         }];
+    } else if ([action isEqualToString:@"saveAtomPaths"]) {
+        NSString *text = message.body[@"text"];
+        if (![text isKindOfClass:NSString.class] || text.length > 1048576 ||
+            ![text hasPrefix:@"# Atom Lens | 3D paths in angstrom | frames "]) {
+            [self respond:identifier value:@{@"error":AtomLensText(@"无效的路径数据", @"Invalid path data")}];
+            return;
+        }
+        NSSavePanel *panel = [NSSavePanel savePanel];
+        panel.nameFieldStringValue = @"Atom Lens Paths.obj";
+        panel.canCreateDirectories = YES;
+        [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+            if (response != NSModalResponseOK) {
+                [self respond:identifier value:@{@"saved":@NO}];
+                return;
+            }
+            if (![panel.URL.pathExtension.lowercaseString isEqualToString:@"obj"]) {
+                [self respond:identifier value:@{@"error":AtomLensText(@"请使用 .obj 扩展名", @"Use the .obj extension")}];
+                return;
+            }
+            NSError *error = nil;
+            BOOL ok = [text writeToURL:panel.URL atomically:YES encoding:NSUTF8StringEncoding error:&error];
+            [self respond:identifier value:ok ? @{@"saved":@YES} : @{@"error":error.localizedDescription ?: @"OBJ"}];
+        }];
     } else if ([action isEqualToString:@"captureWindow"]) {
         [self captureWindow:nil];
     } else if ([action isEqualToString:@"installCodex"]) {

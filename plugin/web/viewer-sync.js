@@ -3,7 +3,7 @@
  * from file metadata or from an MCP tool as code, markup or selectors. */
 const StructureViewerSync=(()=>{
   'use strict';
-  const pages=['map','plot','compare','slice'];
+  const pages=['map','plot','paths','surface','compare','slice'];
   const delay=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const one=i=>i+1;
   const set=(id,x)=>{
@@ -35,7 +35,14 @@ const StructureViewerSync=(()=>{
       ...atomDefaults,light:options.light,cell:options.cell,wrap:options.wrap,hbonds:options.hbonds,
       hiddenElements:[...displayState.hiddenElements],localStyleCount:displayState.overrides.size,
       mapping:options.lab?.mapping,section:options.lab?.section,sectionCount:data?.section?.count,
-      arrows:data?.arrowStats,errors:data?.errors?.slice(0,4),trailAtoms:lab.trail?.selected.map(one),
+      arrows:data?.arrowStats,errors:data?.errors?.slice(0,4),trailAtoms:data?.trail?.map(t=>t.i+1),
+      trails:lab.trail?{first:lab.trail.first,last:lab.trail.last,step:lab.trail.step,samples:lab.trail.frames.length,
+        periodic:lab.trail.periodic,trailMode:lab.trail.trailMode,colorBy:lab.trail.colorBy,radius:lab.trail.radius,
+        contextElement:lab.trail.contextElement,focus:lab.trail.focus,lengths:lab.trail.lengths,displacement:lab.trail.displacement,
+        siteElement:lab.trail.siteElement}:null,
+      surface:data?.surface?{...data.surface.options,area:data.surface.result.total,unit:'Å²',
+        atomsCount:data.surface.result.indices.length,exposed:data.surface.result.exposed,
+        triangles:data.surface.mesh?.triangles,spacing:data.surface.mesh?.spacing}:null,
       overlays:lab.overlays.map((layer,index)=>{
         const r=data?.overlays.find(o=>o.index===index);
         return {name:layer.name.slice(0,160),mode:layer.options.mode,count:r?.count,rmsd:r?.rmsd,hidden:!!layer.hidden};
@@ -49,8 +56,11 @@ const StructureViewerSync=(()=>{
         guide:$('volume-guide').checked,view:$('volume-view').value}:null,
       playback:{...playback,play:timer!==null}};
   }
+  function active(handle){
+    return !!handle&&doc===handle.store&&!doc?.disposed&&(handle.example?!current:handle===current);
+  }
   function alive(handle){
-    if(!handle||handle!==current||doc!==handle.store||doc?.disposed)throw Error('Document changed or closed.');
+    if(!active(handle))throw Error('Document changed or closed.');
   }
   async function indexed(handle,target){
     const deadline=Date.now()+180000;
@@ -97,6 +107,12 @@ const StructureViewerSync=(()=>{
     if(scene.panel==='ions'&&!(scene.ions?.enabled??(scene.ions||$('ion-enabled').checked)))throw Error('Enable ion analysis first.');
     if(scene.mapping?.neighbor&&scene.mapping.neighbor!=='*'&&!frame.atoms.some(a=>a.elem===scene.mapping.neighbor))
       throw Error('No matching neighbor element.');
+    if(scene.trails){
+      for(const e of [scene.trails.siteElement,scene.trails.contextElement]){
+        if(e&&!['*','none'].includes(e)&&!frame.atoms.some(a=>a.elem===e))throw Error('Unknown path element.');
+      }
+    }
+    if(scene.surface?.shell===false&&scene.surface.atoms==='none')throw Error('Show atoms or the surface.');
     if(scene.coordination){
       for(const k of ['element','neighbor'])if(scene.coordination[k]&&![...$('cn-'+k).options].some(o=>o.value===scene.coordination[k]))
         throw Error('Unknown coordination element.');
@@ -130,13 +146,16 @@ const StructureViewerSync=(()=>{
       if(preview.errors.length)throw Error(preview.errors[0]);
       if(scene.exportSettings?.legend&&!Number.isFinite(preview.legend?.min))throw Error('Choose a numeric color field first.');
     }
-    let trail;
+    let surface,trail;
+    if(scene.surface){
+      surface=surfaceRecipe(frame,selected,scene.surface);
+      StructureSurfaceMesh.build(frame,frame,surface);
+    }
     if(scene.trails){
-      trail=await StructureSeries.analyze(doc,frame,selected,{kind:'trails',...scene.trails},{cancelled:()=>handle!==current});
-      trail.periodic=scene.trails.periodic??StructureFields.periodic(frame);
+      trail=await StructureSeries.analyze(doc,frame,selected,{kind:'trails',...scene.trails},{cancelled:()=>!active(handle)});
     }
     alive(handle);
-    return {target,selected,overlays,trail};
+    return {target,selected,overlays,trail,surface};
   }
   function display(scene){
     if(scene.resetStyles){displayState=new StructureSelection.DisplayState();Object.assign(atomDefaults,defaultAtoms);}
@@ -219,11 +238,11 @@ const StructureViewerSync=(()=>{
         set('lab-image',options.periodic);
       }
     }
-    if(scene.clearTrails||plan.trail)lab.trail=plan.trail||null;
-    if(plan.trail){
-      set('lab-from',scene.trails.first??1);set('lab-to',scene.trails.last??doc.count);
-      set('lab-stride',scene.trails.step??1);
+    if(scene.clearTrails||plan.trail){
+      if(lab.busy==='trails')lab.cancel(false);
+      lab.motion.setTrail(plan.trail);
     }
+    if(scene.clearSurface||plan.surface)lab.motion.setSurface(plan.surface);
     display(scene);
     if(scene.pane)views.activate(scene.pane-1);
     if(scene.layout||scene.pane)views.setLayout(scene.layout||views.layout);
@@ -239,7 +258,8 @@ const StructureViewerSync=(()=>{
     if(scene.camera){
       const pane=views.panes[views.active];pane.viewer.setView(scene.camera.slice());pane.viewer.render();
     }
-    if(scene.fit)views.fit();
+    if(plan.trail?.focus&&!scene.camera)lab.motion.fit();
+    else if(scene.fit)views.fit();
     if(scene.focus)views.focus(selection);
     else if(scene.neighborhood?.enabled!==false&&scene.neighborhood)analysis.focus();
     if(scene.playback){
@@ -265,15 +285,25 @@ const StructureViewerSync=(()=>{
     }else if(scene.playback?.play??(resume&&!scene.frame&&!scene.selection))startPlayback(false);
     return {frame:frameIndex+1,visible:views.visibleIndices.length,selectionCount:selection.length};
   }
+  function surfaceRecipe(source,selected,spec){
+    const {scope='all',excludeWater,element,atoms='all',opacity=.42,shell=true,wireframe=false}=spec;
+    const options={scope,excludeWater,element,atoms,opacity,shell,wireframe,...StructureSASA.parameters(source,spec)};
+    return {source,selected:scope==='selected'?selected.slice():[],options,cacheKey:{}};
+  }
   function showAnalysis(result,spec,selected){
     const lab=analysis.workbench;
     lab.ensure();
     if(result.kind==='trails'){
-      lab.trail={...result,periodic:spec.periodic};
-      lab.changed();lab.open('compare');views.fit();return;
+      lab.cancel(false);lab.motion.setTrail(result);
+      lab.changed();lab.open('paths');lab.motion.fit();return;
+    }
+    if(result.kind==='sasa'||result.kind==='sasaSeries'){
+      const recipe=surfaceRecipe(frameData,selected,spec);
+      lab.motion.setSurface(recipe);lab.changed();
+      if(result.kind==='sasa'){lab.open('surface');views.fit();return;}
     }
     lab.cancel(false);lab.result=lab.hover=lab.plotContext=null;
-    const page=['property','geometry','rdf'].includes(result.kind);
+    const page=['property','geometry','rdf','sasaSeries'].includes(result.kind);
     if(page){
       const group=spec.scope&&spec.scope!=='all';
       if(group&&spec.scope!=='selected')selected=StructureMetrics.scope(frameData,spec.scope);
@@ -301,7 +331,7 @@ const StructureViewerSync=(()=>{
         set('lab-selected-centers',!!group);
       }
       if(result.kind==='geometry')lab.measurePbc=$('lab-pbc').checked;
-      if(result.kind==='geometry'||group)analysis.app.select(selected.slice(),true);
+      if(result.kind==='geometry'||group&&result.kind!=='sasaSeries')analysis.app.select(selected.slice(),true);
       lab.bindPlot({...spec,scope});lab.result=result;
       lab.open('plot');
     }else{
@@ -344,7 +374,7 @@ const StructureViewerSync=(()=>{
     alive(handle);
     const useSelection=spec&&(spec.scope==='selected'||spec.align==='selected'||['geometry','trails','contacts'].includes(spec.kind));
     const selected=!args.selection&&useSelection?StructureMetrics.correspondence(frameData,frame,selection):undefined;
-    const show=spec&&args.show!==false&&['property','geometry','rdf','rmsd','rmsf','trails'].includes(spec.kind);
+    const show=spec&&args.show!==false&&['property','geometry','rdf','rmsd','rmsf','trails','sasa','sasaSeries'].includes(spec.kind);
     if(show)stop();
     const result=await StructureQuery.query(doc,{...args,frame:target},{
       sourceName:$('filename').textContent,reference,selected,cancelled:()=>current!==handle,
@@ -441,5 +471,13 @@ const StructureViewerSync=(()=>{
       finally{accept.disabled=false;}
     };
   }
-  return {connect,close,enableSharing};
+  // The local tutorial reuses the scene pipeline without opening a
+  // shared session or accepting a command supplied by a structure file.
+  function pathExample(){
+    return control({store:doc,example:true},{
+      frame:31,selection:{indices:[37]},panel:'paths',orientation:'xy',wrap:true,cell:false,
+      trails:{focus:true,siteElement:'Cu',contextElement:'Cu',colorBy:'time'}
+    });
+  }
+  return {connect,close,enableSharing,pathExample};
 })();

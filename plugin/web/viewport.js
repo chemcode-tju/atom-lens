@@ -537,7 +537,7 @@ class StructureViews {
       document.body.append(element);
       const canvas=element.querySelector('.export-canvas');
       canvas.style.width=width+'px';canvas.style.height=height+'px';
-      const viewer=$3Dmol.createViewer(canvas,{canvas:document.createElement('canvas'),row:0,col:0,rows:1,cols:1,backgroundColor:'#ffffff',backgroundAlpha:0,antialias:true,orthographic:true,disableFog:true,nomouse:true,manualResize:true});
+      const viewer=$3Dmol.createViewer(canvas,{canvas:document.createElement('canvas'),row:0,col:0,rows:1,cols:1,backgroundColor:'#000000',backgroundAlpha:0,antialias:true,orthographic:true,disableFog:true,nomouse:true,manualResize:true});
       const pane={element,canvas,viewer,preset:'xz',ready:false};
       const exporter=Object.create(StructureViews.prototype);
       Object.assign(exporter,{panes:[pane],onAtom:()=>{},active:0});
@@ -550,7 +550,9 @@ class StructureViews {
     pane.viewer.setProjection(pane.preset==='perspective'?'perspective':'orthographic');
     pane.viewer.setCameraParameters({fov:capture.fov});
     pane.viewer.setView(capture.view.slice());
-    pane.viewer.setBackgroundColor('#ffffff',0);pane.viewer.render();
+    // A premultiplied transparent clear must be transparent black. The
+    // output canvas adds a white background only after surface blending.
+    pane.viewer.setBackgroundColor('#000000',0);pane.viewer.render();
     exporter.drawSelection(pane);
     return pane;
   }
@@ -619,7 +621,7 @@ class StructureViews {
         else {rule.color=this.dark?0x535e69:0xc2cad0;rule.scale*=.6;}
       }
     }
-    if(options.labData)StructureFieldRender.apply(options.labData,rules);
+    if(options.labData)StructureFieldRender.apply(options.labData,rules,frame);
     if(selected.length>256){
       for(const i of selected){
         if(!rules[i])continue;

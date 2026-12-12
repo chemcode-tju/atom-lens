@@ -55,6 +55,16 @@ const StructureSnapshot = (() => {
       ctx.fillText(format(min+(max-min)*t),left+length*t,y+height*.76,length*.32);
     }
   }
+  // ImageData expects straight alpha. The live viewer blends into a
+  // premultiplied framebuffer, including semitransparent molecular surfaces.
+  function straightAlpha(pixels){
+    for(let i=0;i<pixels.length;i+=4){
+      const alpha=pixels[i+3];
+      if(!alpha||alpha===255)continue;
+      for(let k=0;k<3;k++)pixels[i+k]=Math.min(255,Math.round(pixels[i+k]*255/alpha));
+    }
+    return pixels;
+  }
   async function capture(views,{dpi,crop,transparent,format,legend=false,encodeOnly=false},scene=views.captureScene()) {
     if(legend&&!hasScale(scene.scene))throw Error('当前视图没有数值色标');
     const pixelRatio=scene.pixelRatio,scale=dpi/96;
@@ -64,6 +74,7 @@ const StructureSnapshot = (() => {
     const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;
     if(!w||!h||Math.abs(w-width)>Math.ceil(pixelRatio)||Math.abs(h-height)>Math.ceil(pixelRatio))throw Error(`显卡未能创建 ${width}×${height} 的画布（实际 ${w}×${h}）`);
     const pixels=new Uint8Array(w*h*4);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
+    if(gl.getContextAttributes()?.premultipliedAlpha)straightAlpha(pixels);
     const raw=document.createElement('canvas');raw.width=w;raw.height=h;
     const ctx=raw.getContext('2d',{willReadFrequently:true}),image=ctx.createImageData(w,h);
     // WebGL readPixels is bottom-up; write explicitly top-down without browser canvas readback ambiguity.
@@ -90,6 +101,6 @@ const StructureSnapshot = (() => {
     else {const jpeg=bytesFromURL(output.toDataURL('image/jpeg',0.97));bytes=format==='pdf'?pdf(jpeg,output.width,output.height,dpi):jpegDpi(jpeg,dpi);mime=format==='pdf'?'application/pdf':'image/jpeg';}
     return {bytes,mime,width:output.width,height:output.height,preview};
   }
-  return {capture,cropBounds,pngDpi,jpegDpi,pdf,hasScale};
+  return {capture,straightAlpha,cropBounds,pngDpi,jpegDpi,pdf,hasScale};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=StructureSnapshot;

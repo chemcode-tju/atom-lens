@@ -5,7 +5,8 @@
   const node=typeof module!=='undefined'&&module.exports;
   const fields=node?require('./fields.js'):root.StructureFields;
   const layers=node?require('./layers.js'):root.StructureLayers;
-  const metrics=node?require('./metrics.js'):root.StructureMetrics;
+  const paths=node?require('./paths.js'):root.StructurePaths;
+  const surfaces=node?require('./surface-mesh.js'):root.StructureSurfaceMesh;
   const appearance=node?require('./appearance.js'):root.StructureAppearance;
   const point=([x,y,z])=>({x,y,z});
   const colors=[0x168e9b,0xe09d39,0x8876cf,0xcb5680,0x57a957,0x557acc];
@@ -50,35 +51,35 @@
     }
     const mapped=fields.map(frame,lab.mapping||{},{reference,displacement,periodic:lab.periodic,classColors:lab.classColors});
     errors.push(...mapped.errors);
-    let trail=null;
-    if(lab.trail){
-      try{
-        const {source,selected,points,frames}=lab.trail;
-        const ids=metrics.correspondence(source,frame,selected);
-        // Translate the complete path by one common image shift for each
-        // atom, without ever wrapping the individual line segments.
-        const nearest=fields.image(frame,lab.trail.periodic);
-        const anchor=frames.reduce((p,v,i)=>Math.abs(v-lab.index)<Math.abs(frames[p]-lab.index)?i:p,0);
-        trail=points.map((path,k)=>{
-          const i=ids[k],pos=layers.vector(shown.atoms[i]),delta=layers.sub(pos,path[anchor]);
-          const shift=layers.sub(delta,nearest(layers.sub(metrics.position(frame,i),path[anchor])));
-          return {i,path:path.map(p=>p.map((v,j)=>v+shift[j])),color:colors[k%colors.length]};
-        });
-      }catch(error){errors.push(error.message);}
-    }
-    return {...mapped,errors,overlays,section,trail,displacement,reference};
+    let trail=null,surface=null;
+    if(lab.trail)try{trail=paths.display(frame,shown,lab.trail,lab.index);}
+    catch(error){errors.push(error.message);}
+    if(lab.surface)try{surface=surfaces.build(frame,shown,lab.surface,lab.wrapped);}
+    catch(error){errors.push(error.message);}
+    return {...mapped,errors,overlays,section,trail,surface,displacement,reference};
   }
-  function apply(data,rules){
+  function apply(data,rules,frame){
+    const context=data.trail?.[0]?.contextElement;
+    const tracked=data.trail?new Set(data.trail.map(p=>p.i)):null;
+    const atoms=data.surface?.options.atoms;
+    const target=atoms==='target'?new Set(data.surface.result.indices):null;
     for(let i=0;i<rules.length;i++){
       const rule=rules[i];
+      if(atoms==='none')rule.visible=false;
+      else if(!tracked?.has(i)){
+        if(context&&context!=='*'&&frame?.atoms[i]?.elem!==context)rule.visible=false;
+        if(target&&!target.has(i))rule.visible=false;
+      }
       if((data.mask&&!data.mask[i])||(data.section&&!data.section.mask[i]))rule.visible=false;
       if(data.colors?.[i]>=0)rule.color=data.colors[i];
       if(data.sizes){rule.scale*=data.sizes[i];rule.sizeFactor=data.sizes[i];}
     }
     // Small displacements otherwise lie completely inside the tracked
     // sphere. Keep a position marker when there is no explicit size field.
-    for(const {i} of data.trail||[])if(!data.sizes&&rules[i].style==='sphere')
-      rules[i].scale=Math.min(rules[i].scale,.16);
+    for(const {i,site,focus} of data.trail||[]){
+      if(!data.sizes&&rules[i].style==='sphere')rules[i].scale=Math.min(rules[i].scale,.16);
+      if(focus&&site&&data.trail.length<=4)rules[site.atom-1].labels=true;
+    }
   }
   function arrows(vector,frame,ids,rules,dark){
     const {data,scale,every=1}=vector;
@@ -116,18 +117,23 @@
       for(const {start,end} of v.output){include(start);include(end);}
       result.arrows=v;
     }catch(error){data.errors.push(error.message);}
-    function line(points,color,closed){
+    function border(points,color){
       const output=[];
-      for(let i=1;i<points.length+(closed&&points.length?1:0);i++){
+      for(let i=1;i<=points.length;i++){
         const a=points[i-1],b=points[i%points.length];
-        if(!closed&&section&&(!section.contains(a)||!section.contains(b)))continue;
         const start=point(a),end=point(b);
         output.push({start,end});include(start);include(end);
       }
-      if(output.length)result.lines.push({output,color,tube:!closed});
+      if(output.length)result.lines.push({output,color});
     }
-    for(const path of section?.borders||[])line(path,dark?0x74cfc4:0x237e77,true);
-    for(const {i,path,color} of data.trail||[])if(rules[i].visible)line(path,color,false);
+    for(const path of section?.borders||[])border(path,dark?0x74cfc4:0x237e77);
+    result.tubes=[];
+    for(const track of data.trail||[])if(rules[track.i].visible||data.surface?.options.atoms==='none')
+      result.tubes.push(paths.tubes(track,section,include));
+    if(data.surface?.mesh){
+      result.surface=data.surface;
+      for(const part of result.surface.mesh.parts)for(const p of part.vertexArr)include(p);
+    }
     for(const layer of data.overlays){
       if(layer.hidden)continue;
       const {xyz,color}=layer,atoms=[];
@@ -147,16 +153,17 @@
   }
   function draw(viewer,geometry){
     for(const atoms of geometry.models)viewer.addModel().addAtoms(atoms);
+    for(const {parts,markers} of geometry.tubes){
+      for(const part of parts)viewer.addCustom({...part,clickable:false});
+      for(const marker of markers)viewer.addSphere(marker);
+    }
+    if(geometry.surface)surfaces.draw(viewer,geometry.surface);
     // Batch by material. A single shape per arrow/line overloads WebGL on
     // long trajectories. Keep meshes below 16-bit index limits per batch.
-    for(const {color,output,tube} of geometry.lines){
+    for(const {color,output} of geometry.lines){
       for(let offset=0;offset<output.length;offset+=256){
-        const shape=viewer.addShape({wireframe:!tube,linewidth:2,color});
-        for(const edge of output.slice(offset,offset+256)){
-          if(!tube)shape.addLine(edge);
-          else if(Math.hypot(edge.start.x-edge.end.x,edge.start.y-edge.end.y,edge.start.z-edge.end.z)>1e-7)
-            shape.addCylinder({...edge,radius:.042,color,fromCap:1,toCap:1});
-        }
+        const shape=viewer.addShape({wireframe:true,linewidth:2,color});
+        for(const edge of output.slice(offset,offset+256))shape.addLine(edge);
         shape.finalize();
       }
     }

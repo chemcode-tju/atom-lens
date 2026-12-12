@@ -28,6 +28,24 @@ def resize_safe_renderer(source: str) -> str:
     return source
 
 
+def transparent_renderer(source: str) -> str:
+    """Keep a single linear alpha and premultiplied RGB through the final blit.
+
+    The pinned Lambert fragment shaders multiply material opacity twice.
+    Their blended framebuffer is already premultiplied. Blending the screen
+    quad once more turns a translucent colored surface into a gray silhouette.
+    WebGL1 skips the blit and uses the same premultiplied canvas convention.
+    """
+    opacity = "gl_FragColor = vec4( vec3 ( 1.0 ), opacity );"
+    context = "preserveDrawingBuffer:!0,premultipliedAlpha:!1,containerWidth:"
+    screen = "this._gl.useProgram(this._screenshader),"
+    if source.count(opacity) != 3 or source.count(context) != 1 or source.count(screen) != 1:
+        raise ValueError("Pinned renderer changed; review mesh opacity and framebuffer composition")
+    return (source.replace(opacity, "gl_FragColor = vec4( 1.0 );")
+            .replace(context, context.replace("Alpha:!1", "Alpha:!0"))
+            .replace(screen, "this.setBlending(!1)," + screen))
+
+
 def lighting_renderer(source: str) -> str:
     """Use the same camera-space fill on atom, bond and cartoon materials.
 

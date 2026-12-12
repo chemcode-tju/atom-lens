@@ -61,6 +61,8 @@ def check_args(name: str, args: Data) -> None:
         raise ValueError("Use pbcMode only for RMSD/F and omit periodic.")
     if "pairs" in analysis and analysis["kind"] != "alignment":
         raise ValueError("Atom pairs are supported for alignment.")
+    if analysis.get("kind") == "sasa" and any(key in analysis for key in ("first", "last", "step")):
+        raise ValueError("Use frame for a single SASA calculation or sasaSeries for a frame range.")
     if "coordinateSpace" in analysis:
         if analysis["kind"] != "section":
             raise ValueError("Use coordinateSpace only for sections.")
@@ -72,7 +74,7 @@ def check_args(name: str, args: Data) -> None:
     for item in scene.get("overlays", []):
         if ("frame" in item) == ("path" in item):
             raise ValueError("Each reference needs a frame or path.")
-    if (scene.get("clearSection") and "section" in scene) or (scene.get("clearTrails") and "trails" in scene):
+    if any(scene.get(f"clear{layer.capitalize()}") and layer in scene for layer in ("section", "trails", "surface")):
         raise ValueError("Choose either set or clear for a layer.")
     if len(scene.get("camera", [])) == 9:
         raise ValueError("Use an 8- or 10-number camera returned by the viewer.")

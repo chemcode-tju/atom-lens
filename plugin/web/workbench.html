@@ -2,6 +2,8 @@
   <nav id="lab-nav" aria-label="分析工具">
     <button data-lab="map" aria-pressed="true"><svg class="icon"><use href="#i-fields"/></svg>属性</button>
     <button data-lab="plot" aria-pressed="false"><svg class="icon"><use href="#i-plot"/></svg>曲线</button>
+    <button data-lab="paths" aria-pressed="false"><svg class="icon"><use href="#i-path"/></svg>路径</button>
+    <button data-lab="surface" aria-pressed="false"><svg class="icon"><use href="#i-surface"/></svg>表面</button>
     <button data-lab="compare" aria-pressed="false"><svg class="icon"><use href="#i-overlay"/></svg>叠加</button>
     <button data-lab="slice" aria-pressed="false"><svg class="icon"><use href="#i-slice"/></svg>切片</button>
   </nav>
@@ -55,10 +57,12 @@
       <div class="lab-inline">
         <select id="lab-kind" aria-label="分析类型">
           <option value="property">属性曲线</option><option value="geometry">几何测量</option><option value="rdf">RDF</option>
-          <option value="rmsd">RMSD / RMSF</option>
+          <option value="rmsd">RMSD / RMSF</option><option value="sasaSeries">SASA</option>
         </select>
         <select class="lab-fill" id="lab-field" aria-label="绘图属性"></select>
         <span class="lab-stat" id="lab-geometry"></span>
+        <button id="lab-sasa-link" title="调整表面分析设置" hidden>表面设置</button>
+        <span class="lab-stat" id="lab-sasa-spec" data-no-i18n hidden></span>
         <select id="lab-a" aria-label="中心元素" hidden></select><select id="lab-b" aria-label="邻居元素" hidden></select>
       </div>
       <div class="lab-inline">
@@ -87,6 +91,71 @@
       <canvas id="lab-curve" tabindex="0" class="lab-canvas" aria-label="分析曲线"></canvas>
     </div>
   </div>
+  <div class="lab-page" id="lab-paths" hidden>
+    <div class="lab-form">
+      <div class="lab-inline lab-range">
+        <label>帧<input id="lab-from" type="number" value="1" min="1" aria-label="轨迹线起始帧"></label><span>–</span><input id="lab-to" type="number" min="1" aria-label="轨迹线结束帧">
+        <label>步长<input id="lab-stride" type="number" min="1" value="1"></label>
+        <label title="按相邻帧的最近镜像连续展开"><input id="lab-path-pbc" type="checkbox">PBC</label>
+      </div>
+      <div class="lab-inline">
+        <select class="lab-fill" id="lab-path-mode" aria-label="路径显示范围"><option value="full">完整路径</option><option value="growing">截至当前帧</option></select>
+        <select class="lab-fill" id="lab-path-color" aria-label="路径着色"><option value="auto">自动配色</option><option value="time">按时间</option><option value="atom">按原子</option></select>
+        <label>半径 (Å)<input id="lab-path-radius" type="number" min=".01" max=".5" step=".005" value=".065"></label>
+      </div>
+      <div class="lab-inline">
+        <label class="lab-fill">背景<select class="lab-fill" id="lab-path-context"></select></label>
+        <label title="记录每个采样帧中距离最近的指定元素原子">最近邻<select id="lab-path-site"></select></label>
+      </div>
+      <div class="lab-inline">
+        <button id="lab-trails" class="lab-primary">绘制路径</button>
+        <button id="lab-clear-paths">移除</button><span class="lab-flex"></span>
+        <button id="lab-path-csv" title="复制三维坐标和最近邻距离">复制 CSV</button>
+        <button id="lab-path-obj" title="复制可在三维软件中加载的 OBJ 折线">复制 OBJ</button>
+      </div>
+    </div>
+    <div class="lab-preview">
+      <div class="lab-inline"><strong id="lab-path-title">原子路径</strong><span id="lab-trail-info" class="lab-stat" role="status"></span>
+        <button id="lab-path-focus" title="聚焦路径" aria-label="聚焦路径" class="lab-icon"><svg class="icon"><use href="#i-fit"/></svg></button></div>
+      <div id="lab-path-rows" class="lab-results" data-no-i18n></div>
+      <div id="lab-site-timeline" hidden>
+        <div id="lab-site-legend" data-no-i18n></div>
+        <canvas id="lab-visits" tabindex="0" aria-label="最近邻变化" title="点按色带跳到该帧，左右方向键跳到最近邻变化处"></canvas>
+      </div>
+      <div id="lab-path-span" class="lab-inline" hidden><span id="lab-path-start"></span><div id="lab-path-gradient" class="lab-fill"></div><span id="lab-path-end"></span></div>
+    </div>
+  </div>
+  <div class="lab-page" id="lab-surface" hidden>
+    <div class="lab-form">
+      <div class="lab-inline">
+        <select id="lab-surface-scope" class="lab-fill" aria-label="表面分析对象"></select>
+        <select id="lab-occlusion" class="lab-fill" aria-label="遮挡范围"><option value="isolated">仅对象遮挡</option><option value="context">全体系遮挡</option></select>
+        <label title="计入周期镜像的遮挡"><input type="checkbox" id="lab-surface-pbc">PBC</label>
+      </div>
+      <div class="lab-inline">
+        <label>探针 (Å)<input id="lab-probe-radius" type="number" min="0" max="10" step="any" value="1.4"></label>
+        <label class="lab-fill" title="每原子采样">采样<select class="lab-fill" id="lab-samples"><option value="240">240</option><option value="960" selected>960</option><option value="3840">3840</option></select></label>
+        <select id="lab-surface-side" aria-label="表面方向" title="按探针中心相对基底中面的位置区分上下侧"></select>
+      </div>
+      <div class="lab-inline">
+        <select id="lab-shell" aria-label="表面样式"><option value="solid">半透明表面</option><option value="wire">网格</option><option value="off">仅计算面积</option></select>
+        <input id="lab-opacity" aria-label="表面不透明度" title="表面不透明度" class="lab-fill" type="range" min=".05" max="1" step=".01" value=".42">
+        <select id="lab-surface-atoms" aria-label="表面下的原子"><option value="all">全部原子</option><option value="target">仅分析对象</option><option value="none">隐藏原子</option></select>
+      </div>
+      <div class="lab-inline">
+        <button id="lab-surface-toggle" class="lab-primary" aria-pressed="false">计算表面</button>
+        <button id="lab-surface-pick">选中暴露原子</button>
+        <span class="lab-flex"></span>
+        <button id="lab-surface-plot" title="绘制溶剂可及表面积随时间的变化" aria-label="表面积曲线" class="lab-icon"><svg class="icon"><use href="#i-plot"/></svg></button>
+        <button id="lab-surface-csv">复制 CSV</button>
+      </div>
+    </div>
+    <div class="lab-preview">
+      <div class="lab-inline"><strong title="溶剂可及表面积">SASA</strong><output id="lab-area" data-no-i18n>—</output><span class="lab-stat" id="lab-exposed" role="status"></span></div>
+      <div id="lab-surface-rows" class="lab-results" data-no-i18n></div>
+      <div class="lab-inline"><span id="lab-surface-note" class="lab-stat" title="基于 Alvarez 范德华半径的 Shrake–Rupley 球面采样，包含可容纳探针的封闭空腔">Shrake–Rupley · Alvarez (2013)</span><button id="lab-use-selection" hidden>使用当前选择</button></div>
+    </div>
+  </div>
   <div class="lab-page" id="lab-compare" hidden>
     <div class="lab-form">
       <div class="lab-inline">
@@ -104,16 +173,10 @@
         <button id="lab-delta" aria-pressed="false">位移矢量</button>
         <button id="lab-clear-ref">清除叠加</button>
       </div>
-      <div class="lab-inline lab-range">
-        <button id="lab-trails" aria-pressed="false">轨迹线</button>
-        <input id="lab-from" type="number" value="1" min="1" aria-label="轨迹线起始帧"><span>–</span><input id="lab-to" type="number" min="1" aria-label="轨迹线结束帧">
-        <label>步长<input id="lab-stride" type="number" min="1" value="1"></label>
-      </div>
     </div>
     <div class="lab-preview">
       <div class="lab-inline"><strong>参考结构</strong><span class="lab-stat" id="lab-ref-stat"></span></div>
       <div id="lab-layers"></div>
-      <div id="lab-trail-info" class="lab-stat" role="status"></div>
     </div>
   </div>
   <div class="lab-page" id="lab-slice" hidden>

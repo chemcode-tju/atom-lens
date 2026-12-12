@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 # Configuration
-release_version = "0.0.2"
+release_version = "0.0.3"
 preview_revision = None
-build_revision = 10
+build_revision = 11
 electron_version = "45.4.1"
 electron_sha256 = "2ba6223afa9121f42831fefe92c434334907540165294fc56697449d12e7cfe9"
 python_build = "20261026"
@@ -58,6 +58,7 @@ def populate_application(root: Path, app: Path, python_archive: Path) -> None:
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "archive")
     shutil.copytree(root / "plugin", viewer / "plugin", ignore=ignore)
     for filename in ("LICENSE", "install.py", ".agents/plugins/marketplace.json", "examples/water.xyz",
+                     "examples/path-sites.extxyz",
                      "native/connection.py", "native/desktop_host.py", "native/desktop_backend.py",
                      "native/desktop_worker.py", "native/desktop_profiles.py", "native/desktop_updates.py", "native/remote_bootstrap.py",
                      "native/desktop.html"):

@@ -121,7 +121,7 @@ async function checkMacTitlebar(){
   steps.children=Array.from(shell.matchAll(/<article([^>]*)>/g),match=>({
     id:match[1].match(/id="([^"]+)"/)?.[1]
   }));
-  assert.equal(steps.children.length,9);
+  assert.equal(steps.children.length,10);
   context.window.atomLensGuide();
   assert.equal(element('guide-codex-install').hidden,true);
   for(let i=0;i<3;i++)element('guide-next').onclick();
@@ -133,10 +133,15 @@ async function checkMacTitlebar(){
   assert.equal(steps.children[5].id,'guide-properties');
   assert.equal(element('guide-codex-install').hidden,true);
   element('guide-next').onclick();
-  assert.equal(steps.children[6].id,'guide-keys');
+  assert.equal(steps.children[6].id,'guide-paths');
+  assert.equal(element('guide-path-example').hidden,false);
   assert.equal(element('guide-codex-install').hidden,true);
   element('guide-next').onclick();
-  assert.equal(steps.children[7].id,'guide-codex');
+  assert.equal(steps.children[7].id,'guide-keys');
+  assert.equal(element('guide-path-example').hidden,true);
+  assert.equal(element('guide-codex-install').hidden,true);
+  element('guide-next').onclick();
+  assert.equal(steps.children[8].id,'guide-codex');
   assert.equal(element('guide-codex-install').hidden,false);
   assert.equal(element('guide-servers').hidden,true);
   element('guide-next').onclick();

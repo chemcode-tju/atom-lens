@@ -721,6 +721,11 @@ request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "Atom
     concurrentIndex=result?.hostCapabilities?.atomLensConcurrentIndex===true;
     desktopTabs=result?.hostCapabilities?.atomLensTabs===true;
     if(desktopTabs&&result?.hostCapabilities?.atomLensShareTab)StructureViewerSync.enableSharing();
+    if(desktopTabs&&result?.hostCapabilities?.atomLensSavePaths){
+      $('lab-path-obj').dataset.native='true';
+      $('lab-path-obj').textContent='保存 OBJ…';
+      $('lab-path-obj').title='保存当前显示的三维路径';
+    }
     if(!desktopTabs){
       try{player.setPinned(localStorage.getItem('atomLens.playerPinned')==='true');}catch{}
     }
@@ -903,14 +908,17 @@ function discoveryRow(item,index){
   row.ondblclick=()=>{radio.checked=true;$("discovery-open").click();};
   return row;
 }
-async function mountSelection(file,session){
+async function mountSelection(file,session,pathExample=false){
   const task=loadFile(file),generation=readGeneration;
   await task;
-  if(generation===readGeneration&&session&&!desktopTabs)StructureViewerSync.connect(session);
+  if(generation!==readGeneration)return;
+  if(session&&!desktopTabs)StructureViewerSync.connect(session);
+  if(desktopTabs&&pathExample&&doc)try{await StructureViewerSync.pathExample();}
+  catch(error){if(generation===readGeneration)status(error.message,true);}
 }
 let discoveredSession,browserSession;
 async function openSelectionResult(result){
-  if(result.file)return mountSelection(result.file,result.session);
+  if(result.file)return mountSelection(result.file,result.session,result.pathExample);
   discoveredSession=result.session;
   discoveredChoices=result.choices||[];
   if(!discoveredChoices.length)return;

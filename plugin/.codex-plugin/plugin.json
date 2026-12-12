@@ -1,6 +1,6 @@
 {
   "name": "structure-viewer",
-  "version": "0.13.4",
+  "version": "0.13.5",
   "description": "Open, analyze and render atomic structures in Codex. Map custom properties, plot trajectories and control explicitly shared Atom Lens tabs.",
   "author": {
     "name": "liyang-tju"
@@ -10,7 +10,7 @@
   "interface": {
     "displayName": "Atom Lens",
     "shortDescription": "原子结构、属性映射与轨迹分析",
-    "longDescription": "Inspect files, plot geometry, RDF, RMSD or custom extxyz fields, and align structures. Apply colors, filters, vectors and slices, then request a PNG or prepare a movie export. Work in the Codex sidebar or with a desktop tab you choose to share. Formerly Structure Viewer.",
+    "longDescription": "Trace atom paths and compute solvent-accessible areas. Inspect files, plot geometry, RDF, RMSD or custom extxyz fields, and align structures. Apply colors, filters, vectors and slices, then request a PNG or prepare a movie export. Work in the Codex sidebar or with a desktop tab you choose to share. Formerly Structure Viewer.",
     "category": "Education & Research",
     "capabilities": [
       "Interactive",
