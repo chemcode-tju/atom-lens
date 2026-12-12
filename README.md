@@ -22,10 +22,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
-  <img width="100%" alt="Atom Lens split view with color-coded hemoglobin chains and a silver–water trajectory paused at frame 37" src="docs/images/workspace-light.png">
+  <img width="100%" alt="Atom Lens split view with color-coded hemoglobin chains and a silver–water interface viewed in the XZ plane at frame 37" src="docs/images/workspace-light.png">
 </picture>
 
-<p align="center"><sub>Hemoglobin (<a href="https://www.rcsb.org/structure/4HHB">PDB 4HHB</a>) and a silver–water interface. Each pane keeps its own camera, frame and display settings.</sub></p>
+<p align="center"><sub>Hemoglobin (<a href="https://www.rcsb.org/structure/4HHB">PDB 4HHB</a>) and an XZ view of a model silver–water interface. Each pane keeps its own camera, frame and display settings.</sub></p>
 
 ## From a calculation folder to a single atom
 

@@ -22,10 +22,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/workspace-dark.png">
-  <img width="100%" alt="Atom Lens 分屏显示按链着色的血红蛋白和暂停在第 37 帧的银水界面轨迹" src="docs/images/workspace-light.png">
+  <img width="100%" alt="Atom Lens 分屏显示按链着色的血红蛋白和第 37 帧的银水界面 XZ 正视图" src="docs/images/workspace-light.png">
 </picture>
 
-<p align="center"><sub>左侧为血红蛋白（<a href="https://www.rcsb.org/structure/4HHB">PDB 4HHB</a>），右侧为银水界面。每个窗格独立保留视角、帧号和显示设置。</sub></p>
+<p align="center"><sub>左侧为血红蛋白（<a href="https://www.rcsb.org/structure/4HHB">PDB 4HHB</a>），右侧为银水界面模型的 XZ 正视图。每个窗格独立保留视角、帧号和显示设置。</sub></p>
 
 ## 从计算目录到单个原子
 

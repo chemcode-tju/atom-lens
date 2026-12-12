@@ -519,12 +519,12 @@
   <script>
     const SLIDES = [
       {
-        src: 'images/overview.png',
+        src: 'images/workspace-light.png', darkSrc: 'images/workspace-dark.png',
         thumbLabel: { en: 'Trajectory Viewer', zh: '主界面与轨迹' },
         title: { en: 'Main Workspace & MD Trajectory Playback', zh: '独立桌面端与分子动力学轨迹播放' },
         desc: {
-          en: 'Orthographic 3D rendering with periodic unit cells, geometric hydrogen bonds, multi-tab workspace, and first-frame-first trajectory streaming.',
-          zh: '正交三维渲染、周期性晶胞与几何氢键显示，支持多标签工作区与首帧优先流式播放。'
+          en: 'Hemoglobin (PDB 4HHB) alongside a silver–water interface in the XZ plane. Each pane keeps its own camera and frame.',
+          zh: '左侧是按链着色的血红蛋白（PDB 4HHB），右侧是银水界面模型的 XZ 正视图。两个窗格独立保留视角和帧号。'
         }
       },
       {
@@ -655,7 +655,15 @@
       themeBtn.textContent = root.dataset.theme === 'dark' ? t.themeLight : t.themeDark;
 
       thumbStrip.querySelectorAll('.thumb').forEach((btn, i) => {
-        btn.querySelector('span').textContent = SLIDES[i].thumbLabel[lang];
+        const slide = SLIDES[i];
+        btn.querySelector('span').textContent = slide.thumbLabel[lang];
+        const image = track.children[i].querySelector('img');
+        image.alt = slide.title[lang];
+        track.children[i].setAttribute('aria-label', slide.title[lang]);
+        if (slide.darkSrc) {
+          const src = root.dataset.theme === 'dark' ? slide.darkSrc : slide.src;
+          image.src = btn.querySelector('img').src = src;
+        }
       });
       featureGrid.innerHTML = FEATURES.map(f =>
         `<div class="card"><h3>${f.title[lang]}</h3><p>${f.body[lang]}</p></div>`
