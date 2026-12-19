@@ -5,7 +5,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin"))
 from gmx_topology import parse_tpr_dump
-from ase_convert import data_frame, frame_text
+from ase_convert import data_frame, frame_text, legacy_atom_style
 
 
 class ParticleMetadataTests(unittest.TestCase):
@@ -56,6 +56,15 @@ Atoms # atomic
         self.assertIn("atom_type:S:1", output)
         self.assertTrue(output.splitlines()[2].endswith('"1"'))
         self.assertTrue(output.splitlines()[3].endswith('"2"'))
+        for header in ("Atoms", "Atoms # atomic"):
+            inferred = data_frame(text.replace("Atoms # atomic", header), ["C", "C"], "real", "auto")
+            self.assertEqual(frame_text(inferred), output)
+
+    def test_legacy_lammps_columns_must_identify_a_unique_style(self) -> None:
+        self.assertEqual(legacy_atom_style("Atoms # charge\n\n1 1 -1 2 3 4\n"), "charge")
+        self.assertEqual(legacy_atom_style("Atoms\n\n1 2 1 -1 2 3 4 # ion\n"), "full")
+        with self.assertRaisesRegex(ValueError, "Atoms # charge"):
+            legacy_atom_style("Atoms\n\n1 1 2 3 4 5\n")
 
     def test_data_charge_survives_conversion(self) -> None:
         from ase import Atoms

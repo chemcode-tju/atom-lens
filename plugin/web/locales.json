@@ -526,6 +526,7 @@
   "没有结构帧": "No structure frames",
   "无法识别 VASP 坐标模式或轨迹头部": "Unrecognized VASP coordinate mode or trajectory header",
   "CIF/PDB/LAMMPS data 需要 ASE。请设置 STRUCTURE_VIEWER_ASE_PYTHON 指向已安装 ASE 的 Python。": "CIF/PDB/LAMMPS data require ASE. Set STRUCTURE_VIEWER_ASE_PYTHON to a Python interpreter with ASE.",
+  "请在 LAMMPS data 的 Atoms 段注明原子样式，例如 Atoms # charge。": "Specify the atom style in the Atoms header of the LAMMPS data file, for example Atoms # charge.",
   "本地逐帧读取": "Local frame reader",
   "未上传文件": "File stays local",
   "本地浏览器读取": "Local browser reader",

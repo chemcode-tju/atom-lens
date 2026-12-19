@@ -2,6 +2,7 @@
 import json
 import re
 import sys
+from inspect import signature
 from io import StringIO
 
 try:
@@ -9,19 +10,45 @@ try:
     from ase import Atoms
     from ase.data import atomic_numbers
     from ase.io import iread, read
+    from ase.io.lammpsdata import read_lammps_data
 except ImportError:
     sys.exit(42)
+
+
+def legacy_atom_style(text: str) -> str:
+    """ASE 3.22 requires an explicit style. Six columns can mean charge or molecular."""
+    lines = StringIO(text)
+    for line in lines:
+        name, _, hint = line.partition("#")
+        if name.strip() == "Atoms":
+            if hint.strip():
+                return hint.split()[0]
+            break
+    for line in lines:
+        fields = line.partition("#")[0].split()
+        if not fields:
+            continue
+        if len(fields) in (5, 8):
+            return "atomic"
+        if len(fields) in (7, 10):
+            return "full"
+        break
+    raise ValueError("请在 LAMMPS data 的 Atoms 段注明原子样式，例如 Atoms # charge。")
 
 
 def data_frame(text: str, elements: list[str], units: str, atom_style: str) -> Atoms:
     if not elements:
         raise ValueError("LAMMPS data 需要明确提供 type 对应的元素，例如 Cu O H。")
+    if "atom_style" in signature(read_lammps_data).parameters:
+        options = {"atom_style": None if atom_style == "auto" else atom_style}
+    else:
+        options = {"style": legacy_atom_style(text) if atom_style == "auto" else atom_style}
     atoms = read(
         StringIO(text),
         format="lammps-data",
         units=units,
         Z_of_type={index + 1: atomic_numbers[value] for index, value in enumerate(elements)},
-        atom_style=None if atom_style == "auto" else atom_style,
+        **options,
     )
     # Conventional data boxes use absolute coordinates; ASE omits xlo/ylo/zlo in celldisp.
     origin = np.asarray(atoms.get_celldisp()).reshape(3).copy()
