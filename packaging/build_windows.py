@@ -115,8 +115,11 @@ def main() -> None:
         populate_application(root, app, python)
         switch = "/" if sys.platform == "win32" else "-"
         installer = staging / name
-        subprocess.run([compiler, f"{switch}DAPP_DIRECTORY={app}", f"{switch}DOUTPUT_FILE={installer}",
-                        f"{switch}DRELEASE_VERSION={release_version}",
+        # NSIS on Windows needs native separators in recursive wildcards.
+        icon = app / "resources/atom-lens/AtomLens.ico"
+        subprocess.run([compiler, f"{switch}INPUTCHARSET", "UTF8",
+                        f"{switch}DAPP_FILES={app / '*'}", f"{switch}DAPP_ICON={icon}",
+                        f"{switch}DOUTPUT_FILE={installer}", f"{switch}DRELEASE_VERSION={release_version}",
                         str(root / "packaging/windows.nsi")],
                        cwd=staging, check=True)
         pending = output / f"{name}.pending"

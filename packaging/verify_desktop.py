@@ -53,7 +53,7 @@ print('Relocated app deployment payload: license, fresh install, reinstall and t
 def verify_host(resources: Path, python: Path, environment: dict[str, str]) -> str:
     """Open the bundled viewer and read both frames using the same RPC as the app."""
     home = Path(environment["CODEX_HOME"])
-    host = subprocess.Popen([str(python), "-I", "-B", "-u", str(resources / "native/desktop_host.py")],
+    host = subprocess.Popen([str(python), "-I", "-X", "utf8", "-B", "-u", str(resources / "native/desktop_host.py")],
                             env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                             text=True)
     try:

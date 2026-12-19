@@ -17,8 +17,8 @@ VIAddVersionKey "FileVersion" "${RELEASE_VERSION}"
 VIAddVersionKey "LegalCopyright" "Atom Lens contributors (MIT)"
 
 !define APP_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\AtomLens"
-!define MUI_ICON "${APP_DIRECTORY}/resources/atom-lens/AtomLens.ico"
-!define MUI_UNICON "${APP_DIRECTORY}/resources/atom-lens/AtomLens.ico"
+!define MUI_ICON "${APP_ICON}"
+!define MUI_UNICON "${APP_ICON}"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\app\AtomLens.exe"
 
 !insertmacro MUI_PAGE_INSTFILES
@@ -106,7 +106,7 @@ extract:
   ClearErrors
   SetOutPath "$0"
   IfErrors installError
-  File /r "${APP_DIRECTORY}/*"
+  File /r "${APP_FILES}"
   IfErrors installError
   SetOutPath "$INSTDIR"
   IfFileExists "$INSTDIR\app\*.*" 0 publish
