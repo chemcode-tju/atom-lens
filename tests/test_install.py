@@ -19,19 +19,27 @@ spec.loader.exec_module(installer)
 class InstallerTests(unittest.TestCase):
     def test_remote_helper_follows_managed_backend(self) -> None:
         with tempfile.TemporaryDirectory(prefix="Backend '") as directory:
-            source = Path(directory) / "backend"
+            sys.path.insert(0, str(root / "native"))
+            self.addCleanup(sys.path.remove, str(root / "native"))
+            from broker import auto_queue
+            home = Path(directory)
+            source = home / ".local/share/atom-lens/backend"
             (source / "plugin").mkdir(parents=True)
             (source / ".atom-lens-managed").touch()
             shutil.copytree(root / ".agents/plugins", source / ".agents/plugins")
             shutil.copytree(root / "plugin/.codex-plugin", source / "plugin/.codex-plugin")
             shutil.copy2(root / "plugin/.mcp.json", source / "plugin/.mcp.json")
-            cache = Path(directory) / "cache"
+            cache = home / "staged"
             installer.prepare_package(source, cache, Path(sys.executable), shared_runtime=True)
+            self.assertFalse((cache / "plugin/snapshot_queue.py").exists())
+            installed = home / ".codex/plugins/cache/atomic-structure-tools/structure-viewer/1.0.0"
+            shutil.copytree(cache / "plugin", installed)
             for revision in ("initial", "updated"):
                 queue = source / "plugin/snapshot_queue.py"
-                queue.write_text(f'def watch() -> None:\n    print("{revision}")\n')
-                result = subprocess.run([sys.executable, "-B", "-c", "from snapshot_queue import watch; watch()"],
-                                        cwd=cache / "plugin", capture_output=True, text=True, check=True, timeout=5)
+                queue.write_text(f'protocol = 2\ndef watch() -> None:\n    print("{revision}")\n')
+                result = subprocess.run([sys.executable, "-B", "-c", auto_queue], cwd=home,
+                                        env={**os.environ, "HOME": str(home), "CODEX_HOME": str(home / ".codex")},
+                                        capture_output=True, text=True, check=True, timeout=5)
                 self.assertEqual(result.stdout.strip(), revision)
 
     def test_cached_registration_follows_app_replacement(self) -> None:

@@ -72,10 +72,16 @@ def runtime_bundle(source: Path = root) -> bytes:
 
 
 def bootstrap(profile: dict[str, Any], install: bool = False, codex: bool = False,
-              *, timeout: int = rpc_timeout_seconds, inspect_codex: bool = True) -> dict[str, Any]:
+              *, timeout: int = rpc_timeout_seconds, inspect_codex: bool = True,
+              managed_only: bool = False) -> dict[str, Any]:
     request: dict[str, Any] = {"action": "install" if install else "check", "codex": codex,
                                "inspectCodex": inspect_codex}
     if install:
+        request.update(refresh=True, managedOnly=managed_only)
+        release = root / "desktop-release.json"
+        if release.is_file():
+            metadata = json.loads(release.read_text(encoding="utf-8"))
+            request["release"] = {"version": metadata.get("version"), "build": metadata.get("build")}
         payload = runtime_bundle()
         request.update(bundle=base64.b64encode(payload).decode("ascii"), sha256=hashlib.sha256(payload).hexdigest())
     program = (root / "native/remote_bootstrap.py").read_text(encoding="utf-8")
@@ -87,6 +93,8 @@ def bootstrap(profile: dict[str, Any], install: bool = False, codex: bool = Fals
     except subprocess.TimeoutExpired as error:
         raise RuntimeError("服务器连接超时") from error
     if result.returncode:
+        if "ATOM_LENS_ERROR: " in result.stderr:
+            raise RuntimeError(result.stderr.rsplit("ATOM_LENS_ERROR: ", 1)[-1].strip()[-4000:])
         message = result.stderr.strip()[-4000:] or "SSH 操作未完成"
         raise RuntimeError(f"{message}\n请确认此主机已能通过 SSH 密钥或 SSH agent 登录；首次连接需先确认主机指纹。")
     try:
@@ -189,6 +197,11 @@ def local_worker_command() -> list[str]:
     return [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
 
 
+def remote_worker_command(profile: dict[str, Any], python: str) -> list[str]:
+    program = "from pathlib import Path; import runpy; runpy.run_path(str(Path.home()/'.local/share/atom-lens/backend/native/desktop_worker.py'), run_name='__main__')"
+    return [*ssh_command(profile), shlex.join([python, "-X", "utf8", "-B", "-u", "-c", program])]
+
+
 class DesktopSessions:
     def __init__(self) -> None:
         self.lock = threading.RLock()
@@ -238,8 +251,7 @@ class DesktopSessions:
             result = bootstrap(profile, timeout=reconnect_timeout_seconds, inspect_codex=False) if reconnect else bootstrap(profile)
             if not result["version"]:
                 raise ValueError("服务器尚未安装 Atom Lens 后端，请先点击“安装／更新”")
-            program = "from pathlib import Path; import runpy; runpy.run_path(str(Path.home()/'.local/share/atom-lens/backend/native/desktop_worker.py'), run_name='__main__')"
-            command = [*ssh_command(profile), shlex.join([result["python"], "-X", "utf8", "-B", "-u", "-c", program])]
+            command = remote_worker_command(profile, result["python"])
         else:
             command = local_worker_command()
         candidate: RPCClient | None = RPCClient(command)
@@ -297,6 +309,28 @@ class DesktopSessions:
         if item:
             item["client"].close()
         return self.state()
+
+    def refresh_backend(self, profile: dict[str, Any], python: str) -> None:
+        """On a manual retry, replace an already connected worker only after the new handshake."""
+        key = self.connection_key(profile)
+        with self.lock:
+            item = next((row for row in self.connections.values() if row["key"] == key), None)
+            if not item:
+                return
+            old = item["client"]
+        candidate = RPCClient(remote_worker_command(profile, python))
+        try:
+            capabilities = candidate.call("initialize", timeout=reconnect_timeout_seconds)
+            with self.lock:
+                if self.closed or self.connections.get(item["session"]) is not item or item["client"] is not old:
+                    return
+                item["client"] = candidate
+                item["concurrentIndex"] = capabilities.get("atomLensConcurrentIndex") is True
+                candidate = None
+            old.close()
+        finally:
+            if candidate is not None:
+                candidate.close()
 
     def prepare_update(self, profile: dict[str, Any]) -> None:
         """Close only workers whose backend is about to be replaced."""

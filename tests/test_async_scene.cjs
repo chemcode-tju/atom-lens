@@ -27,7 +27,7 @@ async function main(){
   const element=id=>{if(!elements.has(id))elements.set(id,{value:values[id]||'',addEventListener(){}});return elements.get(id);};
   const settings=Scene.settings(initial.frame,{display,scale:1,style:'sphere',light:'gloss',wrap:false});
   const frames=[],camera=[1,2,3,4],savedSelection=[0];
-  const animation=vm.createContext({console,setTimeout,$:element,doc:store,readGeneration:1,frameIndex:7,selection:savedSelection,displayState:display,
+  const animation=vm.createContext({console,setTimeout,SaveTargets:{selected:()=>({destination:'server'})},$:element,doc:store,readGeneration:1,frameIndex:7,selection:savedSelection,displayState:display,
     sceneSettings:()=>settings,StructureScene:Scene,
     views:{captureScene:()=>({width:600,height:400,view:camera.slice()})},
     StructureSnapshot:{async capture(_views,_options,capture){frames.push(capture.scene.frame.atoms[0].x);assert.equal(capture.scene.options.lighting,Scene.lights.gloss);assert.equal(capture.scene.options.display.resolve(capture.scene.frame.atoms[0],0,{}).style,'stick');assert.deepEqual(capture.view,[1,2,3,4]);return {bytes:new Uint8Array([0])};}},

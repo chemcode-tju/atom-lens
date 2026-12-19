@@ -24,8 +24,7 @@
     if(reach.reduce((p,n)=>p*(2*n+1),1)>32768)throw Error('晶胞过小或过度倾斜，请减小截断半径');
     const [na,nb,nc]=bins,[ra,rb,rc]=reach,[a,b,c]=cell;
     const coord=new Float64Array(3*atoms.length),bucket=new Float64Array(coord.length);
-    const heads=new Map(),next=new Int32Array(atoms.length);
-    const key=(i,j,k)=>i+','+j+','+k;
+    const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity];
     for(let i=0;i<atoms.length;i++){
       const {x,y,z}=atoms[i],p=i*3;
       coord[p]=x;coord[p+1]=y;coord[p+2]=z;
@@ -38,11 +37,34 @@
         }
         bucket[p+k]=Math.floor(f*step[k]);
         if(bins[k]&&bucket[p+k]===bins[k])bucket[p+k]--;
+        if(!bins[k]){
+          low[k]=Math.min(low[k],bucket[p+k]);
+          high[k]=Math.max(high[k],bucket[p+k]);
+        }
       }
+    }
+    // A compact liquid visits 27 bins per H, almost all empty. Address a
+    // bounded array directly instead of creating and hashing a string for each
+    // visit. Leave a halo on the open axes for out-of-bounds neighbor probes.
+    // A sparse slab, widely unwrapped trajectory, or huge vacuum keeps the map.
+    const [x0,y0,z0]=bins.map((n,k)=>n?0:low[k]-reach[k]);
+    const [sx,sy,sz]=bins.map((n,k)=>n||high[k]-low[k]+1+2*reach[k]);
+    const length=sx*sy*sz,next=new Int32Array(atoms.length);
+    const dense=length>0&&length<=Math.min(1048576,128*atoms.length)&&Number.isSafeInteger(length)?
+      new Int32Array(length).fill(-1):null;
+    const sparse=dense?null:new Map();
+    const offset=(x,y,z)=>x-x0+sx*(y-y0+sy*(z-z0));
+    const key=(i,j,k)=>i+','+j+','+k;
+    for(let i=0;i<atoms.length;i++){
       if(include&&!include(atoms[i],i))continue;
-      const id=key(bucket[p],bucket[p+1],bucket[p+2]);
-      next[i]=heads.get(id)??-1;
-      heads.set(id,i);
+      const p=3*i,x=bucket[p],y=bucket[p+1],z=bucket[p+2];
+      if(dense){
+        const id=offset(x,y,z);
+        next[i]=dense[id];dense[id]=i;
+      }else{
+        const id=key(x,y,z);
+        next[i]=sparse.get(id)??-1;sparse.set(id,i);
+      }
     }
     const dmax=cutoff*cutoff;
     function visit(i,callback) {
@@ -53,8 +75,8 @@
           const jj=nb?mod(v,nb):v,ib=nb?(v-jj)/nb:0;
           for(let w=ck-rc;w<=ck+rc;w++){
             const kk=nc?mod(w,nc):w;
-            let j=heads.get(key(ii,jj,kk));
-            if(j===undefined)continue;
+            let j=dense?dense[offset(ii,jj,kk)]:(sparse.get(key(ii,jj,kk))??-1);
+            if(j<0)continue;
             const ic=nc?(w-kk)/nc:0;
             const ox=ia*a[0]+ib*b[0]+ic*c[0]-coord[p];
             const oy=ia*a[1]+ib*b[1]+ic*c[1]-coord[p+1];

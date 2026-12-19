@@ -5,6 +5,7 @@ let nextId = 1, hostName = "当前主机", fileRef, doc, frameIndex = 0, frameDa
 let selection = [], timer = null, loading = false, readGeneration = 0;
 let displayState = new StructureSelection.DisplayState();
 let streamComplete = true, binaryTrajectory = false, pickedFile = false;
+let originalPick = null;
 let drift = null, paintTicket = 0, selectionTicket = 0, snapshotTicket = 0, snapshotData = null;
 let snapshotHost = null, activeRecord = null, snapshotSaving = false;
 let navigationTarget = null, navigationTask = null;
@@ -16,6 +17,17 @@ let desktopLanguage=false;
 let desktopTabs=false;
 let inspector,analysis;
 let ionScope=null;
+const repeatControl=StructureRepeat.controls($("cell-repeat"),applyRepeat);
+function applyRepeat(counts) {
+  views.changeRepeat(counts);
+  // A wider water grid may switch between a contour and individual atoms.
+  repeatControl.setVisible(views.visibleIndices.length);
+  sceneControls.sync(frameData,views.solvent);
+}
+const sceneControls=StructureSceneControls.create($,patch=>views?.changeMaterials(patch),()=>{
+  if(savedAtomicControls)syncProteinControls();
+  scheduleRender();
+});
 let playback = {fps:60, speed:1, step:1, loop:true};
 function afterPaint(callback) { requestAnimationFrame(() => setTimeout(callback, 0)); }
 function scheduleRender(reset = false) { const ticket=++paintTicket; afterPaint(() => { if(ticket===paintTicket)render(reset); }); }
@@ -30,7 +42,7 @@ function syncProteinControls() {
   const skeleton=StructureProtein.cartoons.has(atomDefaults.style);
   $("protein-sidechains").parentElement.hidden=!skeleton;
   const detail=selection.length||analysis?.near||$("protein-sidechains").checked||
-    $("protein-water").checked||($("protein-ligands").checked&&savedAtomicControls?.ligandHydrogen);
+    (savedAtomicControls?.hasWater&&$("solvent-mode").value==="atoms")||($("protein-ligands").checked&&savedAtomicControls?.ligandHydrogen);
   $("protein-hydrogens").parentElement.hidden=!savedAtomicControls?.hasHydrogen||(skeleton&&!detail);
 }
 function setupProtein(frame) {
@@ -44,7 +56,7 @@ function setupProtein(frame) {
     }
     savedAtomicControls=null;
   } else {
-    savedAtomicControls={style:atomDefaults.style,labels:atomDefaults.labels,hasHydrogen:protein.hasHydrogen,
+    savedAtomicControls={style:atomDefaults.style,labels:atomDefaults.labels,hasHydrogen:protein.hasHydrogen,hasWater:protein.hasWater,
       ligandHydrogen:protein.hasHydrogen&&frame.atoms.some(a=>a.kind==='ligand'&&StructureProteinBonds.hydrogen(a.elem))};
     atomDefaults.labels=false;
     for(const id of ["cell","wrap","hbonds"]){
@@ -66,9 +78,8 @@ function setupProtein(frame) {
     for(const [i,color] of Object.values(StructureProtein.secondary).entries())
       $("protein-key").children[i].style.setProperty("--key-color","#"+color.toString(16).padStart(6,"0"));
     $("protein-ligands").parentElement.hidden=!protein.hasLigand;
-    $("protein-water").parentElement.hidden=!protein.hasWater;
     $("protein-ligands").checked=true;
-    $("protein-water").checked=$("protein-sidechains").checked=$("protein-hydrogens").checked=false;
+    $("protein-sidechains").checked=$("protein-hydrogens").checked=false;
   }
   syncProteinControls();
   $("style").value=atomDefaults.style;
@@ -77,13 +88,14 @@ function proteinSettings() {
   if(!frameData?.protein)return null;
   return Object.freeze({chain:$("protein-chain").selectedOptions[0]?.dataset.chain??null,
     color:$("protein-color").value,sidechains:$("protein-sidechains").checked,
-    ligands:$("protein-ligands").checked,water:$("protein-water").checked,
+    ligands:$("protein-ligands").checked,water:$("solvent-mode").value!=="hidden",
     hydrogens:$("protein-hydrogens").checked});
 }
 function sceneSettings() {
   return StructureScene.settings(frameData,{...atomDefaults,...analysis?.settings(),light:$("lighting").value,
     water:$("ion-enabled").checked?{cutoff:Number($("ion-cutoff").value),only:$("ion-only").checked,scope:ionScope}:null,
-    protein:proteinSettings(),cell:$("cell").checked,
+    protein:proteinSettings(),cell:$("cell").checked,repeat:repeatControl.value,
+    cellStyle:sceneControls.cellStyle(),solvent:sceneControls.solvent(),
     hbonds:$("hbonds").checked,wrap:$("wrap").checked,drift,display:displayState});
 }
 function send(method, params) { window.parent.postMessage({ jsonrpc: "2.0", method, params }, "*"); }
@@ -135,6 +147,8 @@ function updateTimeline() {
   slider.style?.setProperty("--played", (fraction*100)+"%");
   const total = String(doc.count) + (streamComplete ? "" : "+");
   const countChanged=$("frame-total").textContent!==total;
+  const tailHint=doc.source?.incompleteGzip?'gzip 数据尚未写完或已截断，仅显示完整帧。请重新打开以读取新增帧。':'';
+  if(Boolean($("frame-total").title)!==Boolean(tailHint))$("frame-total").title=tailHint;
   if(countChanged){
     $("frame-total").textContent=total;
     $("frame-number").style?.setProperty("--frame-width",Math.max(3,String(doc.count).length)+"ch");
@@ -164,8 +178,11 @@ function render(reset = false, strict = false, refreshControls = true) {
     frameData = activeRecord.frame;
     if (!views) views = new StructureViews($("viewports"), chooseAtom, chooseBox, comparisonView);
     selection = selection.filter(i => i < frameData.atoms.length);
+    repeatControl.sync(frameData);
     const scene=StructureScene.build(frameData,sceneSettings());
     views.renderScene(scene,selection,reset);
+    repeatControl.setVisible(views.visibleIndices.length);
+    sceneControls.sync(frameData,views.solvent);
     analysis?.rendered();
     const ions=scene.options.ions;
     $("ion-summary").hidden=!ions;
@@ -354,7 +371,12 @@ async function go(index) {
   return navigationTask;
 }
 function discardDocument() {
+  $("structure-dialog")?.close();
+  globalThis.StructureDownloads?.cancel();
+  originalPick=null;
   StructureViewerSync.close();
+  repeatControl.sync(null);
+  StructureSolvent.clear();
   ionScope=null;
   $("ion-enabled").checked=$("ion-only").checked=false;
   $("ion-controls").hidden=$("ion-summary").hidden=$("ion-options").hidden=true;
@@ -371,10 +393,11 @@ async function showDocument(store,generation) {
   const record=await store.get(0);
   if(generation!==readGeneration)return;
   activeRecord=record;
+  const elements=new Set(record.frame.atoms.map(atom=>atom.elem));
+  sceneControls.setup(record.frame,elements);
   setupProtein(record.frame);
   analysis.setup(store,record.frame);
-  const elements=new Set(record.frame.atoms.map(atom=>atom.elem));
-  $("ion-controls").hidden=!!record.frame.protein||!elements.has("O")||!(elements.has("H")||elements.has("D"));
+  $("ion-controls").hidden=!!record.frame.protein||!elements.has("O")||!(elements.has("H")||elements.has("D")||elements.has("T"));
   document.body.classList.add("has-structure");$("drift-settings").disabled=false;
   frameIndex=0;streamComplete=store.complete;render(true,true);status('');loading=false;player.show();
   if(record.frame.volume){analysis.open('volume');views.setOrientation('perspective');}
@@ -403,16 +426,21 @@ async function loadFile(file, reload = false) {
       $("filename").textContent = file.name;
       if(desktopTabs)send('atomlens/file',{name:file.name,path:file.path});
     }
-    if($("import-format").value!=="auto" || StructureDensity.type(file.name) || !/^(POSCAR|CONTCAR|XDATCAR)$|\.(xyz|extxyz|traj|vasp)$/i.test(file.name) || file.companions?.length) {
+    if($("import-format").value!=="auto" || StructureDensity.type(file.name) || !/^(POSCAR|CONTCAR|XDATCAR)$|\.(?:traj|vasp|(?:ext)?xyz(?:\.gz)?)$/i.test(file.name) || file.companions?.length) {
       const files=await Promise.all([file,...(file.companions||[])].map(StructureHostFiles.open));
       if(generation!==readGeneration)return;
       if(!files[0] && files.length===1) {
+        if(/\.gz$/i.test(file.name))throw Error('请使用「按路径打开」读取 gzip 轨迹。');
         const resource=await request('resources/read',{uri:file.resourceUri});
         const part=resource.contents?.[0];
         if (!part) throw Error('Codex 未返回文件内容');
         files[0]=new File([part.text ?? Uint8Array.from(atob(part.blob),c=>c.charCodeAt(0))],file.name);
       }
       const imported=await StructureImport.open(files,{progress:gridProgress(generation),format:linkedTrajectory ? "lammps-dump-text" : $("import-format").value});
+      if(generation===readGeneration){
+        if(files[0] instanceof Blob)originalPick=files[0];
+        else fileRef={...file,openedVersion:files[0]?.version};
+      }
       await showDocument(imported.store,generation);
       if(generation===readGeneration)showImportNote([file.discoveryNote,imported.note].filter(Boolean).join(' · '));
       return;
@@ -433,6 +461,7 @@ async function loadFile(file, reload = false) {
 }
 async function loadFullFile(file) {
   if (!file?.resourceUri) return;
+  if (/\.gz$/i.test(file.name)) { status("请使用「按路径打开」读取 gzip 轨迹。", true); return; }
   if (/\.traj$/i.test(file.name)) { status("当前宿主不支持轨迹分段读取，请使用“打开”选择本地 .traj 文件", true); return; }
   loading = true; const generation = ++readGeneration; stop();
   $("source-toggle").hidden=false;
@@ -446,6 +475,7 @@ async function loadFullFile(file) {
     let text = content.text;
     if (text === undefined && content.blob) text = new TextDecoder().decode(Uint8Array.from(atob(content.blob), c => c.charCodeAt(0)));
     if (typeof text !== "string") throw Error("文件超过宿主读取限制或不是文本文件");
+    if(!file.token&&content.blob)originalPick=new File([Uint8Array.from(atob(content.blob),c=>c.charCodeAt(0))],file.name);
     await showDocument(await StructureTrajectory.local(new Blob([text]),file.name),generation);
     if(!file.token)request("resources/subscribe", { uri: file.resourceUri }).catch(() => {});
   } catch (error) { if (generation === readGeneration) status(`完整读取失败：${error.message}`, true); }
@@ -625,7 +655,7 @@ $("last").onclick = () => { stop(); if (doc) go(doc.count - 1); };
 // The existing playback loop reads these same settings for subsequent frames.
 $("lighting").onchange = () => views?.changeLighting($("lighting").value);
 for (const id of ["cell", "hbonds", "wrap", "protein-chain",
-  "protein-color", "protein-ligands", "protein-water", "protein-sidechains", "protein-hydrogens"]) {
+  "protein-color", "protein-ligands", "protein-sidechains", "protein-hydrogens"]) {
   $(id).onchange=()=>{
     status("");
     if(savedAtomicControls)syncProteinControls();
@@ -718,6 +748,8 @@ $("drift-apply").onclick=async()=>{
 $("source-toggle").onclick = () => { stop(); $("source-panel").hidden = !$("source-panel").hidden; if(activeRecord)$("source").value=doc.source?.original??activeRecord.text; };
 request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "Atom Lens", version: "__ATOM_LENS_VERSION__" }, appCapabilities: {} })
   .then(result => {
+    SaveTargets.capabilities(result?.hostCapabilities);
+    globalThis.StructureDownloads?.capabilities(result?.hostCapabilities);
     concurrentIndex=result?.hostCapabilities?.atomLensConcurrentIndex===true;
     desktopTabs=result?.hostCapabilities?.atomLensTabs===true;
     if(desktopTabs&&result?.hostCapabilities?.atomLensShareTab)StructureViewerSync.enableSharing();
@@ -763,6 +795,7 @@ async function openStructure(files, format = $("import-format").value) {
     const imported = await StructureImport.open(files, {format,progress:gridProgress(generation)});
     if (generation !== readGeneration) { imported.store.dispose(); return; }
     $("filename").textContent = imported.name;
+    originalPick = files.find(item=>item.name===imported.name) || null;
     $("source-toggle").hidden = /\.traj$/i.test(imported.name);
     await showDocument(imported.store, generation);
     if (generation !== readGeneration) return;
@@ -796,11 +829,13 @@ function snapshotOptions(){
 }
 function syncSnapshotButton() {
   const button=$("snapshot-save");
-  button.disabled=snapshotSaving||!snapshotHost||!snapshotData;
+  const target=SaveTargets.selected('snapshot');
+  button.disabled=snapshotSaving||!snapshotHost||!snapshotData||!target;
   if(snapshotSaving)button.textContent='正在保存…';
   else if(!snapshotHost)button.textContent='保存快照';
   else if(!snapshotData&&!$("snapshot-result").textContent)button.textContent='正在生成预览…';
-  else button.textContent=$("snapshot-destination").value==='server'?'保存到服务器':snapshotHost.desktopPicker?'保存到本机…':'保存到 Mac…';
+  else if($("snapshot-destination").value==='server')button.textContent='保存到服务器';
+  else button.textContent=$("snapshot-destination").value==='local'?'保存到本机…':'发送并保存…';
 }
 function refreshSnapshot() {
   const ticket=++snapshotTicket;
@@ -826,17 +861,13 @@ $("snapshot").onclick=async()=>{
   $("snapshot-dialog").showModal();snapshotHost=null;
   $("snapshot-result").textContent='';syncSnapshotButton();
   try {
-    const response=await request('tools/call',{name:'snapshot_context',arguments:fileRef?.token?{token:fileRef.token}:{}});
+    const host=await exportContext();
     if(ticket!==snapshotTicket||!$("snapshot-dialog").open)return;
-    if(response.isError||!response.structuredContent)throw Error('无法读取保存位置，请重新打开查看器');
-    snapshotHost=response.structuredContent;
-    const serverOption=$("snapshot-destination").querySelector('[value="server"]');
-    const local=snapshotHost.nativePicker||snapshotHost.desktopLocal||pickedFile;
-    serverOption.hidden=local;
-    serverOption.textContent='服务器 · '+snapshotHost.host;
-    $("snapshot-destination").value=local?'local':'server';
+    snapshotHost=host;
     $("snapshot-directory").value=pickedFile?'':snapshotHost.directory;
-    $("snapshot-controls").disabled=false;updateSnapshotDestination();refreshSnapshot();
+    $("snapshot-controls").disabled=false;
+    SaveTargets.setup('snapshot',host,exportContext);
+    refreshSnapshot();
   }catch(error){if(ticket===snapshotTicket)$("snapshot-result").textContent=error.message;}
 };
 for(const id of ["snapshot-format","snapshot-dpi","snapshot-transparent","snapshot-crop","snapshot-legend"])$(id).onchange=()=>{
@@ -844,15 +875,12 @@ for(const id of ["snapshot-format","snapshot-dpi","snapshot-transparent","snapsh
 };
 $("snapshot-close").onclick=()=>$("snapshot-dialog").close();
 $("snapshot-dialog").addEventListener("cancel",event=>{if(snapshotSaving)event.preventDefault();});
-$("snapshot-dialog").addEventListener("close",()=>{if(!$("snapshot-dialog").open)++snapshotTicket;});
-function updateSnapshotDestination(){
-  const server=$("snapshot-destination").value==='server';
-  $("snapshot-directory-row").hidden=!server;
-  syncSnapshotButton();
-}
-$("snapshot-destination").onchange=updateSnapshotDestination;
+$("snapshot-dialog").addEventListener("close",()=>{
+  if(!$("snapshot-dialog").open){++snapshotTicket;SaveTargets.reset('snapshot');}
+});
 $("snapshot-save").onclick=async()=>{
-  if(snapshotSaving||!snapshotData||!snapshotHost)return;
+  const target=SaveTargets.selected('snapshot');
+  if(snapshotSaving||!snapshotData||!snapshotHost||!target)return;
   const result=snapshotData,format=$("snapshot-format").value,name=$("snapshot-name").value+'.'+format;
   if(!/^[\p{L}\p{N}_ .()\-]{1,100}\.(png|jpeg|pdf)$/u.test(name)||name.startsWith('.')){$("snapshot-result").textContent='请使用字母、数字、中文、空格、下划线或短横线命名';return;}
   snapshotSaving=true;$("snapshot-controls").disabled=true;$("snapshot-close").disabled=true;syncSnapshotButton();
@@ -860,7 +888,7 @@ $("snapshot-save").onclick=async()=>{
   try {
     job=await mediaCall({action:'begin',kind:'image',name});
     await uploadMedia(job.id,result.bytes);
-    await saveMedia(job.id,snapshotHost,'snapshot');
+    await saveMedia(job.id,target,'snapshot');
   }catch(error){$("snapshot-result").textContent=error.message;}
   finally{if(job)await mediaCall({action:'cancel',id:job.id}).catch(()=>{});snapshotSaving=false;$("snapshot-controls").disabled=false;$("snapshot-close").disabled=false;syncSnapshotButton();}
 };
@@ -908,17 +936,17 @@ function discoveryRow(item,index){
   row.ondblclick=()=>{radio.checked=true;$("discovery-open").click();};
   return row;
 }
-async function mountSelection(file,session,pathExample=false){
+async function mountSelection(file,session,example=null){
   const task=loadFile(file),generation=readGeneration;
   await task;
   if(generation!==readGeneration)return;
   if(session&&!desktopTabs)StructureViewerSync.connect(session);
-  if(desktopTabs&&pathExample&&doc)try{await StructureViewerSync.pathExample();}
+  if(desktopTabs&&example&&doc)try{await StructureViewerSync.guideExample(example);}
   catch(error){if(generation===readGeneration)status(error.message,true);}
 }
 let discoveredSession,browserSession;
 async function openSelectionResult(result){
-  if(result.file)return mountSelection(result.file,result.session,result.pathExample);
+  if(result.file)return mountSelection(result.file,result.session,result.guideExample??(result.pathExample?'paths':null));
   discoveredSession=result.session;
   discoveredChoices=result.choices||[];
   if(!discoveredChoices.length)return;

@@ -44,7 +44,7 @@ def main() -> None:
         else:
             subprocess.run(["/usr/bin/xcrun", "clang", "-fobjc-arc", "-fblocks", str(root / "SnapshotSaver.m"), "-o", str(executable), "-framework", "Cocoa", "-framework", "UniformTypeIdentifiers"], check=True)
         info = {"CFBundleName": "Structure Snapshot Saver", "CFBundleIdentifier": label,
-                "CFBundleExecutable": executable.name, "CFBundlePackageType": "APPL", "CFBundleVersion": "8", "LSUIElement": True}
+                "CFBundleExecutable": executable.name, "CFBundlePackageType": "APPL", "CFBundleVersion": "9", "LSUIElement": True}
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(staged)], check=True)
         agent.parent.mkdir(parents=True, exist_ok=True)

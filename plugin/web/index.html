@@ -47,12 +47,68 @@
             <div class="card-checks">
               <label><input type="checkbox" id="protein-sidechains">侧链</label>
               <label><input type="checkbox" id="protein-ligands" checked>配体与离子</label>
-              <label><input type="checkbox" id="protein-water">水分子</label>
               <label><input type="checkbox" id="protein-hydrogens">氢原子</label>
             </div>
           </div>
-          <label class="card-field">光影 <span class="lighting-field"><select id="lighting" aria-label="光影"><option value="studio">影棚</option><option value="matte">柔光</option><option value="gloss">亮面</option><option value="side">侧光</option><option value="depth">环境遮蔽</option></select></span></label>
+          <label class="card-field">光影 <span class="lighting-field"><select id="lighting" aria-label="光影"><option value="studio">影棚</option><option value="matte">柔光</option><option value="porcelain">瓷釉</option><option value="alloy">缎面金属</option><option value="rim">轮廓光</option><option value="ink">插画</option><option value="gloss">亮面</option><option value="side">侧光</option><option value="depth">环境遮蔽</option></select></span></label>
+          <label class="card-field" id="solvent-field" hidden>水分子
+            <select id="solvent-mode" aria-label="水分子"><option value="atoms">显示原子</option><option value="gel">透明水层</option><option value="hidden">隐藏</option></select>
+          </label>
+          <div id="solvent-options" class="material-options" hidden>
+            <div class="material-palette" role="group" aria-label="水层颜色">
+              <span id="solvent-count"></span>
+              <button type="button" data-color="#51b6d9" title="浅海蓝"></button>
+              <button type="button" data-color="#37c7ac" title="薄荷绿"></button>
+              <button type="button" data-color="#a197df" title="淡紫"></button>
+              <button type="button" data-color="#bdcbd9" title="雾灰"></button>
+              <input type="color" id="solvent-color" value="#51b6d9" title="自定义水层颜色" aria-label="自定义水层颜色">
+            </div>
+            <label class="material-value">不透明度<input type="range" id="solvent-opacity" min="0.05" max="0.85" step="0.01" value="0.27"><output for="solvent-opacity"></output></label>
+            <label class="material-value" title="氧原子高斯分布的宽度">平滑度<input type="range" id="solvent-sigma" min="1" max="2.5" step="0.05" value="1.65"><output for="solvent-sigma"></output></label>
+            <span class="material-notice" id="solvent-empty" hidden>没有可见的中性水分子</span>
+            <span class="material-notice" id="solvent-fallback" role="status" hidden>范围过大，已保留原子。请尝试 Wrap 或切片。</span>
+          </div>
           <div class="card-checks"><label><input id="cell" type="checkbox" checked>晶胞</label><label><input id="hbonds" type="checkbox">氢键</label><label title="Wrap (⌥W / Alt+W)"><input id="wrap" type="checkbox" aria-keyshortcuts="Alt+W">Wrap</label></div>
+          <details id="cell-edges" hidden>
+            <summary><span>晶胞边框</span><span id="cell-sample" aria-hidden="true"></span><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <div class="material-options">
+              <div class="material-palette" role="group" aria-label="边框颜色">
+                <button type="button" id="cell-auto" data-color="auto" title="跟随明暗主题">自动</button>
+                <button type="button" data-color="#262b34" title="石墨黑"></button>
+                <button type="button" data-color="#ffffff" title="白色"></button>
+                <button type="button" data-color="#008f99" title="蓝绿"></button>
+                <button type="button" data-color="#e3a038" title="琥珀"></button>
+                <input type="color" id="cell-color" value="#606e85" title="自定义边框颜色" aria-label="自定义边框颜色">
+              </div>
+              <label class="material-value" title="零值使用单像素细线">线宽<input type="range" id="cell-width" min="0" max="0.30" step="0.01" value="0"><output for="cell-width"></output></label>
+              <label class="edge-dash"><input type="checkbox" id="cell-dashed">虚线</label>
+            </div>
+          </details>
+          <details id="cell-repeat" hidden>
+            <summary title="沿晶格矢量重复显示，不改变原始结构和周期边界">
+              <span>晶胞重复</span>
+              <span id="repeat-summary">1 × 1 × 1</span>
+              <svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>
+            </summary>
+            <div class="repeat-axes">
+              <template>
+                <div class="repeat-axis">
+                  <label></label>
+                  <div>
+                    <button type="button"><svg class="icon" aria-hidden="true"><use href="#i-minus"/></svg></button>
+                    <input type="number" inputmode="numeric" min="1" step="1" value="1">
+                    <button type="button"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg></button>
+                  </div>
+                </div>
+              </template>
+            </div>
+            <div class="repeat-presets">
+              <button type="button" data-repeat="111" title="恢复为一个晶胞">1 × 1 × 1</button>
+              <button type="button" data-repeat="221" title="沿晶胞的前两个方向平铺">2 × 2 × 1</button>
+              <button type="button" data-repeat="222" title="沿晶胞的三个方向平铺">2 × 2 × 2</button>
+            </div>
+            <div id="repeat-warning" role="status" hidden></div>
+          </details>
           <div id="hbond-feedback" role="status" hidden></div>
           <label id="whole-field" class="ion-switch" hidden><input type="checkbox" id="protein-whole">接回主链</label>
           <div id="analysis-shortcuts" class="card-divider" hidden>
@@ -76,8 +132,16 @@
       </details>
       <details id="export-menu" class="header-menu"><summary role="button" title="导出" aria-label="导出" aria-controls="export-card"><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg></summary>
         <section id="export-card" class="tool-card" aria-label="导出选项"><h2>导出</h2>
-          <button id="window-shot" data-close-menu hidden>截取窗口…</button>
-          <p class="empty-export">请先打开结构</p><div class="card-actions"><button data-close-menu id="snapshot"><svg class="icon" aria-hidden="true"><use href="#i-snapshot"/></svg>快照</button><button data-close-menu id="animation-export"><svg class="icon" aria-hidden="true"><use href="#i-timeline"/></svg>导出动画</button></div>
+          <div class="card-actions">
+            <button id="window-shot" data-close-menu hidden><svg class="icon" aria-hidden="true"><use href="#i-window-shot"/></svg>截取窗口…</button>
+            <button id="snapshot" data-close-menu><svg class="icon" aria-hidden="true"><use href="#i-snapshot"/></svg>快照</button>
+            <button id="animation-export" data-close-menu><svg class="icon" aria-hidden="true"><use href="#i-film"/></svg>导出动画</button>
+          </div>
+          <div class="card-actions card-divider">
+            <button id="source-download" data-close-menu title="保留原始格式和压缩。正在写入的文件以下载开始时为准。"><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>下载源文件…</button>
+            <button id="structure-export" data-close-menu aria-haspopup="dialog" aria-controls="structure-dialog"><svg class="icon" aria-hidden="true"><use href="#i-structure-export"/></svg>导出结构…</button>
+          </div>
+          <p class="empty-export">请先打开结构</p>
         </section>
       </details>
       <details id="interface-settings" class="header-menu"><summary role="button" title="界面设置" aria-label="界面设置" aria-controls="settings-card"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></summary>
@@ -349,6 +413,57 @@
   <output id="share-message" role="status"></output>
   <div class="dialog-actions"><button id="share-cancel">取消</button><button id="share-accept">共享此标签页</button></div>
 </dialog>
+<template id="mac-target-template">
+  <div class="mac-target" hidden>
+    <div class="mac-actions">
+      <span class="mac-hint"></span>
+      <button type="button" class="mac-change">配对保存助手</button>
+      <button type="button" class="mac-refresh" title="刷新在线 Mac" aria-label="刷新在线 Mac">
+        <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.3 6a5.6 5.6 0 1 0 .1 3.8M13.5 2.3V6H9.8"/></svg>
+      </button>
+    </div>
+    <div class="mac-pair" hidden>
+      <input type="password" aria-label="本机配对码" placeholder="粘贴本机配对码" maxlength="40" autocomplete="off" spellcheck="false">
+      <button type="button" class="mac-back">取消</button>
+      <button type="button" class="mac-link">配对</button>
+    </div>
+  </div>
+</template>
+<output id="structure-receipt" aria-live="polite" hidden></output>
+<dialog id="structure-dialog" aria-labelledby="structure-title">
+  <form id="structure-form">
+    <h2 id="structure-title">导出结构</h2>
+    <p id="structure-summary" aria-live="polite"></p>
+    <fieldset id="structure-options">
+      <label for="structure-format">格式</label>
+      <select id="structure-format" aria-describedby="structure-note">
+        <option value="extxyz">Extended XYZ</option>
+        <option value="xyz">XYZ</option>
+        <option value="vasp">VASP · POSCAR</option>
+      </select>
+      <label for="structure-scope">原子范围</label>
+      <select id="structure-scope">
+        <option value="all">全部原子</option>
+        <option value="selected">已选原子</option>
+        <option value="visible">可见原子</option>
+      </select>
+      <label for="structure-coordinates">坐标来源</label>
+      <select id="structure-coordinates" aria-describedby="structure-note">
+        <option value="source">原始坐标</option>
+        <option value="display">当前显示坐标</option>
+      </select>
+      <label for="structure-name">文件名</label>
+      <span class="structure-filename"><input id="structure-name" maxlength="220" spellcheck="false" autocomplete="off" aria-describedby="structure-extension structure-result"><span id="structure-extension" data-no-i18n></span></span>
+    </fieldset>
+    <p id="structure-note"></p>
+    <progress id="structure-progress" aria-labelledby="structure-title" hidden></progress>
+    <output id="structure-result" aria-live="polite"></output>
+    <div class="dialog-actions">
+      <button type="button" id="structure-cancel">取消</button>
+      <button type="submit" id="structure-save">保存…</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="snapshot-dialog">
   <h2>保存快照</h2>
   <div class="snapshot-preview"><img id="snapshot-preview" alt="当前构型快照" hidden></div>
@@ -374,6 +489,7 @@
 <label>保存到<select id="animation-destination"><option value="local">本地 Mac</option><option value="server">服务器</option></select></label>
 <label id="animation-directory-row">目录<input id="animation-directory" placeholder="结构所在目录"></label></fieldset>
 <output id="animation-result"></output><div class="dialog-actions"><button id="animation-close">关闭</button><button id="animation-save">导出并保存</button></div></dialog>
-<script>/*__I18N__*/</script><script>/*__3DMOL__*/</script><script>/*__PARSER__*/</script><script>/*__APPEARANCE__*/</script><script>/*__GEOMETRY__*/</script><script>/*__SPATIAL__*/</script><script>/*__METRICS__*/</script><script>/*__WATER_IONS__*/</script><script>/*__ASE_TRAJ__*/
-/*__VASP_STREAM__*/</script><script>/*__TRAJECTORY_STORE__*/</script><script>/*__DENSITY__*/</script><script>/*__ISOSURFACE__*/</script><script>/*__SNAPSHOT__*/</script><script>/*__SELECTION__*/</script><script>/*__CONTEXT__*/</script><script>/*__PROTEIN_BONDS__*/</script><script>/*__TOPOLOGY__*/</script><script>/*__FIELDS__*/</script><script>/*__LAYERS__*/</script><script>/*__SASA__*/</script><script>/*__SURFACE_MESH__*/</script><script>/*__PATHS__*/</script><script>/*__SERIES__*/</script><script>/*__FIELD_RENDER__*/</script><script>/*__SCENE__*/</script><script>/*__VIEWPORT__*/</script><script>/*__CONTROLS__*/</script><script>/*__INSPECTOR__*/</script><script>/*__LAMMPS__*/</script><script>/*__MD__*/</script><script>/*__XTC_DECODER__*/</script><script>/*__XTC__*/</script><script>/*__PAIRED__*/</script><script>/*__PROTEIN__*/</script><script>/*__IMPORT__*/</script><script>/*__HOST_FILES__*/</script><script>/*__METRIC_PANEL__*/</script><script>/*__VOLUME_PANEL__*/</script><script>/*__LAB_CHARTS__*/</script><script>/*__MOTION_SURFACE__*/</script><script>/*__WORKBENCH_JS__*/</script><script>/*__ANALYSIS__*/</script><script>/*__QUERY__*/</script><script>/*__VIEWER_SYNC__*/</script><script>/*__APP__*/</script><script>/*__ANIMATION__*/</script>
+<script>/*__I18N__*/</script><script>/*__3DMOL__*/</script><script>/*__PARSER__*/</script><script>/*__APPEARANCE__*/</script><script>/*__GEOMETRY__*/</script><script>/*__SPATIAL__*/</script><script>/*__METRICS__*/</script><script>/*__WATER_IONS__*/</script><script>/*__REPEAT__*/</script><script>/*__SOLVENT__*/</script><script>/*__ASE_TRAJ__*/
+/*__VASP_STREAM__*/</script><script>/*__TRAJECTORY_STORE__*/</script><script>/*__DENSITY__*/</script><script>/*__ISOSURFACE__*/</script><script>/*__SNAPSHOT__*/</script><script>/*__SELECTION__*/</script><script>/*__CONTEXT__*/</script><script>/*__PROTEIN_BONDS__*/</script><script>/*__TOPOLOGY__*/</script><script>/*__FIELDS__*/</script><script>/*__LAYERS__*/</script><script>/*__SASA__*/</script><script>/*__SURFACE_MESH__*/</script><script>/*__PATHS__*/</script><script>/*__SERIES__*/</script><script>/*__FIELD_RENDER__*/</script><script>/*__SCENE__*/</script><script>/*__SCENE_CONTROLS__*/</script><script>/*__VIEWPORT__*/</script><script>/*__CONTROLS__*/</script><script>/*__INSPECTOR__*/</script><script>/*__LAMMPS__*/</script><script>/*__MD__*/</script><script>/*__XTC_DECODER__*/</script><script>/*__XTC__*/</script><script>/*__PAIRED__*/</script><script>/*__PROTEIN__*/</script><script>/*__GZIP_FILE__*/</script><script>/*__IMPORT__*/</script><script>/*__HOST_FILES__*/</script><script>/*__METRIC_PANEL__*/</script><script>/*__VOLUME_PANEL__*/</script><script>/*__LAB_CHARTS__*/</script><script>/*__MOTION_SURFACE__*/</script><script>/*__WORKBENCH_JS__*/</script><script>/*__ANALYSIS__*/</script><script>/*__QUERY__*/</script><script>/*__VIEWER_SYNC__*/</script><script>/*__STRUCTURE_DOWNLOADS__*/</script><script>/*__APP__*/</script><script>/*__ANIMATION__*/</script>
+<script>/*__STRUCTURE_EXPORT__*/</script>
 <script type="module">/*__CHOICES_JS__*/</script></body></html>

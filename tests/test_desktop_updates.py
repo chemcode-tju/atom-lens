@@ -11,6 +11,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
+from desktop_version import release_metadata, release_version
 from desktop_updates import DesktopUpdates, download_installer, find_update, release_downloads, version_key
 
 
@@ -23,6 +25,19 @@ def release(version: str, *installers: str, **attributes: bool) -> dict:
 
 
 class UpdateTests(unittest.TestCase):
+    def test_plain_release_upgrades_numbered_installs_without_offering_itself_again(self) -> None:
+        for target, suffix in (("macOS-arm64", ".dmg"), ("Windows-x64", "-Setup.exe")):
+            with self.subTest(target=target):
+                filename = f"Atom-Lens-{release_version}-{target}{suffix}"
+                published = release(release_version, filename)
+                published["assets"][0].update(label="", digest="sha256:" + "a" * 64, size=42)
+                metadata = release_metadata(target)
+                offer = find_update([published], (0, 0, 3), target, 12)
+                self.assertEqual(offer["filename"], filename)
+                self.assertEqual(offer["sha256"], "a" * 64)
+                self.assertEqual(offer["build"], metadata["build"])
+                self.assertIsNone(find_update([published], version_key(metadata["version"]), target, metadata["build"]))
+
     def test_newest_compatible_public_release_and_numeric_order(self) -> None:
         releases = [
             release("0.10.0", "Atom-Lens-0.10.0-macOS-arm64.dmg"),

@@ -60,3 +60,20 @@ html .chat-model-picker select,html .map-board .map-subtools select { background
 .lighting-field:has([value=depth]:checked)::before,.choice-menu [data-lighting=depth]::before {
   background:radial-gradient(circle at 37% 31%,#f5f8fa,#bfc5ce 28%,#555e68 60%,#19212a 73%);
 }
+.lighting-field:has([value=porcelain]:checked)::before,.choice-menu [data-lighting=porcelain]::before {
+  background:radial-gradient(circle at 34% 21%,#fff 3%,#ffffff00 20%),
+    radial-gradient(circle at 38% 33%,#e1ded9 5%,#bcbfc4 42%,#6f7785 72%,#bdccdc 78%);
+}
+.lighting-field:has([value=alloy]:checked)::before,.choice-menu [data-lighting=alloy]::before {
+  background:radial-gradient(circle at 17% 34%,white,transparent 23%),
+    radial-gradient(ellipse at 65% 110%,#d3c8b8 8%,#626a76 47%,#f1f5fb 64%,#96a5b6 78%,#454e59 93%);
+}
+.lighting-field:has([value=rim]:checked)::before,.choice-menu [data-lighting=rim]::before {
+  background:radial-gradient(circle at 87% 23%,#beedff,transparent 34%),
+    radial-gradient(circle at 29% 32%,#fff4e1,#9c9592 29%,#424e64 59%,#b8dbf2 80%);
+}
+.lighting-field:has([value=ink]:checked)::before,.choice-menu [data-lighting=ink]::before {
+  background:radial-gradient(circle at 35% 28%,white 10%,transparent 12%),
+    radial-gradient(circle at 28% 22%,#e5e5e6 44%,#a7afb8 46% 65%,#737d88 68%);
+  box-shadow:inset 0 0 0 1.2px #32353b,0 0 0 1px var(--border);
+}

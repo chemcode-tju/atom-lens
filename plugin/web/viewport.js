@@ -1,4 +1,6 @@
 "use strict";
+const latticeImages=typeof module!=='undefined'&&module.exports?require('./repeat'):StructureRepeat;
+const solventLayer=typeof module!=='undefined'&&module.exports?require('./solvent'):StructureSolvent;
 const viewQuaternions = {
   xy:[0,0,0,1], bottom:[0,1,0,0],
   xz:[-Math.SQRT1_2,0,0,Math.SQRT1_2], back:[0,Math.SQRT1_2,Math.SQRT1_2,0],
@@ -33,10 +35,21 @@ function cameraView(viewer) {
 function atFittedView(pane) {
   return pane.fittedView&&cameraView(pane.viewer).every((n,i)=>Math.abs(n-pane.fittedView[i])<1e-6);
 }
-function proteinExtentChanged(before,after) {
+function sceneExtentChanged(before,after) {
+  if(before&&(before.solvent?.mode!==after.solvent?.mode||
+    (after.solvent?.mode==='gel'&&before.solvent?.sigma!==after.solvent.sigma)))return true;
   if(!before?.protein||!after.protein||before.local||after.local)return false;
   return before.style!==after.style||before.scale!==after.scale||before.cell!==after.cell||
     ['ligands','water','sidechains','hydrogens'].some(k=>before.protein[k]!==after.protein[k]);
+}
+// The atom model and cell are instanced. The gel is already in world space.
+function displayBounds(base,images,mesh){
+  const bounds=latticeImages.bounds(base,images);
+  if(!mesh)return bounds;
+  const axes=['x','y','z'];
+  return {fullScene:true,
+    min:axes.map((axis,i)=>Math.min(bounds.min[i],mesh.min[axis])),
+    max:axes.map((axis,i)=>Math.max(bounds.max[i],mesh.max[axis]))};
 }
 class StructureViews {
   constructor(container, onAtom, onBox, comparison = false) {
@@ -224,13 +237,19 @@ class StructureViews {
       const viewer=pane.viewer;
       if(current.dragged){
         const atoms=this.latest?.[0].atoms||[];
+        if(this.images){
+          this.onBox(latticeImages.box(viewer,canvas.getBoundingClientRect(),atoms,this.visibleIndices,
+            this.images,current,{x:event.clientX,y:event.clientY}));
+          return;
+        }
         const points=this.visibleIndices.map(index=>({...viewer.modelToScreen(atoms[index]),index}));
         this.onBox(StructureSelection.inRectangle(points,{x:current.x+scrollX,y:current.y+scrollY},{x:event.clientX+scrollX,y:event.clientY+scrollY}));
       }else{
         const rect=canvas.getBoundingClientRect();
         if(!rect.width||!rect.height)return;
-        const hits=viewer.targetedObjects(2*(event.clientX-rect.left)/rect.width-1,1-2*(event.clientY-rect.top)/rect.height,{});
-        if(hits.length){const index=this.visibleIndices[hits[0].clickable.index];if(index!==undefined)this.onAtom(index,true);}
+        const hit=latticeImages.pick(viewer,2*(event.clientX-rect.left)/rect.width-1,
+          1-2*(event.clientY-rect.top)/rect.height,this.images,this.baseBounds);
+        if(hit!==undefined&&this.visibleIndices[hit]!==undefined)this.onAtom(this.visibleIndices[hit],true);
       }
     },true);
     for(const name of ['pointercancel','lostpointercapture'])element.addEventListener(name,event=>{
@@ -352,7 +371,9 @@ class StructureViews {
     view.splice(0, 4, ...center.map(n => -n), 150 - Math.max(5, distance)*1.15);
     view[8]=0;view[9]=(inset-top)*(150-view[3])*(pane.preset==='perspective'?Math.tan(Math.PI/18)/height:Math.tan(Math.PI/9)/width);
     pane.viewer.setSlab(-Math.hypot(...max.map((n,i) => n-min[i]))*2, Math.hypot(...max.map((n,i) => n-min[i]))*2);
-    pane.viewer.setView(view);pane.fittedView=cameraView(pane.viewer);pane.fitBounds=bounds;pane.viewer.render();
+    // setView already draws the scene. A second render() would rebuild and
+    // re-upload every shape even for a camera or lattice-uniform change.
+    pane.viewer.setView(view);pane.fittedView=cameraView(pane.viewer);pane.fitBounds=bounds;
   }
   saveCameras(){
     return this.panes.map(pane=>pane.ready&&!pane.element.hidden?{
@@ -487,10 +508,51 @@ class StructureViews {
         pane.measureShapes.push(pane.viewer.addLine({start,end,dashed,dashLength:.12,gapLength:.08,color:'#087d79',linewidth:2}));
     }
   }
-  get cellColor() { return this.dark ? "#c6cbd2" : "#333333"; }
+  get cellColor() {
+    const color=this.scene?.options.cellStyle?.color;
+    return color&&color!=='auto'?color:this.dark?'#c6cbd2':'#333333';
+  }
+  drawCell(pane,vertices,style={}) {
+    const {viewer}=pane;
+    pane.cellLines=[];
+    for(let mask=0;mask<8;mask++)for(let k=0;k<3;k++)if(!(mask&(1<<k))){
+      const start=vertices[mask],end=vertices[mask|(1<<k)];
+      const length=Math.hypot(end.x-start.x,end.y-start.y,end.z-start.z);
+      if(length<1e-8)continue;
+      const segment=length/(Math.max(2,Math.min(80,Math.round(length/1.35)))-.36);
+      const spec={start,end,color:this.cellColor,dashed:style.dashed,dashLength:.64*segment,gapLength:.36*segment};
+      // WebGL only guarantees a one-pixel line. A tube has a reproducible
+      // physical diameter across platforms, zoom levels and export sizes.
+      const line=style.width>0?viewer.addCylinder({...spec,radius:style.width/2,fromCap:1,toCap:1}):
+        viewer.addLine({...spec,linewidth:1});
+      line.geo.lensFinish=6;
+      pane.cellLines.push(line);
+    }
+  }
+  // Reuse all atom buffers, solvent geometry and camera for purely visual edits.
+  changeMaterials({cellStyle,solvent}) {
+    if(!this.scene)return;
+    const before=this.scene.options;
+    const options=Object.freeze({...before,cellStyle:cellStyle||before.cellStyle,solvent:solvent||before.solvent});
+    this.scene=Object.freeze({...this.scene,options});
+    this.latest[1]=options;
+    for(const pane of this.panes){
+      if(pane.element.hidden||!pane.ready)continue;
+      if(cellStyle&&pane.cellLines?.length){
+        if(cellStyle.width!==before.cellStyle.width||cellStyle.dashed!==before.cellStyle.dashed){
+          for(const line of pane.cellLines)pane.viewer.removeShape(line);
+          this.drawCell(pane,this.cellVertices,cellStyle);
+        }else for(const line of pane.cellLines)line.updateStyle({color:this.cellColor});
+      }
+      if(solvent)for(const shape of pane.solventShapes||[])
+        shape.updateStyle({color:solvent.color,opacity:solvent.opacity});
+      pane.viewer.render();
+    }
+  }
   setDark(dark) {
     if (this.dark === dark) return;
     this.dark = dark;
+    if(this.scene?.options.cellStyle&&this.scene.options.cellStyle.color!=='auto')return;
     for (const pane of this.panes) {
       if (pane.element.hidden || !pane.cellLines?.length) continue;
       for (const line of pane.cellLines) line.updateStyle({color:this.cellColor});
@@ -500,9 +562,49 @@ class StructureViews {
   setLighting(viewer, profile = StructureScene.lights.studio) {
     const renderer = viewer.getRenderer();
     renderer.atomLight = profile.material;
+    renderer.lensFinish = profile.finish;
     viewer.scene?.__lights?.[0]?.position.set(...profile.direction).normalize();
     const ao = profile.occlusion && !renderer.isWebGL1();
     viewer.setViewStyle(ao ? {style:"ambientOcclusion", strength:profile.occlusion} : {style:""});
+  }
+  // Reuse the source atoms and classified oxygens. Only the continuous
+  // contour depends on the size of the displayed lattice.
+  changeRepeat(repeat) {
+    if(!this.scene)return;
+    const {frame}=this.scene;
+    const images=latticeImages.plan(frame,repeat);
+    const options=Object.freeze({...this.scene.options,repeat:images?.counts||latticeImages.single});
+    const scene=Object.freeze({...this.scene,options});
+    const layer=solventLayer.resample(this.solvent,options.solvent?.sigma,frame.atoms.length,images);
+    // Entering or leaving the safety fallback changes which atoms are drawn.
+    if(!!layer?.fallback!==!!this.solvent?.fallback){
+      this.renderScene(scene,this.latest[2]);return;
+    }
+    const updateGel=layer?.mesh!==this.solvent?.mesh;
+    this.solvent=layer;
+    this.scene=scene;
+    this.latest[1]=options;
+    this.images=images;
+    this.bounds=displayBounds(this.baseBounds,images,layer?.mesh);
+    for(const pane of this.panes){
+      if(pane.element.hidden||!pane.ready){pane.stale=true;continue;}
+      this.applyImages(pane);
+      if(updateGel){
+        for(const shape of pane.solventShapes)pane.viewer.removeShape(shape);
+        pane.solventShapes=solventLayer.draw(pane.viewer,layer,options.solvent);
+        pane.viewer.render();
+      }
+      this.fit(pane);
+    }
+  }
+  applyImages(pane) {
+    const key=this.images?.counts.join('x');
+    const changed=pane.repeatKey!==key;
+    if(changed||this.images){
+      pane.viewer.getRenderer().cellImages=this.images;
+      pane.repeatKey=key;
+    }
+    return changed;
   }
   changeLighting(light) {
     if (!this.scene) return;
@@ -598,7 +700,8 @@ class StructureViews {
     return {xyz:`${lines.length}\n\n${lines.join("\n")}\n`,groups,styles,assignBonds};
   }
   render(frame, options, selected, reset) {
-    const extentChanged=proteinExtentChanged(this.latest?.[1],options);
+    this.images=latticeImages.plan(frame,options.repeat);
+    const extentChanged=sceneExtentChanged(this.latest?.[1],options);
     this.latest = [frame, options, selected];
     this.follow = options.follow || null;
     // Keep per-atom rules small even for assemblies with hundreds of thousands of atoms.
@@ -640,6 +743,7 @@ class StructureViews {
         rules[i]={...rule,markerRadius};
       }
     });
+    this.solvent=solventLayer.prepare(frame,rules,options,this.images);
     this.rules=rules;
     const protein=frame.protein&&options.protein?StructureProtein.prepare(frame,options,rules,selected):null;
     const modelData=protein||this.prepareModel(frame,options,rules);
@@ -654,9 +758,10 @@ class StructureViews {
       ["x","y","z"].forEach((axis,i) => { this.bounds.min[i] = Math.min(this.bounds.min[i], atom[axis]-radius); this.bounds.max[i] = Math.max(this.bounds.max[i], atom[axis]+radius); });
     };
     for(const index of this.visibleIndices)includePoint(frame.atoms[index],rules[index].scale??options.scale);
+    this.cellVertices=vertices;
     vertices.forEach(includePoint);
     const extras=options.labData?StructureFieldRender.prepare(options.labData,frame,this.visibleIndices,rules,this.dark,includePoint):null;
-    if(options.volume&&vertices.length&&this.visibleIndices.length<10000){
+    if(options.volume&&!this.solvent?.mesh&&vertices.length&&this.visibleIndices.length<10000){
       const points=vertices.map(a=>[a.x,a.y,a.z]);
       for(const i of this.visibleIndices){
         const a=frame.atoms[i],r=StructureAppearance.radius(a.elem)*(rules[i].scale??options.scale);
@@ -664,11 +769,19 @@ class StructureViews {
       }
       this.bounds.points=points;
     }
-    if(!Number.isFinite(this.bounds.min[0]))this.bounds={min:[-1,-1,-1],max:[1,1,1]};
+    if(!Number.isFinite(this.bounds.min[0])){
+      // A water-only view with hidden cell edges has no atom bounds.
+      if(this.solvent?.mesh){
+        const [x,y,z]=this.solvent.points;
+        includePoint({x,y,z});
+      }else this.bounds={min:[-1,-1,-1],max:[1,1,1]};
+    }
     this.bounds.fullScene=true;
+    this.baseBounds=this.bounds;
+    this.bounds=displayBounds(this.baseBounds,this.images,this.solvent?.mesh);
     for (const pane of this.panes) {
       if (pane.element.hidden) { pane.stale = true; continue; }
-      const viewer = pane.viewer, previous = cameraView(viewer);
+      const viewer = pane.viewer;
       // A full-scene fit should still encompass newly shown side chains,
       // solvent and hydrogens. Leave playback, focused sites and user
       // zoom/rotation/pan alone.
@@ -676,10 +789,13 @@ class StructureViews {
       const initialize = !pane.ready;
       const wrapped = Boolean(options.wrap);
       const wrapChanged = !initialize && pane.wrapped !== wrapped;
+      const repeatChanged=this.applyImages(pane);
       this.setLighting(viewer, options.lighting);
       pane.drawingSelection=true;
       pane.markers=[];pane.markerShapes=[];pane.markerView=null;
-      viewer.removeAllModels(); viewer.removeAllShapes(); viewer.removeAllLabels();
+      viewer.removeAllModels(); viewer.removeAllShapes();
+      // removeAllLabels() submits a full empty frame, even with no labels.
+      if(pane.atomLabels?.length)viewer.removeAllLabels();
       if(this.visibleIndices.length) {
         if(modelData.atoms) {
           const model=viewer.addModel();
@@ -712,12 +828,9 @@ class StructureViews {
           viewer.addCylinder({start:p,end:corners[(i+1)%4],radius:.016,color:0x0da79a});
         }
       }
-      pane.cellLines = [];
-      if (options.cell && frame.cell) {
-        for (let mask=0; mask<8; mask++) for (let k=0; k<3; k++) if (!(mask & (1<<k))) {
-          pane.cellLines.push(viewer.addLine({start:vertices[mask], end:vertices[mask | (1<<k)], color:this.cellColor, linewidth:1}));
-        }
-      }
+      pane.solventShapes=solventLayer.draw(viewer,this.solvent,options.solvent);
+      pane.cellLines=[];
+      if(options.cell&&frame.cell)this.drawCell(pane,vertices,options.cellStyle);
       for (const bond of hydrogenBonds) {
         if(hydrogenBonds.length>180){
           const pos=([x,y,z])=>({x,y,z});
@@ -750,11 +863,14 @@ class StructureViews {
       if (reset || initialize) this.orient(pane, pane.preset);
       // Folding periodic images moves the displayed bounds, so the old
       // rotation center can lie far outside the cell. Refit once per toggle.
-      else if (wrapChanged||refit) this.fit(pane);
-      else {
-        if (this.follow) previous.splice(0,3,-this.follow.x,-this.follow.y,-this.follow.z);
-        viewer.setView(previous);
+      else if (wrapChanged||repeatChanged||refit) this.fit(pane);
+      else if(this.follow){
+        const view=cameraView(viewer);
+        view.splice(0,3,-this.follow.x,-this.follow.y,-this.follow.z);
+        viewer.setView(view);
       }
+      // render() keeps the current camera. Calling setView() on every
+      // unchanged frame would draw the cleared viewport before the atoms.
       pane.drawingSelection=false;pane.markerView=null;
       if (!pane.element.hidden) { viewer.render(); this.drawSelection(pane); }
     }

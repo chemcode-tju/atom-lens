@@ -12,7 +12,7 @@ from typing import Any
 
 from path_access import StructurePaths
 
-dump_pattern = re.compile(r"(?:dump(?:[._-].+)?|.+\.(?:dump|lammpstrj|lammps))\Z", re.I)
+dump_pattern = re.compile(r"(?:dump(?:[._-].+)?|.+\.(?:dump|lammpstrj)(?:\.gz)?|.+\.lammps)\Z", re.I)
 metadata_pattern = re.compile(r"(?:(?:data|log|in)(?:[._-].+)?|.+\.(?:data|lmp|log|in|inp|lammps))\Z", re.I)
 link_size_limit = 16 * 1024
 

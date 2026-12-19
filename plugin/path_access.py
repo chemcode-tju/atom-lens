@@ -14,6 +14,7 @@ import socket
 import stat
 
 from file_snapshot import binary_read_flags
+from gzip_trajectory import gzip_extensions
 from trajectory import file_version
 
 
@@ -37,8 +38,10 @@ class StructurePaths:
             raise ValueError("请输入当前主机上的完整绝对路径。")
         path = Path(value).expanduser()
         name = path.name.lower()
+        if name.endswith(".gz") and not name.endswith(gzip_extensions):
+            raise ValueError("gzip 仅支持 .lammpstrj.gz、.dump.gz、.xyz.gz 和 .extxyz.gz。")
         known_companion = companion and (name in {"in", "log", "data"} or name.startswith(("in.", "log.", "data.", "in_", "log_", "data_", "in-", "log-", "data-")) or path.suffix.lower() in {".in", ".inp", ".init", ".settings", ".log", ".cell", ".tpr", ".top", ".itp"})
-        if not known_companion and not is_vasp_grid(name) and name not in {"dump", "data"} and not name.startswith(("data.", "dump.", "dump_", "dump-")) and path.name.upper() not in {"POSCAR", "CONTCAR", "XDATCAR"} and path.suffix.lower() not in {".xyz", ".extxyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".lammps", ".lmp", ".data", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc"}:
+        if not known_companion and not name.endswith(gzip_extensions) and not is_vasp_grid(name) and name not in {"dump", "data"} and not name.startswith(("data.", "dump.", "dump_", "dump-")) and path.name.upper() not in {"POSCAR", "CONTCAR", "XDATCAR"} and path.suffix.lower() not in {".xyz", ".extxyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".lammps", ".lmp", ".data", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc"}:
             raise ValueError("不支持该结构文件名。")
         try:
             resolved = path.resolve(strict=True)
@@ -68,6 +71,8 @@ class StructurePaths:
         if not isinstance(token, str) or token not in self.files:
             raise ValueError("结构文件会话已失效，请重新按路径打开。")
         path = self.files[token]
+        if path.name.lower().endswith(gzip_extensions):
+            raise ValueError("gzip 轨迹请使用分帧读取。")
         descriptor = os.open(path, binary_read_flags)
         with os.fdopen(descriptor, "rb") as stream:
             info = os.fstat(stream.fileno())

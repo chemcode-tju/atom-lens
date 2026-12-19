@@ -11,9 +11,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cp2k_cell import attach_cell
 from trajectory import read_frames
+from gzip_trajectory import gzip_extensions
 from md_import import import_selected
 from snapshot import save_snapshot, snapshot_context
-from local_export import prepare_local_snapshot, snapshot_save_status
+from local_export import online_receivers, prepare_local_snapshot, snapshot_save_status
 from path_access import StructurePaths
 from structure_discovery import open_selection
 from trajectory_link import create_link, resolve_link
@@ -29,6 +30,8 @@ viewer_sessions = ViewerSessions(selected_paths)
 
 plugin_root = Path(__file__).resolve().parent
 plugin_version = json.loads((plugin_root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+receiver_fields = {"receiver": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+                   "session": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}
 
 
 def localization_js() -> str:
@@ -55,6 +58,7 @@ def widget_html() -> str:
         ("/*__XTC__*/", "xtc.js"),
         ("/*__PAIRED__*/", "paired.js"),
         ("/*__PROTEIN__*/", "protein.js"),
+        ("/*__GZIP_FILE__*/", "gzip-file.js"),
         ("/*__IMPORT__*/", "import.js"),
         ("/*__HOST_FILES__*/", "host-files.js"),
         ("/*__METRIC_PANEL__*/", "metric-panel.js"),
@@ -69,6 +73,7 @@ def widget_html() -> str:
         ("/*__SPATIAL__*/", "spatial.js"),
         ("/*__METRICS__*/", "metrics.js"),
         ("/*__WATER_IONS__*/", "water-ions.js"),
+        ("/*__SOLVENT__*/", "solvent.js"),
         ("/*__ASE_TRAJ__*/", "ase-traj.js"),
         ("/*__VASP_STREAM__*/", "vasp-stream.js"),
         ("/*__TRAJECTORY_STORE__*/", "trajectory-store.js"),
@@ -91,12 +96,16 @@ def widget_html() -> str:
         ("/*__WORKBENCH_JS__*/", "workbench.js"),
         ("/*__QUERY__*/", "structure-query.js"),
         ("/*__VIEWER_SYNC__*/", "viewer-sync.js"),
+        ("/*__REPEAT__*/", "repeat.js"),
         ("/*__SCENE__*/", "scene.js"),
+        ("/*__SCENE_CONTROLS__*/", "scene-controls.js"),
         ("/*__VIEWPORT__*/", "viewport.js"),
         ("/*__CONTROLS__*/", "controls.js"),
         ("/*__INSPECTOR__*/", "inspector.js"),
+        ("/*__STRUCTURE_DOWNLOADS__*/", "structure-downloads.js"),
         ("/*__APP__*/", "app.js"),
         ("/*__ANIMATION__*/", "animation.js"),
+        ("/*__STRUCTURE_EXPORT__*/", "structure-export.js"),
     ]:
         asset = (plugin_root / "web" / filename).read_text(encoding="utf-8")
         if filename == "ui-icons.svg":
@@ -106,8 +115,8 @@ def widget_html() -> str:
         if filename == "app.js":
             asset = asset.replace("__ATOM_LENS_VERSION__", plugin_version)
         if filename == "vendor/3Dmol-min.js":
-            from renderer_adapter import resize_safe_renderer, lighting_renderer, transparent_renderer
-            asset = transparent_renderer(lighting_renderer(resize_safe_renderer(asset)))
+            from renderer_adapter import resize_safe_renderer, lighting_renderer, transparent_renderer, periodic_renderer
+            asset = periodic_renderer(transparent_renderer(lighting_renderer(resize_safe_renderer(asset))))
         html = html.replace(placeholder, asset.replace("</script", "<\\/script"))
     return html
 
@@ -126,7 +135,7 @@ def tool_descriptor() -> dict[str, Any]:
             "ui": {"resourceUri": resource_uri, "visibility": ["app"]},
             "openai/ui": {"entrypoints": [{"type": "file", "extensions": [
                 ".extxyz", ".xyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".data", ".lmp", ".lammps", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc",
-                ".chg", ".chgcar", ".chgdiff", ".parchg", ".locpot", ".elfcar"]}]},
+                ".chg", ".chgcar", ".chgdiff", ".parchg", ".locpot", ".elfcar", *gzip_extensions]}]},
         },
     }
 
@@ -154,17 +163,17 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
             "description": "User-requested chunked PNG/JPEG/PDF and GIF/MOV/MP4 export, with native Mac or server saving.",
             "inputSchema": {"type": "object", "additionalProperties": False, "properties": {
                 "language": {"type": "string", "enum": ["zh-CN", "en"]},
-                "action": {"type": "string", "enum": ["begin", "append", "finish", "status", "save", "cancel"]},
+                "action": {"type": "string", "enum": ["begin", "append", "finish", "status", "save", "download", "cancel"]},
                 "id": {"type": "string"}, "kind": {"type": "string", "enum": ["image", "animation"]},
                 "name": {"type": "string"}, "fps": {"type": "number", "exclusiveMinimum": 0},
                 "chunk": {"type": "integer", "minimum": 0}, "data": {"type": "string"}, "last": {"type": "boolean"},
-                "destination": {"type": "string", "enum": ["native", "server", "helper"]},
+                **receiver_fields, "destination": {"type": "string", "enum": ["native", "server", "helper"]},
                 "directory": {"type": "string"}, "token": {"type": "string"}}, "required": ["action"]},
             "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
             "_meta": {"ui": {"visibility": ["app"]}},
         }, {
             "name": "open_structure_path", "title": "Atom Lens",
-            "description": "Open a structure file OR a calculation directory directly in the sidebar. Prefer passing the user's directory: automatically identifies trajectories and matching LAMMPS data/input metadata, CP2K XYZ + CELL, GRO + TOP, and TRR/XTC + TPR (XTC can also use GRO or a matching PDB). Supports protein PDB/mmCIF, VASP charge, potential and ELF grids, coordination and RMSD/RMSF views. Uses bounded reads, including nearby LAMMPS metadata for continuation runs. If several datasets match, the viewer offers a choice. Optional companions override automatic pairing. Accepts absolute paths or ~/. Omit path to open the browser. Returns a session for control_structure, analyze_structure and render_structure. An optional initial scene is queued until the widget opens.",
+            "description": "Open a structure file OR a calculation directory directly in the sidebar. Prefer passing the user's directory: automatically identifies trajectories and matching LAMMPS data/input metadata, CP2K XYZ + CELL, GRO + TOP, and TRR/XTC + TPR (XTC can also use GRO or a matching PDB). Opens .lammpstrj.gz, .dump.gz, .xyz.gz and .extxyz.gz directly, without extracting a full copy. Supports protein PDB/mmCIF, VASP charge, potential and ELF grids, coordination and RMSD/RMSF views. Uses bounded reads, including nearby LAMMPS metadata for continuation runs. If several datasets match, the viewer offers a choice. Optional companions override automatic pairing. Accepts absolute paths or ~/. Omit path to open the browser. Returns a session for control_structure, analyze_structure and render_structure. An optional initial scene is queued until the widget opens.",
             "inputSchema": {"type": "object", "additionalProperties": False,
                             "properties": {"path": {"type": "string"}, "companions": {"type":"array","items":{"type":"string"},"maxItems":31},
                                            "scene": viewer_schema.scene}},
@@ -185,7 +194,8 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
         }, {
             "name": "structure_import", "title": "Read scientific structure",
             "inputSchema": {"type":"object","additionalProperties":False,"required":["action"],"properties":{
-                "action":{"enum":["stat","range","frames","convert","topology"]},"token":{"type":"string"},
+                "action":{"enum":["stat","range","frames","convert","topology","original"]},"token":{"type":"string"},
+                "openedVersion":{"type":"string"},
                 "version":{"type":"string"},"offset":{"type":"integer","minimum":0},"length":{"type":"integer","minimum":0,"maximum":1048576},
                 "indexOnly":{"type":"boolean"},"frameLimit":{"type":"integer","minimum":1,"maximum":4096},"format":{"type":"string"},"text":{"type":"string"},
                 "elements":{"type":"array","items":{"type":"string"}},"units":{"type":"string"},"atomStyle":{"type":"string"},"files":{"type":"array","maxItems":32,"items":{"type":"object","required":["name","data"],"properties":{"name":{"type":"string"},"data":{"type":"string"}}}}}},
@@ -211,13 +221,15 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
             "_meta": {"ui": {"visibility": ["app"]}},
         }, {
             "name": "snapshot_save_status", "title": "Mac snapshot save status",
-            "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+            "inputSchema": {"type": "object", "additionalProperties": False,
+                            "properties": {"id": {"type": "string"}, **receiver_fields}, "required": ["id", "receiver", "session"]},
             "annotations": {"readOnlyHint": True, "openWorldHint": False},
             "_meta": {"ui": {"visibility": ["app"]}},
         }, {
             "name": "prepare_local_snapshot", "title": "Prepare Mac snapshot save",
             "description": "Stage a user-requested image for the installed Mac snapshot saver to retrieve over SSH.",
-            "inputSchema": {"type": "object", "additionalProperties": False, "properties": {"language": {"type": "string", "enum": ["zh-CN", "en"]}, "name": {"type": "string"}, "data": {"type": "string"}}, "required": ["name", "data"]},
+            "inputSchema": {"type": "object", "additionalProperties": False, "properties": {**receiver_fields, "language": {"type": "string", "enum": ["zh-CN", "en"]},
+                            "name": {"type": "string"}, "data": {"type": "string"}}, "required": ["name", "data", "receiver", "session"]},
             "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
             "_meta": {"ui": {"visibility": ["app"]}},
         }, {
@@ -245,7 +257,10 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
                                   "prefersBorder": False,
                                   "csp": {"connectDomains": [], "resourceDomains": []}}}}]}
     if method == "tools/call" and params.get("name") == "list_shared_structures":
-        return desktop_link.shared_list(params.get("arguments", {}))
+        result = desktop_link.shared_list(params.get("arguments", {}))
+        # A read-only health check must report the code executing inside this conversation.
+        result["structuredContent"]["runtimeVersion"] = plugin_version
+        return result
     if method == "tools/call" and (params.get("name") in viewer_schema.by_name or params.get("name") == "structure_session_sync"):
         args = params.get("arguments", {})
         if isinstance(args, dict) and str(args.get("session", "")).startswith(desktop_link.prefix):
@@ -291,7 +306,7 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
     if method == "tools/call" and params.get("name") == "structure_media_export":
         arguments = params.get("arguments", {})
         action = arguments.get("action")
-        if action not in {"begin", "append", "finish", "status", "save", "cancel"}:
+        if action not in {"begin", "append", "finish", "status", "save", "download", "cancel"}:
             raise ValueError("未知导出操作")
         result = media_exports.save(selected_paths.bind(params)) if action == "save" else getattr(media_exports, action)(arguments)
         return {"content": [], "structuredContent": result}
@@ -303,6 +318,11 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
         return {"content": [], "structuredContent": result}
     if method == "tools/call" and params.get("name") == "snapshot_context":
         result = snapshot_context(selected_paths.bind(params))
+        if not result["nativePicker"]:
+            try:
+                result["receivers"] = online_receivers()
+            except (OSError, ValueError):
+                result.update(receivers=[], receiverError="无法安全读取在线 Mac 列表")
         return {"content": [], "structuredContent": result}
     if method == "tools/call" and params.get("name") == "save_structure_snapshot":
         result = save_snapshot(selected_paths.bind(params))
@@ -312,7 +332,9 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
 
 def main() -> None:
     """MCP STDIO uses one UTF-8 JSON-RPC message per line; stdout is protocol only."""
-    for line in sys.stdin:
+    from live_runtime import managed_lines
+
+    for line in managed_lines(plugin_root.parent, lambda: bool(media_exports.jobs)):
         request: dict[str, Any] = {}
         try:
             request = json.loads(line)

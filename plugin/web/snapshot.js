@@ -104,3 +104,179 @@ const StructureSnapshot = (() => {
   return {capture,straightAlpha,cropBounds,pngDpi,jpegDpi,pdf,hasScale};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=StructureSnapshot;
+
+/* A persistent public receiver id identifies this browser's Mac. Never store a
+ * pairing code or remember an explicit one-off destination as the default. */
+const SaveTargets = (() => {
+  const preference='atomLens.saveMac.v2';
+  const models=new Set(['Mac','Mac mini','Mac Studio','Mac Pro','MacBook','MacBook Air','MacBook Pro','iMac','iMac Pro']);
+  const hex=(value,size)=>typeof value==='string'&&value.length===size&&/^[0-9a-f]+$/.test(value);
+  const label=device=>device.model+' · '+device.receiver.slice(0,6).toUpperCase();
+  const localPicker=host=>host.nativePicker||host.desktopPicker;
+  const compatible=host=>Array.isArray(host?.receivers);
+  const destinations=new Map();
+  let here='',download=false;
+  try{
+    const saved=globalThis.window?.localStorage?.getItem(preference);
+    if(hex(saved,64))here=saved;
+  }catch{}
+
+  function capabilities(host) {
+    download=!!host?.downloadFile;
+  }
+
+  function devices(host){
+    const list=Array.isArray(host?.receivers)?host.receivers:[];
+    return list.filter(d=>d&&models.has(d.model)&&hex(d.receiver,64)&&hex(d.session,32)&&hex(d.pairHash,64));
+  }
+
+  async function pair(host,code){
+    const text=code.trim().toLowerCase();
+    if(!hex(text,32))throw Error('请粘贴保存助手的本机配对码');
+    if(!globalThis.crypto?.subtle)throw Error('当前窗口不支持安全配对，请使用桌面版');
+    const bytes=new TextEncoder().encode('atom-lens-v2:'+text);
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    const verifier=Array.from(digest,value=>value.toString(16).padStart(2,'0')).join('');
+    const matches=devices(host).filter(d=>d.pairHash===verifier);
+    if(matches.length!==1)throw Error('配对码不匹配，请确认本机助手已连接此服务器');
+    return matches[0].receiver;
+  }
+
+  function remember(id){
+    here=id;
+    try{
+      const storage=window.localStorage;
+      if(id)storage.setItem(preference,id);else storage.removeItem(preference);
+      return true;
+    }catch{return false;}
+  }
+
+  function resolve(host,value){
+    if(!host)return null;
+    if(value==='server')return {destination:'server'};
+    if(value==='local'&&localPicker(host))return {destination:'native'};
+    if(!compatible(host))return null;
+    const id=value==='local'?here:value;
+    const matches=devices(host).filter(d=>d.receiver===id);
+    if(matches.length===1){
+      const device=matches[0];
+      return {destination:'helper',receiver:id,session:device.session,label:label(device)};
+    }
+    if(value==='local'&&download&&!here)return {destination:'download'};
+    return null;
+  }
+
+  function selected(prefix){
+    const state=destinations.get(prefix);
+    if(!state||state.busy||state.pairing)return null;
+    return resolve(state.host,$(prefix+'-destination').value);
+  }
+
+  function sync(prefix){
+    const state=destinations.get(prefix);
+    const {host,box}=state;
+    const value=$(prefix+'-destination').value,local=value==='local';
+    const target=selected(prefix);
+    $(prefix+'-directory-row').hidden=value!=='server';
+    const outdated=!compatible(host);
+    box.hidden=(local&&!!localPicker(host))||value==='server';
+    const pairing=local&&!outdated&&((!here&&!download)||state.pairing);
+    box.querySelector('.mac-back').hidden=!here&&!download;
+    box.querySelector('.mac-pair').hidden=!pairing;
+    box.querySelector('.mac-change').hidden=!local||pairing||outdated;
+    box.querySelector('.mac-change').textContent=here?'更换本机':'配对保存助手';
+    const hint=box.querySelector('.mac-hint');
+    hint.textContent=host.receiverError||(outdated?'当前插件仍在使用旧版，请在更新后的新会话中保存到 Mac。':
+      !local?(!target&&!state.busy?'目标 Mac 已离线或重新连接，请刷新并重新选择':'仅本次发送，下次仍保存到本机。'):
+      pairing?'菜单栏相机 → 复制本机配对码':!target&&!state.busy?'本机助手离线，请确认连接后刷新。':'');
+    hint.hidden=!hint.textContent;
+    if(!pairing)box.querySelector('input').value='';
+    if(prefix==='snapshot')syncSnapshotButton();
+    else{
+      $('animation-save').disabled=!target;
+      $('animation-save').textContent=!local&&value!=='server'?'导出并发送…':'导出并保存';
+    }
+  }
+
+  function options(prefix,value='local'){
+    const {host}=destinations.get(prefix);
+    const select=$(prefix+'-destination');
+    const localDevice=devices(host).find(d=>d.receiver===here);
+    const list=[new Option(localPicker(host)?'本机':localDevice?'此 Mac · '+label(localDevice):'此 Mac','local')];
+    for(const device of devices(host)){
+      if(device.receiver!==here||localPicker(host))list.push(new Option(label(device),device.receiver));
+    }
+    if(!host.nativePicker&&!host.desktopLocal&&!host.pickedFile)list.push(new Option('服务器 · '+host.host,'server'));
+    if(!list.some(item=>item.value===value)){
+      const missing=new Option('目标 Mac 已离线',value);
+      missing.disabled=true;list.push(missing);
+    }
+    select.replaceChildren(...list);
+    select.value=value;
+    sync(prefix);
+  }
+
+  function setup(prefix,host,refresh){
+    const select=$(prefix+'-destination'),dialog=$(prefix+'-dialog'),result=$(prefix+'-result');
+    let box=$(prefix+'-mac-tools');
+    if(!box){
+      box=$('mac-target-template').content.firstElementChild.cloneNode(true);
+      box.id=prefix+'-mac-tools';
+      select.closest('label').after(box);
+    }
+    const state={host,box,pairing:false,busy:false};
+    destinations.set(prefix,state);
+    const input=box.querySelector('input');
+    input.value='';
+    const change=box.querySelector('.mac-change'),reload=box.querySelector('.mac-refresh'),link=box.querySelector('.mac-link');
+    select.onchange=()=>{
+      state.pairing=false;
+      result.textContent='';
+      sync(prefix);
+    };
+    change.onclick=()=>{state.pairing=true;sync(prefix);input.focus();};
+    box.querySelector('.mac-back').onclick=()=>{state.pairing=false;input.value='';sync(prefix);};
+    async function update(bind){
+      if(state.busy)return;
+      const code=bind?input.value:'';
+      input.value='';
+      state.busy=true;
+      select.disabled=reload.disabled=change.disabled=link.disabled=true;
+      sync(prefix);
+      result.textContent='';
+      try{
+        const next=await refresh();
+        const device=bind?await pair(next,code):'';
+        if(destinations.get(prefix)!==state||!dialog.open)return;
+        host.receivers=next.receivers;host.receiverError=next.receiverError;
+        if(bind){
+          const persisted=remember(device);
+          result.textContent=persisted?'已配对此 Mac':'仅在当前窗口记住此 Mac';
+          state.pairing=false;
+        }
+        options(prefix,bind?'local':select.value);
+      }catch(error){if(destinations.get(prefix)===state)result.textContent=error.message;}
+      finally{
+        if(destinations.get(prefix)===state){
+          state.busy=false;
+          select.disabled=reload.disabled=change.disabled=link.disabled=false;
+          sync(prefix);
+        }
+      }
+    }
+    link.onclick=()=>update(true);
+    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();update(true);}};
+    reload.onclick=()=>update(false);
+    select.disabled=reload.disabled=change.disabled=link.disabled=false;
+    options(prefix);
+  }
+
+  function reset(prefix){
+    destinations.delete(prefix);
+    const box=$(prefix+'-mac-tools');
+    if(box){box.querySelector('input').value='';box.hidden=true;}
+  }
+
+  return {capabilities,setup,reset,selected,resolve,pair,remember};
+})();
+if(typeof module!=='undefined'&&module.exports)module.exports.SaveTargets=SaveTargets;

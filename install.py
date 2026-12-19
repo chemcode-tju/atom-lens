@@ -44,30 +44,12 @@ def find_codex(home: Path) -> Path:
                        "如果 CLI 在其他目录，在 install.py 顶部的 codex_executable 填入其完整路径。")
 
 
-def queue_entrypoint(source: Path) -> str:
-    """Older Mac save helpers import snapshot_queue.watch from the remote Codex cache."""
-    return f'''from pathlib import Path
-import runpy
-import sys
-
-
-def watch() -> None:
-    backend = Path({str(source.absolute())!r})
-    if not (backend / ".atom-lens-managed").is_file():
-        raise SystemExit(42)
-    sys.path.insert(0, str(backend / "plugin"))
-    runpy.run_path(str(backend / "plugin/snapshot_queue.py"))["watch"]()
-'''
-
-
 def prepare_package(source: Path, staged: Path, python: Path, *, shared_runtime: bool = False) -> None:
     """Register the managed runtime in place. Source installs remain portable."""
     if shared_runtime:
         # Keep only registration and launch files in the Codex cache.
         shutil.copytree(source / "plugin/.codex-plugin", staged / "plugin/.codex-plugin")
         shutil.copy2(source / "plugin/.mcp.json", staged / "plugin/.mcp.json")
-        if (source / ".atom-lens-managed").is_file():
-            (staged / "plugin/snapshot_queue.py").write_text(queue_entrypoint(source), encoding="utf-8")
     else:
         shutil.copytree(source / "plugin", staged / "plugin",
                         ignore=shutil.ignore_patterns("archive", "__pycache__", "*.pyc", ".DS_Store"))
@@ -202,6 +184,17 @@ def main() -> None:
     codex = find_codex(home)
     print(f"Atom Lens 安装\nPython：{python}\nCodex：{codex}", flush=True)
     bundled = (source / "desktop-release.json").is_file() and (source / "native/desktop_host.py").is_file()
+    if bundled and (home / "structure-viewer-source/.structure-viewer-managed").is_file():
+        sys.path.insert(0, str(source / "native"))
+        from remote_bootstrap import sync_local
+        outcome = sync_local(source)
+        if outcome.get("external"):
+            raise RuntimeError("检测到其他来源的 Codex 插件，未覆盖")
+        if not outcome.get("skipped"):
+            print("Atom Lens 已更新，插件启动验证通过。")
+            if outcome["codexLive"]["needsReconnect"]:
+                print("部分旧连接需要在 Codex 中重新连接 Atom Lens，或新开对话。")
+            return
     target = install(source, codex, home, python, shared_runtime=bundled)
     print(f"\n安装完成：{target}\n请重新打开查看器；远程使用时重新连接对应的 Codex 聊天。")
     print("可以对 Codex 说：请用 Atom Lens 打开结构文件，文件路径是……")

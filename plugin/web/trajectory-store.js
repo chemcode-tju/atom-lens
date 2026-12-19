@@ -142,6 +142,7 @@
       if(!Array.isArray(batch.offsets)||!Number.isSafeInteger(batch.nextOffset)||batch.nextOffset<this.offset||(!batch.eof&&batch.nextOffset===this.offset))throw Error('分段读取返回无效数据');
       if(batch.headerOffsets){this.headerOffsets ||= [];this.headerOffsets.push(...batch.headerOffsets);}
       this.offsets.push(...batch.offsets);this.offset=batch.nextOffset;this.complete=batch.eof;
+      this.incompleteGzip=!!batch.incompleteGzip;
       this.binary=Number.isSafeInteger(batch.totalFrames);
       this.count=this.binary?batch.totalFrames:this.offsets.length;
       if(this.binary)this.complete=true;

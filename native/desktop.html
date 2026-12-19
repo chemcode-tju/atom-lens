@@ -33,12 +33,20 @@ input[type=text],select{width:100%;padding:7px 10px;background:var(--control-fil
 .server-fields{display:grid;align-content:start;gap:12px;padding:16px 20px;min-width:0}
 .server-fields summary{cursor:pointer;font-weight:500;padding:4px 0}.server-advanced{display:grid;gap:10px;margin-top:8px}
 .server-advanced button{flex-shrink:0}#server-dialog .server-checkbox{display:flex;align-items:center;gap:5px;margin:0}
+#remote-codex-status{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
 .server-footer{flex-shrink:0;padding:12px 20px;border-top:1px solid var(--rule)}.server-footer .actions{margin:0;flex-wrap:wrap;align-items:center}
 #server-status{margin:0 0 10px;padding:8px 10px;background:var(--control-inset);border-radius:var(--radius-small);overflow-wrap:anywhere}#server-status:empty{display:none}
 @media(max-width:550px){.server-grid{grid-template-columns:1fr}.server-directory{border-right:0;border-bottom:1px solid var(--rule)}#server-list{height:110px}.server-footer .spacer{display:none}}
 #browser-dialog{--file-border:var(--border);--file-hover:var(--hover);width:min(700px,94vw);padding:18px}
 #browser-dialog[open]{display:flex;flex-direction:column;gap:10px;overflow:hidden}
 #browser-dialog h2,#browser-dialog .actions{margin:0;flex-shrink:0}
+#browser-dialog header{flex-shrink:0;justify-content:space-between}
+#browser-locations{display:flex;min-width:0;gap:2px;padding:3px;background:var(--control-inset);border-radius:var(--radius-control)}
+#browser-dialog #browser-locations button{min-width:0;max-width:150px;min-height:26px;padding:3px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+ border:0;border-radius:var(--radius-small);background:transparent;color:var(--muted);font-size:12px}
+#browser-dialog #browser-locations button:hover{background:var(--hover);color:var(--text)}
+#browser-dialog #browser-locations button[aria-pressed=true]{background:var(--raised);color:var(--text);font-weight:550;box-shadow:0 1px 3px #0002}
+@media(max-width:490px){#browser-dialog header{flex-direction:column;align-items:stretch}#browser-dialog #browser-locations button{flex:1;max-width:none;padding-inline:4px}}
 #browser-dialog .actions{flex-wrap:wrap;align-items:center}
 #browser-dialog button:not(.file-folder-toggle,.file-browser-entry),#directory{min-height:32px;border-radius:var(--radius-control);padding:5px 11px;font-size:13px}
 #browser-dialog .file-browser-toolbar{gap:6px;flex-shrink:0}
@@ -62,6 +70,15 @@ label.file-browser-entry{cursor:pointer}
 .file-browser-tree .status{padding:0 8px}.file-browser-tree .file-tree-more{margin:4px 8px}
 #browser-status{margin:0;min-height:17px;max-height:3em;overflow:auto;overflow-wrap:anywhere;font-size:12px}
 #browser-dialog .actions .spacer{flex:1}
+/* Keep the pending request alive without stacking two file pickers onscreen. */
+body:has(.structure-choices) :is(#browser-dialog,#primary-dialog),body:has(.structure-choices) :is(#browser-dialog,#primary-dialog)::backdrop{visibility:hidden}
+.structure-choices{width:min(510px,94vw);padding:18px}
+.structure-choices h2{margin-bottom:8px}
+.structure-choices p{font-size:12px;color:var(--muted);overflow-wrap:anywhere;max-height:4.2em;overflow:auto}
+.structure-choices .options{display:grid;gap:3px;max-height:48vh;overflow:auto;padding:4px;border:1px solid var(--border);border-radius:var(--radius-inner)}
+.structure-choices .options button{display:flex;align-items:center;gap:9px;padding:9px 10px;border:none;text-align:start;background:transparent;overflow-wrap:anywhere}
+.structure-choices .options button svg:last-child{margin-inline-start:auto;width:13px}
+.structure-choices .options button:hover,.structure-choices .options button:focus-visible{background:var(--hover)}
 @media(max-width:490px){#browser-dialog{padding:12px}#browser-dialog .actions .spacer{display:none}#browser-dialog .actions button{flex:auto}}
 #tab-strip{
  display:flex;flex:none;align-items:center;gap:4px;min-width:0;height:var(--bar-height,40px);
@@ -71,7 +88,7 @@ label.file-browser-entry{cursor:pointer}
 /* Leave draggable space even when the tab list scrolls. */
 #titlebar-space{display:none}
 #tab-strip.mac #titlebar-space{display:block;flex:1 0 clamp(36px,6vw,76px);align-self:stretch}
-#workspace-tools button:active,.tab-actions summary:active,.tab-icon:active{background:var(--selected)}
+#workspace-tools button:active,.tab-icon:active{background:var(--selected)}
 #workspace-title{margin:0 10px 0 7px;font-size:15px;letter-spacing:-.02em;font-weight:600;white-space:nowrap}
 #workspace-tools{display:flex;align-items:center;gap:2px;margin-inline-start:auto;flex:none}
 #workspace-tools button{display:grid;place-items:center;width:31px;height:31px;padding:0;background:transparent;border:0;border-radius:var(--radius-control)}
@@ -79,6 +96,12 @@ label.file-browser-entry{cursor:pointer}
 #workspace-tools .icon{width:17px;height:17px}
 #desktop-host{width:auto;max-width:min(19vw,180px);height:28px;padding:2px 9px;color:var(--text);font-size:12px;background-color:var(--control-inset);border:1px solid var(--border);border-radius:var(--radius-control);text-overflow:ellipsis}
 #desktop-host:disabled{appearance:none;opacity:1;color:var(--muted);-webkit-text-fill-color:currentColor;background:transparent;border-color:transparent;padding-inline:5px}
+#open-location{position:fixed;inset:auto;margin:0;padding:5px;width:max-content;min-width:174px;max-width:min(320px,94vw)}
+#open-location::backdrop{background:transparent}
+#open-location h2{font-size:12px;margin:4px 9px;color:var(--muted)}
+#open-location button{display:flex;align-items:center;gap:9px;width:100%;height:32px;padding:0 9px;border:0;background:transparent}
+#open-location button:hover,#open-location button:focus-visible{background:var(--hover)}
+#open-location button span{flex:1;min-width:0;text-align:start;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #workspace-tools [data-menu=file-menu]{margin-inline-start:6px}
 #workspace-tools [data-menu=workspace-menu]{position:relative}
 #workspace-tools [data-menu=workspace-menu]::after{content:"";position:absolute;inset:6px -4px 6px auto;border-right:1px solid var(--border)}
@@ -87,31 +110,49 @@ label.file-browser-entry{cursor:pointer}
  #tab-strip{padding-inline:5px;gap:2px}
  #workspace-title{font-size:13px;margin-inline:12px 1px}
  #workspace-tools button{width:26px}
- .structure-tab{min-width:76px}
  #desktop-host{max-width:70px}
 }
 #tab-strip[hidden],#divider[hidden]{display:none}
-#tabs{display:flex;align-items:center;gap:3px;min-width:0;overflow:auto;scrollbar-width:none}
+#tabs{display:flex;align-items:center;gap:3px;min-width:0;overflow:auto;overscroll-behavior-x:contain;scrollbar-width:none}
 #tabs::-webkit-scrollbar{display:none}
-.structure-tab{display:flex;align-items:center;flex:0 1 auto;min-width:90px;max-width:224px;border-radius:var(--radius-control);color:var(--muted);padding-inline-start:3px}
+.structure-tab{display:flex;align-items:center;flex:0 1 auto;min-width:clamp(78px,15vw,96px);max-width:236px;height:29px;border-radius:var(--radius-control);color:var(--muted)}
 .structure-tab[data-visible]{background:var(--hover)}
-.structure-tab[data-active]{background:var(--selected);color:var(--text);min-width:124px}
-.structure-tab[data-active]:only-child{min-width:90px}
-.tab-name,.tab-icon{border:0;background:transparent;padding:5px 7px}
-.structure-tab :focus-visible{outline-offset:-3px}
-.structure-tab .tab-name:hover{background:transparent}
+.structure-tab[data-active]{background:var(--selected);color:var(--text);min-width:clamp(96px,19vw,124px)}
+.structure-tab[data-active]:only-child{min-width:86px}
 .structure-tab:not([data-active]):hover{background:var(--hover);color:var(--text)}
-.tab-name{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.structure-tab[data-active] .tab-name{font-weight:600}
-.tab-icon,.tab-actions summary{display:grid;place-items:center;flex:none;width:27px;height:26px;border-radius:var(--radius-small);cursor:pointer}
-.tab-icon svg,.tab-actions summary svg{width:15px;height:15px}
-.tab-actions summary{list-style:none}.tab-actions summary::-webkit-details-marker{display:none}
-.tab-actions summary:hover,.tab-actions[open] summary{background:var(--selected)}
-.tab-actions{position:relative}
-.tab-actions section{position:absolute;z-index:2;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(270px,calc(100vw - 16px));padding:10px;
- display:grid;gap:8px}
-@media(max-width:540px){.tab-actions section{position:fixed;inset:42px 8px auto auto;transform:none}}
-.tab-actions label{margin:0}.tab-actions select{padding:4px}.tab-actions .row{gap:5px}#split-tools[hidden]{display:none}
+.tab-icon{display:grid;place-items:center;flex:none;width:27px;height:26px;border:0;background:transparent;padding:0;border-radius:var(--radius-small)}
+.tab-icon svg{width:15px;height:15px}
+/* One surface per tab, even when the shared button hover/pressed rules apply. */
+#tabs button{border:0;background:transparent;height:100%}
+#tabs .tab-icon:focus-visible,#tabs .structure-tab:has(.tab-name:focus-visible) .tab-name{outline:none}
+.tab-name{display:flex;align-items:center;gap:5px;flex:1;min-width:0;padding:0 2px 0 10px;touch-action:none;cursor:grab;-webkit-user-drag:none}
+.tab-name span,#tab-ghost span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tab-name .tab-host{flex:none;max-width:42%;font-size:11px;color:var(--muted)}
+.structure-tab[data-active] .tab-name span:first-child{font-weight:600}
+.structure-tab .tab-icon{position:relative}
+.structure-tab .tab-icon svg{position:relative;color:currentColor;pointer-events:none}
+.structure-tab .tab-icon::before{content:"";position:absolute;width:19px;height:19px;border-radius:50%}
+.structure-tab .tab-icon:hover::before{background:rgb(var(--ink-rgb) / 11%)}
+.structure-tab .tab-icon:active::before{background:rgb(var(--ink-rgb) / 20%)}
+.structure-tab .tab-icon:focus-visible::before{outline:2px solid var(--focus)}
+.structure-tab:has(.tab-name:focus-visible){outline:2px solid var(--focus);outline-offset:-2px}
+.structure-tab[data-dragging]{opacity:.48}
+.structure-tab[data-pair],.structure-tab:has([aria-expanded=true]){box-shadow:inset 0 0 0 1.5px var(--focus);color:var(--text)}
+#tab-layout{position:fixed;z-index:6}
+.tab-actions section{display:grid;gap:8px;width:min(272px,calc(100vw - 16px));padding:10px;max-height:calc(100vh - 56px);overflow:auto}
+.tab-actions label{margin:0;font-size:12px;color:var(--muted)}
+.tab-actions select{min-width:0;padding:5px}
+.tab-actions .row{gap:6px}.tab-actions button{flex:1;padding-inline:4px}
+#split-tools{border-top:1px solid var(--border);padding-top:8px}#split-tools[hidden]{display:none}
+/* Cover the iframe boundaries while dragging. No HTML file drag events are intercepted. */
+#tab-drag{position:fixed;inset:0;z-index:7;cursor:grabbing;pointer-events:auto;user-select:none;-webkit-user-select:none}
+#tab-target,#tab-ghost{position:absolute;pointer-events:none}
+#tab-target{background:rgb(var(--ink-rgb) / 8%);border:2px solid var(--focus);border-radius:var(--radius-panel)}
+#tab-target[data-insert]{background:var(--text);border:0;border-radius:2px}
+#tab-ghost{display:flex;align-items:center;gap:9px;max-width:min(340px,80vw);padding:6px 11px;white-space:nowrap;
+ background:var(--glass-light),var(--glass-dialog);border:1px solid var(--glass-edge);box-shadow:var(--glass-shadow);border-radius:var(--radius-control);
+ -webkit-backdrop-filter:var(--glass-filter);backdrop-filter:var(--glass-filter)}
+#tab-ghost small{font-size:12px;color:var(--muted)}
 #panes{--split:50%;display:grid;flex:1;min-width:0;min-height:0;grid-template: minmax(0,1fr) / minmax(0,1fr)}
 #panes[data-layout=side]{grid-template-columns:minmax(0,var(--split)) 6px minmax(0,1fr)}
 #panes[data-layout=stack]{grid-template-rows:minmax(0,var(--split)) 6px minmax(0,1fr)}
@@ -129,7 +170,18 @@ label.file-browser-entry{cursor:pointer}
 #panes[data-layout=stack] #divider{grid-area:2/1;cursor:row-resize}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
-#update-dialog{width:365px}
+#update-dialog{width:448px}
+#update-sync{border-top:1px solid var(--border);margin-top:16px;padding-top:12px}
+#update-sync button,#sync-alert button{font-size:12px;padding:4px 9px}
+#sync-alert:not([hidden]){display:flex;align-items:center;gap:8px;padding:6px 14px;background:var(--control-inset);border-bottom:1px solid var(--border)}
+#sync-message{flex:1;min-width:0}
+#sync-results{max-height:34vh;overflow:auto}
+#sync-results:not(:empty){margin-top:10px}
+#sync-results small{display:block;overflow-wrap:anywhere;padding-bottom:5px}
+.sync-row{display:flex;align-items:center;gap:8px;min-height:31px}
+.sync-row strong{max-width:38%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:500}
+.sync-row span{margin-left:auto;color:var(--muted);font-size:12px;text-align:right;font-variant-numeric:tabular-nums}
+#sync-hint,#sync-note{margin:7px 0 0;font-size:12px;line-height:1.5}
 #update-version:empty{display:none}
 #guide{padding:0;width:min(490px,94vw)}
 #guide [hidden]{display:none}
@@ -162,22 +214,16 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
 </style></head><body>
 
 <p id="notice" role="status"></p>
+<div id="sync-alert" role="status" hidden><span id="sync-message"></span><button id="sync-details">查看详情</button><button id="sync-dismiss" aria-label="关闭">×</button></div>
 <span id="opening" role="status" data-no-i18n></span>
 <div hidden><!--desktop-icons--></div>
 <div id="tab-strip">
  <h1 id="workspace-title">Atom Lens</h1>
  <div id="tabs" role="tablist" aria-label="结构标签页"></div>
- <button id="new-tab" class="tab-icon" title="打开新结构" aria-label="打开新结构"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
- <details id="tab-layout" class="tab-actions" hidden><summary role="button" title="分屏对比" aria-label="分屏对比"><svg aria-hidden="true"><use href="#i-split"/></svg></summary>
-  <section aria-label="分屏对比">
-   <label for="compare-tab">对比结构</label><select id="compare-tab"></select>
-   <div class="row"><button id="split-side">左右并排</button><button id="split-stack">上下排列</button></div>
-   <div class="row" id="split-tools" hidden><button id="split-swap">交换位置</button><button id="split-close">退出分屏</button></div>
-  </section>
- </details>
+ <button id="new-tab" class="tab-icon" title="打开新结构，右键选择位置" aria-label="打开新结构" aria-keyshortcuts="ArrowDown"><svg aria-hidden="true"><use href="#i-plus"/></svg></button>
  <div id="titlebar-space" aria-hidden="true"></div>
  <nav id="workspace-tools" aria-label="查看器工具">
-  <select id="desktop-host" aria-label="查看位置"></select>
+  <select id="desktop-host" aria-label="打开位置"></select>
   <button data-menu="workspace-menu" title="打开与连接" aria-label="打开与连接"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg></button>
   <button data-menu="file-menu" title="文件" aria-label="文件"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button>
   <button data-menu="view-menu" title="显示" aria-label="显示"><svg class="icon" aria-hidden="true"><use href="#i-appearance"/></svg></button>
@@ -186,6 +232,17 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
  </nav>
 </div>
 <div id="panes"><div id="divider" role="separator" aria-label="调整分屏比例" tabindex="0" aria-valuemin="20" aria-valuemax="80" hidden></div></div>
+<div id="tab-layout" class="tab-actions" role="dialog" aria-label="分屏对比" hidden>
+ <section>
+  <label for="compare-tab">对比结构</label><select id="compare-tab"></select>
+  <div class="row"><button id="split-side">左右并排</button><button id="split-stack">上下排列</button></div>
+  <div class="row" id="split-tools" hidden><button id="split-swap">交换位置</button><button id="split-close">退出分屏</button></div>
+ </section>
+</div>
+<div id="tab-drag" aria-hidden="true" hidden>
+ <div id="tab-target"></div>
+ <div id="tab-ghost"><span id="drag-name" data-no-i18n></span><small id="drag-action"></small></div>
+</div>
 <dialog id="guide" aria-labelledby="guide-heading">
  <header><span id="guide-heading">Atom Lens</span><span id="guide-count"></span><span class="spacer"></span><button id="guide-skip">跳过教程</button></header>
  <div id="guide-steps" aria-live="polite">
@@ -212,7 +269,8 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
    </div>
    <h2>打开文件或计算目录</h2>
    <p>将文件拖入窗口，或点击文件夹图标，按路径打开文件或目录。打开计算目录时，程序会尝试匹配轨迹和配套文件。</p>
-   <p>每个结构都有独立标签。打开两个结构后，用分屏按钮并排比较，点击窗格即可切换操作对象。</p>
+   <p>点按「＋」继续在当前位置打开文件。右键点按「＋」或使用右上角的位置菜单选择其他主机。</p>
+   <p>拖动标签可排序。拖到另一标签中央或视图边缘可分屏比较，右键标签可调整布局。双击分屏中的标签可单独查看。</p>
   </article>
   <article hidden>
    <div class="guide-art" aria-hidden="true">
@@ -249,7 +307,7 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
    </div>
    <h2>选中原子，单独调整外观</h2>
    <p>用「选择」点击或拖框。再次框选可取消选择，部分重叠时只切换框内原子。其他工具下按住 Shift 也能选择。</p>
-   <p>点右上角的滑杆，调整选中原子的样式、配色、大小和显隐。清空选择后调整全部原子。光影和晶胞始终作用于整个场景。</p>
+   <p>用「显示」调整选中原子的外观，清空选择后调整全部原子。试试「水分子 → 透明水层」，隔着水层点选紫色的 K。光影和晶胞边框作用于整个场景。</p>
   </article>
   <article id="guide-analysis" hidden>
    <div class="guide-art" aria-hidden="true">
@@ -358,7 +416,7 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
    <p>试着说“用 Atom Lens 打开这条轨迹，按电荷着色，画出前两个原子之间的距离曲线”。</p>
    <p>要分析已打开的标签页，请选「显示 → 共享给 Codex…」。只有这一个标签页会共享给本机插件，点击 Codex 旁的 × 即可停止。</p>
    <p id="guide-codex-local">点下方按钮安装插件，然后重新打开聊天。以后更新这台 Mac 上的 Atom Lens，插件会一起更新。</p>
-   <p id="guide-codex-remote" hidden>在下一步配置服务器时，勾选“同时安装服务器 Codex 插件”。安装后在 Codex 中重新连接这台服务器。</p>
+   <p id="guide-codex-remote" hidden>首次使用时勾选“未安装时添加 Codex 插件”。以后点击“安装／更新”即可同步。</p>
   </article>
   <article hidden>
    <div class="guide-art" aria-hidden="true">
@@ -370,7 +428,7 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
     </svg>
    </div>
    <h2>连接服务器（可选）</h2>
-   <ol><li>先在终端确认可以用 SSH 密钥登录。服务器需要 Python 3.9 或更高版本。</li><li>打开“服务器”，选择 SSH 别名或填写 user@host，点击“检查环境”。</li><li>首次使用先点“安装／更新”，完成后点“连接”。需要 Codex 插件时，可在高级设置中勾选。</li></ol>
+   <ol><li>先在终端确认可以用 SSH 密钥登录。服务器需要 Python 3.9 或更高版本。</li><li>打开“服务器”，选择 SSH 别名或填写 user@host，点击“检查环境”。</li><li>首次使用先点“安装／更新”，完成后点“连接”。已由 Atom Lens 管理的 Codex 插件会一并更新。</li></ol>
   </article>
  </div>
  <footer><button id="guide-path-example" hidden>打开合成示例</button><button id="guide-codex-install" hidden>安装到 Codex</button><button id="guide-servers" hidden>配置服务器</button><span class="spacer"></span><button id="guide-back">上一步</button><button id="guide-next" class="primary">下一步</button></footer>
@@ -379,6 +437,12 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
  <h2 id="update-title">检查更新</h2>
  <p id="update-version" class="muted"></p>
  <p id="update-status" role="status"></p>
+ <section id="update-sync" hidden>
+  <div class="row"><strong class="spacer">插件与后端</strong><button id="sync-now">重新同步</button></div>
+  <p id="sync-note" class="muted">安装新版后自动同步。同步会重载 Atom Lens，已打开的结构可能需要重新打开。</p>
+  <div id="sync-results" aria-live="polite"></div>
+  <p id="sync-hint">若原对话无法调用工具，请在 Codex 中重新连接 Atom Lens，或新开对话后重新打开结构。</p>
+ </section>
  <div class="actions">
   <button id="update-close">关闭</button>
   <button id="update-retry" hidden>重试</button>
@@ -398,12 +462,18 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
 <details id="server-advanced"><summary>高级设置</summary><div class="server-advanced">
 <div><label for="ssh-config">SSH 配置文件</label><div class="row"><input id="ssh-config" type="text" value="~/.ssh/config"><button id="refresh-hosts">读取主机</button></div></div>
 <div><label for="ssh-python">服务器 Python（3.9+）</label><input id="ssh-python" type="text" value="python3"></div>
-<label class="server-checkbox"><input id="remote-codex" type="checkbox"> 同时安装服务器 Codex 插件 <span id="remote-codex-status"></span></label>
-</div></details></div></div>
+</div></details>
+<div><label class="server-checkbox"><input id="remote-codex" type="checkbox" aria-describedby="remote-codex-status"> 未安装时添加 Codex 插件</label>
+<p id="remote-codex-status">更新后端时会自动同步已由 Atom Lens 管理的插件。</p></div>
+</div></div>
 <div class="server-footer"><p id="server-status" class="status" role="status"></p>
 <div class="actions"><button id="check">检查环境</button><button id="deploy">安装／更新</button><button id="disconnect" disabled title="断开所选服务器">断开</button><span class="spacer"></span><button id="server-save">保存配置</button><button id="server-close">关闭</button><button id="connect" class="primary">连接</button></div></div></dialog>
-<dialog id="browser-dialog" aria-labelledby="browser-title"><h2 id="browser-title">浏览文件</h2>
-<div class="row file-browser-toolbar"><button id="up" title="上一级" aria-label="上一级"><svg class="file-browser-icon" aria-hidden="true"><use href="#i-previous"/></svg></button><input id="directory" aria-label="文件或目录的绝对路径" placeholder="文件或目录的绝对路径" type="text" value="~" spellcheck="false" autocomplete="off"><button id="go">前往</button></div>
+<dialog id="open-location" class="floating-panel" aria-labelledby="location-title">
+ <h2 id="location-title">打开位置</h2><div id="location-options"></div>
+</dialog>
+<dialog id="browser-dialog" aria-labelledby="browser-title">
+<header class="row"><h2 id="browser-title">浏览文件</h2><div id="browser-locations" role="group" aria-label="打开位置"></div></header>
+<div class="row file-browser-toolbar"><button id="up" title="上一级" aria-label="上一级"><svg class="file-browser-icon" aria-hidden="true"><use href="#i-previous"/></svg></button><input id="directory" aria-label="文件或目录的绝对路径" placeholder="文件或目录的绝对路径" type="text" value="~" spellcheck="false" autocomplete="off" autofocus><button id="go">前往</button></div>
 <div id="files" class="file-browser-tree"></div><p id="browser-status" class="status" role="status"></p>
 <div class="actions"><button id="browser-close">取消</button><span class="spacer"></span><button id="browser-folder" disabled>打开此目录</button><button id="browser-open" class="primary" disabled>打开文件</button></div></dialog>
 <dialog id="primary-dialog"><h2>打开多个文件</h2><label for="primary-path">作为一组打开时的主文件</label><select id="primary-path" aria-label="主结构文件"></select><p id="primary-error" class="status" role="status" hidden></p><div class="actions"><button id="primary-close">取消</button><button id="primary-open">作为一组打开</button><button id="separate-open" class="primary">分别打开标签页</button></div></dialog>
@@ -420,7 +490,9 @@ function savePreference(route,values){
 let checkingUpdate=false;
 let installingUpdate=false;
 let localCodex=null;
-let directoryPage,directoryGeneration=0,browserSession,selected=new Set(),openCandidates;
+let directoryPage,directoryGeneration=0,browserSession,browserEditing=false,selected=new Set(),openCandidates;
+const lastDirectories=new Map();
+let pickerGeneration=0;
 let savedProfiles=[],sshHosts=[],selectedProfileId=null,serverSelection='',hostRequest=0,serverListKey='';
 let reconnectIds=new Set();
 const restoreErrors=new Map();
@@ -434,7 +506,7 @@ if(macBridge){
   strip.style.setProperty('--bar-height',height+'px');
  };
  window.atomLensTitlebar({left:84,height:38});
- window.atomLensDismissTools=()=>{closeTools();$('tab-layout').open=false;};
+ window.atomLensDismissTools=()=>{closeTools();dismissTabMenu();$('open-location').close();};
  const space=$('titlebar-space');
  const observer=new ResizeObserver(()=>{
   const {left,width}=space.getBoundingClientRect();
@@ -458,6 +530,38 @@ function notifyNative(action,params={}){
  if(windowsBridge)native(action,params).catch(showError);
  else macBridge?.postMessage({action,...params});
 }
+async function structureFile(context,{operation,name,size,handle,offset,data}={}){
+ if(operation==='begin'){
+  if(context!==activeViewer()||context.structureHandle||context.choosingFile||
+     typeof name!=='string'||!name||name.length>240||/[\x00-\x1f\x7f<>:"/\\|?*]|^[. ]|[. ]$/.test(name)||
+     !Number.isSafeInteger(size)||size<1)throw Error('无效的结构文件名');
+  context.choosingFile=true;
+  try{
+   const result=await native('structureBegin',{name,size});
+   if(result.handle){
+    if(!viewers.has(context.id)){
+     await native('structureCancel',{handle:result.handle});
+     return {cancelled:true};
+    }
+    context.structureHandle=result.handle;
+   }
+   return result;
+  }finally{context.choosingFile=false;}
+ }
+ if(!handle||handle!==context.structureHandle){
+  if(operation==='cancel')return {cancelled:true};
+  throw Error('无效的导出分块');
+ }
+ if(operation==='append'&&Number.isSafeInteger(offset)&&offset>=0&&
+    typeof data==='string'&&data.length>0&&data.length<=1048576)
+  return native('structureAppend',{handle,offset,data});
+ if(operation==='finish'||operation==='cancel'){
+  const result=await native(operation==='finish'?'structureFinish':'structureCancel',{handle});
+  context.structureHandle=null;
+  return result;
+ }
+ throw Error('无效的导出分块');
+}
 window.atomLensNativeResult=(id,result)=>{const call=nativeCalls.get(id);if(!call)return;nativeCalls.delete(id);result.error?call.reject(Error(result.error)):call.resolve(result);};
 function activeViewer(){return viewers.get(activeTab);}
 function connectionFor(session){return state?.connections.find(item=>item.session===session);}
@@ -471,7 +575,7 @@ function releaseDirection(){
  if(keyOwner)keyOwner.frame.contentWindow?.atomLensTransportKey?.(keyOwner.code,false);
  keyOwner=null;
 }
-window.addEventListener('blur',releaseDirection);
+window.addEventListener('blur',()=>{releaseDirection();cancelTabDrag();});
 document.addEventListener('keyup',event=>{if(keyOwner?.code===event.code)releaseDirection();});
 document.addEventListener('keydown',event=>{
  const wrap=event.altKey&&event.code==='KeyW';
@@ -480,7 +584,7 @@ document.addEventListener('keydown',event=>{
  if(!(wrap||arrow||space)||event.isComposing||event.defaultPrevented||event.metaKey||event.ctrlKey||event.shiftKey||
     event.target.closest('input,textarea,select,[contenteditable],summary,[role=separator]')||
     (!wrap&&event.target.closest('[role=tab]'))||(space&&event.target.closest('button'))||
-    document.querySelector('dialog[open],details[open]'))return;
+    document.querySelector('dialog[open],details[open],#tab-layout:not([hidden])'))return;
  const viewer=activeViewer();
  if(!viewer?.label||!viewer.ready)return;
  event.preventDefault();
@@ -490,7 +594,7 @@ document.addEventListener('keydown',event=>{
 });
 document.addEventListener('keydown',event=>{
  if(event.code!=='KeyH'||event.repeat||event.isComposing||event.metaKey||event.altKey||event.ctrlKey||
-    event.target.closest('input,select,textarea,[contenteditable]')||document.querySelector('dialog[open],details[open]'))return;
+    event.target.closest('input,select,textarea,[contenteditable]')||document.querySelector('dialog[open],details[open],#tab-layout:not([hidden])'))return;
  const viewer=activeViewer();
  if(viewer?.ready&&viewer.label)notify('atomlens/toggle-controls',{},viewer);
 });
@@ -506,7 +610,9 @@ function showGuideStep(index){
  $('guide-count').textContent=(index+1)+' / '+steps.length;
  $('guide-back').hidden=index===0;
  $('guide-servers').hidden=!last;
- $('guide-path-example').hidden=steps[index].id!=='guide-paths';
+ const water=steps[index].id==='guide-selection';
+ $('guide-path-example').hidden=!water&&steps[index].id!=='guide-paths';
+ $('guide-path-example').textContent=water?'打开水层示例':'打开合成示例';
  $('guide-codex-install').hidden=!!windowsBridge||steps[index].id!=='guide-codex';
  $('guide-codex-local').hidden=!!windowsBridge;
  $('guide-codex-remote').hidden=!windowsBridge;
@@ -531,15 +637,21 @@ $('guide-servers').onclick=()=>{$('guide').close();window.atomLensShowServers();
 $('guide-path-example').onclick=async()=>{
  $('guide').close();
  try{
-  const {path}=await api('path-example');
-  await openFile(path,[],localSession(),()=>true,{pathExample:true});
+  const example=$('guide-steps').children[guideStep].id==='guide-selection'?'water':'paths';
+  const {path}=await api('path-example',{example});
+  await openFile(path,[],localSession(),()=>true,{example});
  }catch(error){showError(error);}
 };
 $('guide').addEventListener('close',()=>api('guide',{dismiss:true}).catch(showError));
 function dataOption(label,value){const option=new Option(label,value);option.setAttribute('data-no-i18n','');return option;}
 function connectionLabel(connection=currentConnection()){
  if(!connection.remote)return translated(localLabel);
- return connection.profile?.name!==connection.host?`${connection.profile?.name||connection.host} (${connection.host})`:connection.host;
+ const name=connection.profile?.name;
+ return name&&name!==connection.host?`${name} (${connection.host})`:connection.host;
+}
+function locationName(connection){
+ const name=item=>item.remote?item.profile?.name||item.host:translated(localLabel);
+ return state.connections.some(item=>item!==connection&&name(item)===name(connection))?connectionLabel(connection):name(connection);
 }
 function syncViewerTools(context){
  const controls=context.controls;
@@ -550,12 +662,18 @@ function syncViewerTools(context){
 }
 function updateHost(){
  syncWorkspace();
+ for(const session of lastDirectories.keys())if(!connectionFor(session))lastDirectories.delete(session);
+ if($('browser-dialog').open){
+  if(connectionFor(browserSession))renderLocations($('browser-locations'),browserSession);
+  else{$('browser-dialog').close();showError(Error('连接已关闭，请重新连接服务器'));}
+ }
+ if($('open-location').open)renderLocations($('location-options'),currentConnection().session);
  for(const context of viewers.values())syncViewerTools(context);
  renderServers();
 }
 function syncWorkspace(){
  const host=$('desktop-host'),connection=currentConnection();
- host.replaceChildren(...state.connections.map(item=>dataOption(item.remote?item.profile?.name||item.host:translated(localLabel),item.session)));
+ host.replaceChildren(...state.connections.map(item=>dataOption(locationName(item),item.session)));
  host.value=connection.session;
  host.disabled=state.connections.length<2;
  host.title=connectionLabel(connection);
@@ -565,7 +683,12 @@ function syncWorkspace(){
   button.setAttribute('aria-expanded',String(!!menu?.open));
  }
 }
-$('desktop-host').onchange=event=>activate(event.target.value).catch(error=>{updateHost();showError(error);});
+$('desktop-host').onchange=event=>{
+ // The location of the displayed structure changes only when a file actually opens.
+ const session=event.target.value;
+ $('desktop-host').value=currentConnection().session;
+ return openPicker(session);
+};
 function closeTools(context=activeViewer()){
  for(const menu of context?.frame.contentDocument?.querySelectorAll('main>header details[open],.bottom-menu[open]')||[])menu.open=false;
 }
@@ -676,7 +799,7 @@ function installViewerTools(context){
   get('codex').onclick=()=>native('installCodex').catch(showError);
   get('workspace-menu').addEventListener('toggle',event=>{if(event.target.open)refreshCodex();});
  }
- document.addEventListener('pointerdown',()=>{if(shown.includes(context.id)){focusViewer(context);$('tab-layout').open=false;}});
+ document.addEventListener('pointerdown',()=>{if(shown.includes(context.id)){focusViewer(context);dismissTabMenu();}});
  document.addEventListener('focusin',()=>{if(shown.includes(context.id))focusViewer(context);});
  tools.hidden=false;syncViewerTools(context);syncWorkspace();
 }
@@ -684,6 +807,80 @@ async function refreshCodex(){
  try{localCodex=await api('local-codex');for(const context of viewers.values())syncViewerTools(context);}
  catch{/* The viewer and its Codex installer remain accessible offline. */}
 }
+let syncTimer, syncCycle=0;
+function liveStatus(live){
+ const parts=[];
+ for(const [key,label] of [['reloaded','已重载'],['legacy','旧连接需重连'],['pending','等待空闲后重载'],['closed','连接已关闭']]){
+  if(live?.[key])parts.push(translated(label)+' × '+live[key]);
+ }
+ if(live?.unverified||(live?.needsReconnect&&!parts.length))parts.push(translated('连接状态待核实'));
+ return parts.join(' · ')||translated('启动验证通过');
+}
+function syncLabel(row){
+ if(row.status==='failed')return translated('同步失败');
+ if(row.status==='running')return translated('正在同步…');
+ if(row.status==='skipped')return translated('未托管，已跳过');
+ if(row.status==='newer')return translated('已保留较新版本');
+ if(row.status==='current')return translated('已同步');
+ const label=row.plugin?liveStatus(row.live):translated('后端已更新');
+ return [row.version,label,row.disabled?translated('未启用'):row.external?translated('其他来源，未修改'):''].filter(Boolean).join(' · ');
+}
+function renderSync(sync){
+ if(!sync?.supported)return;
+ $('update-sync').hidden=false;
+ $('sync-now').disabled=sync.running||installingUpdate;
+ $('update-install').disabled=sync.running||installingUpdate;
+ const list=$('sync-results');
+ list.replaceChildren();
+ for(const row of sync.targets){
+  const item=document.createElement('div'),name=document.createElement('strong'),label=document.createElement('span');
+  item.className='sync-row';
+  name.setAttribute('data-no-i18n','');name.textContent=row.name;name.title=row.name;
+  label.textContent=syncLabel(row);
+  item.append(name,label);
+  if(row.status==='failed'||row.status==='reconnect'){
+   const retry=document.createElement('button');
+   retry.textContent='重试';retry.disabled=sync.running||installingUpdate;
+   retry.onclick=()=>startSync(row.id);item.append(retry);
+  }
+  list.append(item);
+  if(row.error){
+   const error=document.createElement('small');error.className='muted';
+   error.textContent=translated(row.error);list.append(error);
+  }
+ }
+ const manual=sync.targets.some(row=>row.status==='reconnect');
+ const failed=sync.targets.some(row=>row.status==='failed');
+ $('sync-hint').hidden=!manual;
+ if(!sync.running){
+  $('sync-alert').hidden=!(manual||failed);
+  $('sync-message').textContent=failed?'部分插件或后端未同步':'部分 Atom Lens 连接需要重新连接';
+ }
+}
+function watchSync(sync){
+ clearTimeout(syncTimer);
+ renderSync(sync);
+ if(!sync?.running)return;
+ const cycle=++syncCycle;
+ syncTimer=setTimeout(async()=>{
+  try{
+   const status=await api('update-sync-status');
+   if(cycle===syncCycle)watchSync(status);
+  }catch(error){showError(error);}
+ },700);
+}
+async function startSync(id=''){
+ if(installingUpdate)return;
+ const cycle=++syncCycle;
+ $('sync-now').disabled=true;
+ try{
+  const result=await api('update-sync',{id});
+  if(cycle===syncCycle)watchSync(result);
+ }catch(error){$('sync-now').disabled=false;$('update-status').textContent=error.message;}
+}
+$('sync-now').onclick=()=>startSync();
+$('sync-details').onclick=()=>window.atomLensCheckUpdates();
+$('sync-dismiss').onclick=()=>$('sync-alert').hidden=true;
 async function checkUpdate(){
  if(checkingUpdate)return;
  checkingUpdate=true;
@@ -691,11 +888,11 @@ async function checkUpdate(){
  $('update-version').textContent='';
  $('update-status').textContent='正在检查更新…';
  try{
-  const {currentVersion,preview,build,update}=await api('update-check');
+  const {currentVersion,preview,update}=await api('update-check');
   const canInstall=!!(update?.canInstall&&(macBridge||windowsBridge));
-  $('update-version').textContent=`当前版本：${currentVersion}${preview?' · Preview '+preview:build?' · Build '+build:''}`;
+  $('update-version').textContent=`当前版本：${currentVersion}${preview?' · Preview '+preview:''}`;
   $('update-status').textContent=update
-   ? update.version===currentVersion?`发现 ${update.version} 的新构建（Build ${update.build}）`:`发现新版本 ${update.version}`
+   ? update.version===currentVersion?`发现 ${update.version} 的修订版`:`发现新版本 ${update.version}`
    : '当前平台没有可下载的新版本。';
   $('update-install').hidden=!canInstall;
   $('update-download').hidden=!update||canInstall;
@@ -719,6 +916,7 @@ $('update-install').onclick=async()=>{
  $('update-status').textContent='正在下载并验证更新…';
  try{
   await native('prepareUpdate');
+  $('sync-now').disabled=true;
   await api('update-install');
   $('update-status').textContent='正在安装更新…';
   await native('restartForUpdate');
@@ -727,7 +925,7 @@ $('update-install').onclick=async()=>{
   $('update-status').textContent=error.message;
   $('update-download').hidden=false;
   installingUpdate=false;
-  $('update-install').disabled=$('update-download').disabled=$('update-close').disabled=false;
+  $('sync-now').disabled=$('update-install').disabled=$('update-download').disabled=$('update-close').disabled=false;
  }
 };
 $('update-download').onclick=async event=>{
@@ -775,28 +973,67 @@ function viewerFor(session){
  return viewers.get(lastViewed.get(session))||[...viewers.values()].reverse().find(item=>item.session===session)||createViewer(session);
 }
 function removeViewer(context){
+ if(context.structureHandle)notifyNative('structureCancel',{handle:context.structureHandle});
  if(context.shared)api('unshare-tab',{session:context.shared}).catch(()=>{});
  if(playbackOwner?.context===context){playbackOwner=null;notifyNative('closePlayback');}
  if(lastViewed.get(context.session)===context.id)lastViewed.delete(context.session);
  context.frame.remove();viewers.delete(context.id);
 }
 function closeViewer(context){
+ const tabs=structureTabs(),index=tabs.indexOf(context);
  removeViewer(context);shown=shown.filter(id=>id!==context.id);
  if(activeTab===context.id){
-  const next=viewers.get(shown[0])||[...viewers.values()].reverse().find(item=>item.label)||viewerFor(context.session);
+  const next=viewers.get(shown[0])||tabs[index+1]||tabs[index-1]||viewerFor(context.session);
   activeTab=next.id;lastViewed.set(next.session,next.id);if(!shown.length)shown=[activeTab];
  }
  showViewers();
  $('tabs').querySelector('[aria-selected=true]')?.focus();
 }
-function resetViewer(){
+function resetViewer(keepActive=false){
  for(const context of viewers.values())if(!connectionFor(context.session))removeViewer(context);
- const selected=viewerFor(state.session);
+ const retained=keepActive&&(activeViewer()||shown.map(id=>viewers.get(id)).find(Boolean)||structureTabs().at(-1));
+ const selected=retained||viewerFor(state.session);
  if(activeTab===selected.id)showViewers();else focusViewer(selected);
  updateHost();
 }
+// Keep ordering separate from viewer lifetimes. Reparenting an iframe reloads
+// it in WebKit, losing the camera, selection and trajectory state.
+function structureTabs(){
+ return [...viewers.values()].filter(item=>item.label).sort((a,b)=>(a.order??nextTab)-(b.order??nextTab));
+}
+function moveTab(id,to){
+ const tabs=structureTabs(),from=tabs.findIndex(item=>item.id===id);
+ if(from<0||from===to||to<0||to>=tabs.length)return;
+ const [moving]=tabs.splice(from,1);
+ tabs.splice(to,0,moving);
+ tabs.forEach((tab,index)=>tab.order=index);
+ renderTabs();
+ $('tabs').children[to].scrollIntoView({block:'nearest',inline:'nearest'});
+}
+function focusTabButton(){
+ $('tabs').querySelector('[aria-selected=true]')?.focus();
+}
+function tabKeyDown(event,context,tabs){
+ if(event.key==='ContextMenu'||(event.shiftKey&&event.key==='F10')){
+  event.preventDefault();openTabMenu(context,event.currentTarget);return;
+ }
+ if(!['ArrowLeft','ArrowRight','Home','End','Delete'].includes(event.key))return;
+ event.preventDefault();
+ if(event.key==='Delete'){closeViewer(context);return;}
+ const index=tabs.indexOf(context),last=tabs.length-1;
+ const next={Home:0,End:last,ArrowLeft:index-1,ArrowRight:index+1}[event.key];
+ if(event.shiftKey&&(event.ctrlKey||event.metaKey))moveTab(context.id,next);
+ else focusViewer(tabs[(next+tabs.length)%tabs.length]);
+ focusTabButton();
+}
 function renderTabs(){
- const tabs=[...viewers.values()].filter(item=>item.label),active=activeViewer();
+ cancelTabDrag();dismissTabMenu();
+ const tabs=structureTabs(),active=activeViewer();
+ const firstSession=new Map(),crossHost=new Set();
+ for(const item of tabs){
+  if(!firstSession.has(item.label))firstSession.set(item.label,item.session);
+  else if(firstSession.get(item.label)!==item.session)crossHost.add(item.label);
+ }
  $('workspace-title').hidden=!!tabs.length;
  $('new-tab').hidden=!tabs.length;
  for(const context of viewers.values()){
@@ -804,33 +1041,32 @@ function renderTabs(){
   else delete context.frame.dataset.focused;
  }
  syncWorkspace();
- $('tab-layout').hidden=!active?.label||tabs.length<2;
- if($('tab-layout').hidden)$('tab-layout').open=false;
- const comparison=$('compare-tab'),choices=tabs.filter(item=>item.id!==activeTab);
- const other=shown.find(id=>id!==activeTab)||comparison.value;
- comparison.replaceChildren(...choices.map(item=>{
-  const option=dataOption(`${item.label} · ${tabHost(item)}`,item.id);
-  option.title=tabTitle(item);
-  return option;
- }));
- if(choices.some(item=>item.id===other))comparison.value=other;
- $('split-tools').hidden=shown.length!==2;
  $('tabs').replaceChildren(...tabs.map(context=>{
   const tab=document.createElement('div'),name=document.createElement('button'),close=document.createElement('button');
-  tab.className='structure-tab';tab.setAttribute('role','presentation');
+  tab.className='structure-tab';tab.setAttribute('role','presentation');tab.dataset.id=context.id;
   if(context.visible)tab.dataset.visible='';
   if(context===active)tab.dataset.active='';
-  name.className='tab-name';name.textContent=context.label;name.setAttribute('data-no-i18n','');
+  name.className='tab-name';name.setAttribute('data-no-i18n','');
+  const label=document.createElement('span');label.textContent=context.label;name.append(label);
+  if(crossHost.has(context.label)){
+   const host=document.createElement('span');host.className='tab-host';host.textContent=locationName(connectionFor(context.session));name.append(host);
+  }
   name.title=tabTitle(context);name.setAttribute('role','tab');name.setAttribute('aria-controls',context.frame.id);
   name.setAttribute('aria-selected',String(context===active));name.tabIndex=context===active?0:-1;
-  name.onclick=()=>{focusViewer(context);$('tabs').querySelector('[aria-selected=true]')?.focus();};
-  name.onkeydown=event=>{
-   if(!['ArrowLeft','ArrowRight','Home','End','Delete'].includes(event.key))return;
-   event.preventDefault();
-   if(event.key==='Delete'){closeViewer(context);return;}
-   const index=tabs.indexOf(context),next={Home:0,End:tabs.length-1,ArrowLeft:(index+tabs.length-1)%tabs.length,ArrowRight:(index+1)%tabs.length}[event.key];
-   focusViewer(tabs[next]);$('tabs').querySelector('[aria-selected=true]')?.focus();
+  if(tabs.length>1){
+   name.title+='\n'+translated('拖动排序，右键分屏');
+   name.setAttribute('aria-haspopup','dialog');
+   name.setAttribute('aria-expanded','false');
+   name.setAttribute('aria-keyshortcuts','Shift+F10 Control+Shift+ArrowLeft Control+Shift+ArrowRight');
+   name.onpointerdown=event=>startTabDrag(event,context);
+   tab.oncontextmenu=event=>{event.preventDefault();openTabMenu(context,name);};
+  }
+  name.onclick=event=>{
+   if(event?.detail===2&&context.visible&&shown.length===2)setTabLayout([context.id],context.id);
+   else focusViewer(context);
+   focusTabButton();
   };
+  name.onkeydown=event=>tabKeyDown(event,context,tabs);
   close.className='tab-icon';close.title='关闭标签页';close.setAttribute('aria-label','关闭标签页');close.append(fileIcon('close'));
   close.onclick=()=>closeViewer(context);
   tab.append(name,close);return tab;
@@ -847,18 +1083,206 @@ function tabHost(context){
  return connectionLabel(connection);
 }
 function tabTitle(context){return `${context.path||context.label} · ${tabHost(context)}`;}
+let tabMenuTarget=null,tabDrag=null;
+function setTabLayout(ids,focus,layout=splitLayout){
+ if(!ids.includes(focus)||new Set(ids).size!==ids.length||!ids.every(id=>viewers.get(id)?.label))return;
+ closeTools();
+ shown=ids;activeTab=focus;splitLayout=layout;
+ lastViewed.set(activeViewer().session,activeTab);
+ showViewers();focusTabButton();
+}
+function dismissTabMenu(restoreFocus=false){
+ const previous=tabMenuTarget;
+ tabMenuTarget=null;$('tab-layout').hidden=true;
+ previous?.button.setAttribute('aria-expanded','false');
+ if(restoreFocus)previous?.button.focus();
+}
+function openTabMenu(context,button){
+ const tabs=structureTabs();
+ if(tabs.length<2)return;
+ closeTools();
+ const menu=$('tab-layout'),comparison=$('compare-tab'),rect=button.getBoundingClientRect();
+ const choices=tabs.filter(item=>item!==context);
+ comparison.replaceChildren(...choices.map(item=>{
+  const option=dataOption(`${item.label} · ${tabHost(item)}`,item.id);
+  option.title=tabTitle(item);
+  return option;
+ }));
+ comparison.value=[activeTab,...shown].find(id=>choices.some(item=>item.id===id))||choices[0].id;
+ $('split-tools').hidden=shown.length!==2||!context.visible;
+ tabMenuTarget={id:context.id,button};button.setAttribute('aria-expanded','true');menu.hidden=false;
+ menu.style.left=Math.max(8,Math.min(rect.left,innerWidth-menu.offsetWidth-8))+'px';
+ menu.style.top=rect.bottom+5+'px';
+ comparison.focus({preventScroll:true});
+}
 function compare(layout){
- const other=$('compare-tab').value;
- if(!viewers.has(other)||other===activeTab)return;
- if(shown.length<2||!shown.includes(other))shown=[activeTab,other];
- splitLayout=layout;$('tab-layout').open=false;showViewers();
+ const id=tabMenuTarget?.id||activeTab,other=$('compare-tab').value;
+ const pair=shown.includes(id)&&shown.includes(other)?shown:[id,other];
+ setTabLayout(pair,id,layout);
 }
 $('split-side').onclick=()=>compare('side');
 $('split-stack').onclick=()=>compare('stack');
-$('split-swap').onclick=()=>{shown.reverse();$('tab-layout').open=false;showViewers();};
-$('split-close').onclick=()=>{shown=[activeTab];$('tab-layout').open=false;showViewers();};
-$('new-tab').onclick=()=>openPicker(currentConnection().session);
-document.addEventListener('pointerdown',event=>{if(!$('tab-layout').contains(event.target))$('tab-layout').open=false;});
+$('split-swap').onclick=()=>setTabLayout([...shown].reverse(),activeTab);
+$('split-close').onclick=()=>{
+ const id=tabMenuTarget?.id||activeTab;
+ setTabLayout([id],id);
+};
+document.addEventListener('pointerdown',event=>{if(!$('tab-layout').contains(event.target))dismissTabMenu();});
+$('tab-layout').onfocusout=event=>{
+ if(event.relatedTarget&&!$('tab-layout').contains(event.relatedTarget))dismissTabMenu();
+};
+document.addEventListener('keydown',event=>{
+ if(event.key!=='Escape')return;
+ if(tabDrag){event.preventDefault();cancelTabDrag();}
+ if(tabMenuTarget){event.preventDefault();dismissTabMenu(true);}
+});
+$('tabs').addEventListener('wheel',event=>{
+ const tabs=$('tabs');
+ if(event.deltaX||!event.deltaY||event.ctrlKey||tabs.scrollWidth<=tabs.clientWidth)return;
+ event.preventDefault();tabs.scrollLeft+=event.deltaY*(event.deltaMode===1?16:1);
+},{passive:false});
+// A pointer gesture, not an HTML drag. This also works across embedded viewer
+// documents without taking over the operating system's file-drop handlers.
+function startTabDrag(event,context){
+ if(event.button!==0||!event.isPrimary||event.ctrlKey||tabDrag)return;
+ const button=event.currentTarget;
+ button.setPointerCapture(event.pointerId);
+ // WebKit can report a zero buttons mask throughout a captured gesture
+ // (including at pointerdown). Only use it to infer release if it was set.
+ tabDrag={id:context.id,pointer:event.pointerId,button,x:event.clientX,y:event.clientY,
+  mouse:event.pointerType==='mouse',tracksButtons:!!(event.buttons&1)};
+}
+function cancelTabDrag(){
+ if(!tabDrag)return;
+ const {button,pointer,scroll,paired}=tabDrag;tabDrag=null;
+ if(scroll)cancelAnimationFrame(scroll);
+ if(button.hasPointerCapture(pointer))button.releasePointerCapture(pointer);
+ if($('tab-drag').hasPointerCapture(pointer))$('tab-drag').releasePointerCapture(pointer);
+ if(button.parentElement)delete button.parentElement.dataset.dragging;
+ if(paired)delete paired.dataset.pair;
+ $('tab-drag').hidden=true;
+}
+function tabStripDrop(id,x,bounds){
+ const tabs=Array.from($('tabs').children),from=tabs.findIndex(tab=>tab.dataset.id===id);
+ let index=0,line=bounds.left;
+ for(const tab of tabs){
+  const rect=tab.getBoundingClientRect();
+  if(x<rect.left){line=rect.left-1.5;break;}
+  const fraction=(x-rect.left)/rect.width;
+  if(fraction>=.3&&fraction<=.7&&tab.dataset.id!==id){
+   // Centre drops follow the tab strip. Only an edge drop requests a side.
+   const ids=from<index?[id,tab.dataset.id]:[tab.dataset.id,id];
+   return {ids,layout:'side',paired:tab};
+  }
+  if(fraction<.5){line=rect.left-1.5;break;}
+  line=rect.right+1.5;index++;
+ }
+ if(index>from)index--;
+ return index===from?null:{index,line:Math.max(bounds.left,Math.min(line,bounds.right))};
+}
+function paneDrop(id,x,y){
+ if(!(x>=0&&x<=1&&y>=0&&y<=1))return null;
+ const horizontal=Math.min(x,1-x),vertical=Math.min(y,1-y);
+ if(Math.min(horizontal,vertical)>.26)return shown.length===2&&shown.includes(id)?{ids:[id]}:null;
+ let other=[activeTab,...shown].find(candidate=>candidate!==id&&viewers.get(candidate)?.label);
+ if(!other){
+  // Dragging the sole visible tab pairs it with its nearest neighbour.
+  const tabs=structureTabs(),index=tabs.findIndex(tab=>tab.id===id);
+  other=(tabs[index-1]||tabs[index+1])?.id;
+ }
+ if(!other)return null;
+ const side=horizontal<=vertical,before=side?x<.5:y<.5;
+ return {ids:before?[id,other]:[other,id],layout:side?'side':'stack'};
+}
+function previewTabDrop(drag,drop,panes,strip){
+ const target=$('tab-target'),ghost=$('tab-ghost');
+ if(drag.paired!==drop?.paired){
+  if(drag.paired)delete drag.paired.dataset.pair;
+  drag.paired=drop?.paired;
+  if(drag.paired)drag.paired.dataset.pair='';
+ }
+ drag.drop=drop;target.hidden=!drop;
+ let action='';
+ if(drop?.ids){
+  delete target.dataset.insert;
+  let {left,top,width,height}=panes;
+  if(drop.layout){
+   const ratio=Number($('divider').getAttribute('aria-valuenow'))/100,first=drop.ids[0]===drag.id;
+   if(drop.layout==='side'){
+    if(!first)left+=width*ratio+6;
+    width=first?width*ratio:width*(1-ratio)-6;
+   }else{
+    if(!first)top+=height*ratio+6;
+    height=first?height*ratio:height*(1-ratio)-6;
+   }
+   action=drop.layout==='side'?'左右并排':'上下排列';
+  }else action='单独查看';
+  Object.assign(target.style,{left:left+5+'px',top:top+5+'px',width:width-10+'px',height:height-10+'px'});
+ }else if(drop){
+  target.dataset.insert='';action='移动标签页';
+  Object.assign(target.style,{left:drop.line-1+'px',top:strip.top+1+'px',width:'2px',height:strip.height-2+'px'});
+ }
+ if(drag.action!==action){
+  drag.action=action;$('drag-action').textContent=translated(action);$('drag-action').hidden=!action;
+  drag.width=ghost.offsetWidth;drag.height=ghost.offsetHeight;
+ }
+ ghost.style.left=Math.max(4,Math.min(drag.x+12,innerWidth-drag.width-4))+'px';
+ ghost.style.top=Math.max(4,Math.min(drag.y+14,innerHeight-drag.height-4))+'px';
+}
+function updateTabDrop(drag){
+ const {x,y,id}=drag,tabs=$('tabs'),strip=tabs.getBoundingClientRect(),panes=$('panes').getBoundingClientRect();
+ drag.step=0;
+ let drop;
+ if(y>=0&&y<panes.top&&x>=strip.left-6&&x<$('workspace-tools').getBoundingClientRect().left){
+  drag.step=x<strip.left+18?-10:x>strip.right-18?10:0;
+  if(drag.step&&!drag.scroll&&tabs.scrollWidth>tabs.clientWidth){
+   drag.scroll=requestAnimationFrame(()=>{
+    drag.scroll=null;
+    const previous=tabs.scrollLeft;tabs.scrollLeft+=drag.step;
+    if(previous!==tabs.scrollLeft)updateTabDrop(drag);
+   });
+  }
+  drop=tabStripDrop(id,x,strip);
+ }else drop=paneDrop(id,(x-panes.left)/panes.width,(y-panes.top)/panes.height);
+ previewTabDrop(drag,drop,panes,strip);
+}
+document.addEventListener('pointermove',event=>{
+ const drag=tabDrag;
+ if(!drag||drag.pointer!==event.pointerId)return;
+ if(drag.tracksButtons&&!(event.buttons&1)){cancelTabDrag();return;}
+ if(!drag.started){
+  if(Math.hypot(event.clientX-drag.x,event.clientY-drag.y)<5)return;
+  drag.started=true;
+  drag.button.parentElement.dataset.dragging='';
+  const context=viewers.get(drag.id);
+  $('drag-name').textContent=context.label+' · '+locationName(connectionFor(context.session));
+  $('tab-drag').hidden=false;
+  // Transfer capture to the overlay so release won't activate the dragged tab.
+  $('tab-drag').setPointerCapture(event.pointerId);
+ }
+ drag.x=event.clientX;drag.y=event.clientY;
+ updateTabDrop(drag);
+});
+function finishTabDrag(event){
+ if(!tabDrag)return;
+ if(tabDrag.started&&(tabDrag.x!==event.clientX||tabDrag.y!==event.clientY)){
+  tabDrag.x=event.clientX;tabDrag.y=event.clientY;
+  updateTabDrop(tabDrag);
+ }
+ const {id,drop}=tabDrag;cancelTabDrag();
+ if(drop?.ids)setTabLayout(drop.ids,id,drop.layout);
+ else if(drop)moveTab(id,drop.index);
+}
+document.addEventListener('pointerup',event=>{
+ if(tabDrag?.pointer===event.pointerId)finishTabDrag(event);
+});
+// If another button remains pressed WebKit emits mouseup for the left
+// button but defers pointerup. Do not leave a drop overlay over both panes.
+document.addEventListener('mouseup',event=>{
+ if(event.button===0&&tabDrag?.mouse)finishTabDrag(event);
+});
+document.addEventListener('pointercancel',event=>{if(event.pointerId===tabDrag?.pointer)cancelTabDrag();});
+$('tab-drag').onlostpointercapture=cancelTabDrag;
 function resizeSplit(value){
  const ratio=Math.round(Math.min(80,Math.max(20,value)));
  $('divider').setAttribute('aria-valuenow',String(ratio));
@@ -877,10 +1301,6 @@ divider.onkeydown=event=>{
  if(event.key!==before&&event.key!==after)return;
  event.preventDefault();resizeSplit(Number(divider.getAttribute('aria-valuenow'))+(event.key===before?-5:5));
 };
-async function activate(session){
- allowStartupFocus=false;
- state=await api('activate',{session});resetViewer();$('notice').textContent='';
-}
 async function rpc(method,params={},session=currentConnection().session){return api('rpc',{session,method,params});}
 function profile(){return {id:selectedProfileId,name:$('server-name').value.trim(),host:$('ssh-host').value.trim(),config:$('ssh-config').value.trim(),python:$('ssh-python').value.trim(),codex:$('remote-codex').checked};}
 async function openPaths(paths,session){
@@ -936,16 +1356,51 @@ function addStructure(session,label,path,method,params){
 function addDropped(files,session){
  addStructure(session,files[0].name,null,'atomlens/import',{files});
 }
-async function openFile(path,companions,session,stillWanted=()=>true,{pathExample=false}={}){
+// Resolve ambiguous directories before allocating a viewer. Keep the worker's
+// file object intact, including its grants, compressed paths and companions.
+function chooseDiscoveredFile(choices,directory,session){
+ const dialog=document.createElement('dialog'),heading=document.createElement('h2'),path=document.createElement('p');
+ dialog.className='structure-choices';heading.textContent='选择要查看的结构';
+ dialog.setAttribute('aria-label',heading.textContent);
+ path.setAttribute('data-no-i18n','');path.textContent=connectionLabel(connectionFor(session))+' · '+directory;
+ const options=document.createElement('div'),actions=document.createElement('div'),cancel=document.createElement('button');
+ options.className='options';options.setAttribute('data-no-i18n','');
+ actions.className='actions';cancel.textContent='取消';
+ let selectedFile;
+ for(const choice of choices){
+  const button=document.createElement('button');
+  button.append(fileIcon('document'),choice.label||choice.file.name,fileIcon('chevron'));
+  button.onclick=()=>{selectedFile=choice.file;dialog.close();};
+  options.append(button);
+ }
+ cancel.onclick=()=>dialog.close();actions.append(cancel);
+ dialog.append(heading,path,options,actions);document.body.append(dialog);
+ return new Promise(resolve=>{
+  dialog.onclose=()=>{dialog.remove();resolve(selectedFile);};
+  dialog.showModal();notifyNative('documentReady');
+ });
+}
+async function openFile(path,companions,session,stillWanted=()=>true,{example=null}={}){
  allowStartupFocus=false;
  const result=await rpc('tools/call',{name:'open_structure_path',arguments:{path,companions}},session);
  if(result.isError)throw Error(result.content?.find(item=>item.text)?.text||'打开失败');
- const {file,choices,directory}=result.structuredContent||{};
- if(!file&&!choices?.length)throw Error('未返回结构文件');
+ const {choices,directory}=result.structuredContent||{};
+ let file=result.structuredContent?.file;
+ if(!file&&(!Array.isArray(choices)||!choices.length||choices.some(choice=>!choice?.file)))throw Error('未返回结构文件');
  if(!connectionFor(session)||!stillWanted())return result;
- if(pathExample&&file)result.structuredContent.pathExample=true;
- const displayPath=file?.path||directory||path;
- addStructure(session,file?.name||displayPath.split(/[\\/]/).filter(Boolean).at(-1)||displayPath,displayPath,'ui/notifications/tool-result',result);
+ if(!file){
+  file=await chooseDiscoveredFile(choices,directory||path,session);
+  if(!file||!connectionFor(session)||!stillWanted())return result;
+  result.structuredContent.file=file;
+  delete result.structuredContent.choices;
+ }
+ if(connectionFor(session).remote){
+  const opened=directory||file.path?.replace(/\/[^/]*$/,'')||'/';
+  if(opened.startsWith('/'))lastDirectories.set(session,opened);
+ }
+ if(example)result.structuredContent.guideExample=example;
+ const displayPath=file.path||directory||path;
+ addStructure(session,file.name||fileLabel(displayPath),displayPath,'ui/notifications/tool-result',result);
  $('notice').textContent='';
  return result;
 }
@@ -1003,7 +1458,8 @@ window.addEventListener('message',async event=>{
  let response;
  try{
   let result;
-  if(message.method==='ui/initialize')result={protocolVersion:'2026-01-26',hostInfo:{name:'Atom Lens Desktop',version:'__ATOM_LENS_VERSION__'},hostCapabilities:{atomLensConcurrentIndex:connectionFor(session)?.concurrentIndex,atomLensTabs:true,atomLensShareTab:true,atomLensSavePaths:!!(macBridge||windowsBridge)},hostContext:{displayMode:'fullscreen',atomLensLanguage:StructureI18n.language}};
+  if(message.method==='ui/initialize')result={protocolVersion:'2026-01-26',hostInfo:{name:'Atom Lens Desktop',version:'__ATOM_LENS_VERSION__'},hostCapabilities:{atomLensConcurrentIndex:connectionFor(session)?.concurrentIndex,atomLensTabs:true,atomLensShareTab:true,atomLensSavePaths:!!(macBridge||windowsBridge),atomLensSaveStructure:!!(macBridge||windowsBridge)},hostContext:{displayMode:'fullscreen',atomLensLanguage:StructureI18n.language}};
+  else if(message.method==='atomlens/structure-file')result=await structureFile(context,message.params);
   else if(message.method==='atomlens/save-paths'){
    const obj=message.params?.text;
    if(context!==activeViewer()||typeof obj!=='string'||obj.length>1048576)throw Error('无效的路径数据');
@@ -1046,13 +1502,68 @@ window.addEventListener('message',async event=>{
 });
 async function openLocal(action='openFiles'){
  allowStartupFocus=false;
+ const request=++pickerGeneration;
+ if($('open-location').open)$('open-location').close();
+ if($('browser-dialog').open)$('browser-dialog').close();
  try{
   const {directory}=await api('location',{session:localSession()});
-  const result=await native(action,{directory});await window.atomLensOpenPaths(result.paths);
- }catch(error){showError(error);}
+  if(request!==pickerGeneration)return;
+  const result=await native(action,{directory});
+  if(request===pickerGeneration)await window.atomLensOpenPaths(result.paths);
+ }catch(error){if(request===pickerGeneration)showError(error);}
 }
 window.atomLensOpenLocal=openLocal;
-function openPicker(session){return connectionFor(session)?.remote?showBrowser(session):openLocal();}
+function openPicker(session){
+ const connection=connectionFor(session);
+ if(!connection){showError(Error('连接已关闭，请重新连接服务器'));return;}
+ return connection.remote?showBrowser(session):openLocal();
+}
+function renderLocations(container,session){
+ const menu=container===$('location-options');
+ const focused=Array.from(container.children).find(item=>item===document.activeElement)?.value;
+ const buttons=state.connections.map(connection=>{
+  const button=document.createElement('button'),label=document.createElement('span');
+  button.value=connection.session;button.title=connectionLabel(connection);
+  button.setAttribute('data-no-i18n','');
+  label.textContent=menu?button.title:locationName(connection);
+  if(menu)button.append(fileIcon(connection.remote?'servers':'folder'));
+  button.append(label);
+  if(!menu)button.setAttribute('aria-pressed',String(connection.session===session));
+  else if(connection.session===session){button.setAttribute('aria-current','true');button.append(fileIcon('check'));}
+  button.onclick=()=>{
+   if(menu)$('open-location').close();
+   return openPicker(connection.session);
+  };
+  return button;
+ });
+ container.replaceChildren(...buttons);
+ if(focused)buttons.find(item=>item.value===focused)?.focus();
+}
+function showLocations(event){
+ event.preventDefault();
+ const menu=$('open-location');
+ if(menu.open)return;
+ dismissTabMenu();
+ allowStartupFocus=false;
+ ++pickerGeneration;
+ const anchor=$('new-tab').getBoundingClientRect();
+ renderLocations($('location-options'),currentConnection().session);
+ menu.style.top=anchor.bottom+5+'px';
+ menu.showModal();
+ menu.style.left=Math.max(6,Math.min(anchor.left,window.innerWidth-menu.offsetWidth-6))+'px';
+ menu.querySelector('[aria-current]')?.focus();
+}
+$('new-tab').onclick=event=>event?.altKey?showLocations(event):openPicker(currentConnection().session);
+$('new-tab').oncontextmenu=showLocations;
+$('new-tab').onkeydown=event=>{if(event.key==='ArrowDown')showLocations(event);};
+$('open-location').onclick=event=>{if(event.target===$('open-location'))$('open-location').close();};
+$('open-location').onkeydown=event=>{
+ if(!['ArrowUp','ArrowDown'].includes(event.key))return;
+ event.preventDefault();
+ const buttons=Array.from($('location-options').children);
+ const index=buttons.indexOf(document.activeElement)+(event.key==='ArrowUp'?-1:1);
+ buttons[(index+buttons.length)%buttons.length].focus();
+};
 function sameServer(left,right){return Boolean(left&&right&&left.host===right.host&&left.config===right.config);}
 function renderServers(){
  const placeholder=new Option('选择服务器…','');placeholder.disabled=true;
@@ -1107,9 +1618,18 @@ function updateServerActions(){
  const connected=selectedConnection();
  $('disconnect').disabled=switching||(!connected&&!reconnectIds.has(selectedProfileId));
  $('disconnect').textContent=connected?'断开':'取消自动重连';
- const chosen=profile();
- const saved=savedProfiles.find(item=>item.id===selectedProfileId&&sameServer(item,chosen)&&item.python===chosen.python);
- $('remote-codex-status').textContent=saved?.codexInstalled===true?'已安装':saved?.codexInstalled===false?'未安装':'';
+}
+function remotePluginStatus(result){
+ if(result.codexInstalled!==true)return result.codexInstalled===false?'未安装':result.codex?'安装状态未知':'未检测到';
+ const version=result.codexVersion||'版本未知';
+ const parts=[version];
+ if(result.codexManaged===false)parts.push('其他来源，未修改');
+ else if(result.codexNeedsLink||result.runtimeUpdateAvailable)parts.push('待同步');
+ else if(result.codexVerified)parts.push(result.codexLive?liveStatus(result.codexLive):'已同步并验证，新启动的插件将使用此版本');
+ else parts.push(result.codexSynced?'已同步':'未验证同步结果');
+ if(result.codexLive?.needsReconnect)parts.push(translated('请在 Codex 中重新连接 Atom Lens，或新开对话。'));
+ if(result.codexEnabled===false)parts.push('未启用');
+ return parts.join(' · ');
 }
 function setServerBusy(busy){switching=busy;for(const id of serverControls)$(id).disabled=busy;updateServerActions();}
 function serverError(error){$('server-status').textContent=error.message;}
@@ -1126,7 +1646,7 @@ $('disconnect').onclick=async()=>{
  try{
   if(connection)state=await api('disconnect',{session:connection.session});
   else readProfiles(await api('profiles',{action:'forget',id}));
-  restoreErrors.delete(id);reconnectIds.delete(id);resetViewer();
+  restoreErrors.delete(id);reconnectIds.delete(id);resetViewer(true);
   $('server-status').textContent=connection?'已断开 '+connection.host+'，配置仍保留。':'已取消自动重连';
  }catch(error){serverError(error);}finally{setServerBusy(false);}
 };
@@ -1137,6 +1657,7 @@ $('server-remove').onclick=async()=>{if(switching||!selectedProfileId)return;set
 $('refresh-hosts').onclick=()=>readHosts().catch(serverError);
 window.atomLensShowServers=()=>{
  if(!state||$('server-dialog').open)return;
+ if($('open-location').open)$('open-location').close();
  allowStartupFocus=false;$('server-dialog').showModal();loadServers().catch(serverError);
 };
 $('server-close').onclick=()=>$('server-dialog').close();
@@ -1144,19 +1665,21 @@ async function serverAction(action){
  if(switching)return;
  if(!profile().host){$('server-status').textContent='请选择或填写服务器';return;}
  setServerBusy(true);
- $('server-status').textContent=action==='install'?'正在上传并安装后端…':'正在连接并检查…';
+ $('server-status').textContent=action==='install'?'正在更新后端并核对 Codex 插件…':'正在连接并检查…';
  try{
   const chosen=action==='check'?profile():await saveProfile();
   if(action==='connect'){
    state=await api('connect',{profile:chosen});restoreErrors.delete(chosen.id);reconnectIds.add(chosen.id);
-   resetViewer();$('server-status').textContent='';$('server-dialog').close();
+   const browsing=!!activeViewer()?.label||$('browser-dialog').open;
+   resetViewer(browsing);$('server-status').textContent='';$('server-dialog').close();
    $('notice').textContent='';
+   if(browsing)openPicker(state.session);
   }else{
-   if(action==='install'){for(const item of state.connections){if(sameServer(chosen,item.profile))state=await api('disconnect',{session:item.session,updating:true});}resetViewer();}
+   if(action==='install'){for(const item of state.connections){if(sameServer(chosen,item.profile))state=await api('disconnect',{session:item.session,updating:true});}resetViewer(true);}
    const result=await api('bootstrap',{profile:chosen,install:action==='install',codex:chosen.codex});
    readProfiles(await api('profiles'));renderServers();
    const version=result.version ? result.version+(result.runtimeUpdateAvailable?' · 查看器后端可更新':'') : '未安装';
-   const installed=result.codexNeedsLink?'重新安装以同步':result.codexInstalled===true?'插件已安装':result.codexInstalled===false?'未安装':result.codex?'安装状态未知':'未检测到';
+   const installed=remotePluginStatus(result);
    $('server-status').textContent=`${result.system} ${result.architecture} · Python ${result.pythonVersion}\n后端：${version}\nCodex：${installed}`;
   }
  }catch(error){$('server-status').textContent=error.message;}
@@ -1211,19 +1734,19 @@ function setBrowserBusy(busy){
 }
 async function openBrowserPath(path){
  if(!path||$('files').inert)return;
- const generation=++directoryGeneration;
- const current=()=>generation===directoryGeneration&&$('browser-dialog').open;
+ const generation=++directoryGeneration,session=browserSession;
+ const current=()=>generation===directoryGeneration&&$('browser-dialog').open&&!!connectionFor(session);
  setBrowserBusy(true);
  $('browser-status').textContent='';
  try{
-  await openFile(path,[],browserSession,current);
+  await openFile(path,[],session,current);
   if(current())$('browser-dialog').close();
  }catch(error){if(current())$('browser-status').textContent=error.message;}
  finally{if(current())setBrowserBusy(false);}
 }
 async function readDirectory(target,path,offset=0,fallback=false,allowFile=false){
- const root=target===$('files'),generation=directoryGeneration;
- const current=()=>target.isConnected&&$('browser-dialog').open&&(!root||generation===directoryGeneration);
+ const root=target===$('files'),generation=directoryGeneration,session=browserSession;
+ const current=()=>target.isConnected&&$('browser-dialog').open&&browserSession===session&&!!connectionFor(session)&&(!root||generation===directoryGeneration);
  const status=root?$('browser-status'):document.createElement('p');
  const more=target.querySelector(':scope > .file-tree-more');
  if(more)more.disabled=true;
@@ -1233,7 +1756,7 @@ async function readDirectory(target,path,offset=0,fallback=false,allowFile=false
  const loading=setTimeout(()=>{if(current())status.textContent='正在读取目录…';},180);
  try{
   let page;
-  try{page=await rpc('atomlens/list-directory',{path,offset,allowFile},browserSession);}
+  try{page=await rpc('atomlens/list-directory',{path,offset,allowFile},session);}
   catch(error){
    // Older SSH workers only recognise directories. Retry just their path error.
    if(!allowFile||!error.message.includes('请输入服务器上可读取目录的绝对路径'))throw error;
@@ -1243,14 +1766,15 @@ async function readDirectory(target,path,offset=0,fallback=false,allowFile=false
   if(allowFile&&page.file){
    clearTimeout(loading);
    status.textContent='正在打开文件…';
-   await openFile(page.file,[],browserSession,current);
+   await openFile(page.file,[],session,current);
    if(current())$('browser-dialog').close();
    return;
   }
   const rows=page.entries.map(fileRow);
   if(root){
    directoryPage=page;
-   if(!offset){$('directory').value=page.path;$('directory').scrollLeft=$('directory').scrollWidth;}
+   lastDirectories.set(session,page.path);
+   if(!offset&&!browserEditing){$('directory').value=page.path;$('directory').scrollLeft=$('directory').scrollWidth;}
   }
   // Assemble the next page offscreen, keeping the current list in place during SSH reads.
   const list=offset&&target.querySelector(':scope > ul');
@@ -1267,7 +1791,7 @@ async function readDirectory(target,path,offset=0,fallback=false,allowFile=false
   if(page.next!==null){const button=document.createElement('button');button.className='file-tree-more';button.textContent='加载更多文件';button.onclick=()=>readDirectory(target,page.path,page.next);target.append(button);}
  }catch(error){
   if(!current())return;
-  if(fallback&&path!=='~')return listDirectory('~');
+  if(fallback&&path!=='~')return listDirectory('~',true);
   status.textContent=error.message;
   if(more)more.disabled=false;
   else if(!root){const retry=document.createElement('button');retry.className='file-tree-more';retry.textContent='重试';retry.onclick=()=>{status.remove();retry.remove();readDirectory(target,path,offset);};target.append(retry);}
@@ -1278,20 +1802,35 @@ async function readDirectory(target,path,offset=0,fallback=false,allowFile=false
 }
 function listDirectory(path,fallback=false,allowFile=false){
  directoryGeneration++;
+ if(!fallback)browserEditing=false;
  return readDirectory($('files'),path,0,fallback,allowFile);
 }
 async function showBrowser(session){
- const connection=connectionFor(session);
- if(!connection?.remote||$('browser-dialog').open)return;
- browserSession=session;selected.clear();directoryPage=null;
- $('browser-title').textContent=`浏览文件 · ${connection.host}`;
+ const dialog=$('browser-dialog');
+ if(!connectionFor(session)?.remote||(dialog.open&&browserSession===session))return;
+ allowStartupFocus=false;
+ ++pickerGeneration;
+ const generation=++directoryGeneration;
+ // Paths, selections and in-flight reads belong to one SSH worker only.
+ browserSession=session;selected.clear();directoryPage=null;browserEditing=false;
  $('files').replaceChildren();$('browser-status').textContent='';
- $('directory').value='~';setBrowserBusy(true);
- $('browser-dialog').showModal();const generation=++directoryGeneration;
- const location=await api('location',{session}).catch(()=>({directory:'~'}));
- if(generation===directoryGeneration)await listDirectory(location.directory,true);
+ const remembered=lastDirectories.get(session);
+ $('directory').value=remembered||'~';setBrowserBusy(true);
+ if(!dialog.open){
+  renderLocations($('browser-locations'),session);
+  dialog.showModal();
+ }else{
+  for(const button of $('browser-locations').children)button.setAttribute('aria-pressed',String(button.value===session));
+ }
+ const path=remembered||(await api('location',{session}).catch(()=>null))?.directory||'~';
+ if(dialog.open&&generation===directoryGeneration&&connectionFor(session))await listDirectory(path,true);
 }
-$('browser-dialog').addEventListener('close',()=>{directoryGeneration++;});
+$('browser-dialog').addEventListener('close',()=>{
+ // A close event is queued and may arrive after the next picker has opened.
+ if($('browser-dialog').open)return;
+ directoryGeneration++;browserSession=null;selected.clear();directoryPage=null;
+ $('files').replaceChildren();
+});
 $('go').onclick=()=>{
  const path=$('directory').value.trim().replace(/^(["'])(.+)\1$/,'$2');
  if(!/^(?:\/|~(?:\/|$))/.test(path)||path.split('/').includes('archive')){
@@ -1299,6 +1838,7 @@ $('go').onclick=()=>{
  }
  listDirectory(path,false,true);
 };
+$('directory').oninput=()=>{browserEditing=true;};
 $('directory').onkeydown=event=>{if(event.key==='Enter'&&!event.isComposing)$('go').click();};
 $('up').onclick=()=>{if(directoryPage)listDirectory(directoryPage.parent);};
 $('browser-close').onclick=()=>$('browser-dialog').close();
@@ -1355,7 +1895,8 @@ window.addEventListener('storage',event=>{
 document.addEventListener('atomlens-theme-change',event=>reportAppearance(event.detail));
 if(typeof chemistryTheme!=='undefined')reportAppearance({mode:chemistryTheme.read().mode,dark:document.documentElement.dataset.theme==='dark'});
 async function restoreServers(){
- const {restoreProfiles=[]}=await api('startup');
+ const {restoreProfiles=[],sync}=await api('startup');
+ if(sync?.supported)watchSync(sync);
  const connections=await Promise.all(restoreProfiles.map(async({id})=>{
   try{
    const {restoredConnection}=await api('restore',{id});

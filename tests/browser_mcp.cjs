@@ -30,6 +30,76 @@ function rpc(method,params={}){
 }
 const call=(name,args)=>rpc('tools/call',{name,arguments:args});
 const html='<!doctype html><body style="margin:0"><iframe style="width:100%;height:100vh;display:block;border:0"></iframe></body>';
+// The fixture has 60 source atoms. Mapping leaves only its 30 upper atoms.
+// Exercise both control paths and sample the exported pixels of all images.
+async function verifyRepeats(page,frame,control,send){
+  await frame.evaluate(()=>{globalThis.initialModel=views.panes[views.active].viewer.getModel();});
+  const {state}= (await control({repeat:[2,2,1]})).structuredContent;
+  assert.deepEqual(state.repeat,[2,2,1]);
+  assert.equal(state.atomCount,60);
+  assert.equal(state.visible,30);
+  assert.equal(state.visibleImages,120);
+  assert.deepEqual(state.selection,[1,2,8]);
+  assert.equal(state.arrows.drawn,30);
+  const points=await frame.evaluate(()=>{
+    const {viewer,canvas}=views.panes[views.active],rect=canvas.getBoundingClientRect();
+    if(initialModel!==viewer.getModel())throw Error('Repeat rebuilt the model');
+    delete globalThis.initialModel;
+    const atomIndex=views.visibleIndices[14],atom=views.scene.frame.atoms[atomIndex];
+    return Array.from({length:4},(_,i)=>{
+      const [dx,dy,dz]=StructureRepeat.offset(views.images,i);
+      const {x,y}=viewer.modelToScreen({x:atom.x+dx,y:atom.y+dy,z:atom.z+dz});
+      return {x,y,u:(x-rect.left)/rect.width,v:(y-rect.top)/rect.height,atomIndex};
+    });
+  });
+  const result=await send('render_structure',{transparent:true,crop:false,dpi:96});
+  const data=result.content.find(item=>item.type==='image').data;
+  const pixels=await frame.evaluate(async ({points,data})=>{
+    const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
+    const canvas=document.createElement('canvas');
+    canvas.width=image.width;canvas.height=image.height;
+    const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+    return points.map(p=>ctx.getImageData(p.u*image.width,p.v*image.height,1,1).data[3]);
+  },{points,data});
+  assert(pixels.every(alpha=>alpha>220),'A repeated atom is missing from the PNG: '+pixels);
+  // Click the last copy, then box-select it again to undo the toggle.
+  const {x,y,atomIndex}=points[3];
+  await page.keyboard.down('Shift');
+  try{
+    await page.mouse.click(x,y);
+    assert.deepEqual(await frame.evaluate(()=>selection),[0,1,7,atomIndex]);
+    await page.mouse.move(x-5,y-5);await page.mouse.down();
+    await page.mouse.move(x+5,y+5,{steps:3});await page.mouse.up();
+    assert.deepEqual(await frame.evaluate(()=>selection),[0,1,7]);
+  }finally{await page.keyboard.up('Shift');}
+  await frame.click('#view-menu>summary');
+  assert.equal(await frame.textContent('#repeat-summary'),'2 × 2 × 1');
+  await frame.click('#cell-repeat>summary');
+  await frame.waitForFunction(()=>$('repeat-summary').textContent==='120 atoms shown');
+  assert.equal(await frame.inputValue('#repeat-x'),'2');
+  await frame.fill('#repeat-z','2');
+  await frame.press('#repeat-z','Enter');
+  assert.equal(await frame.evaluate(()=>views.images.total),8);
+  await frame.click('[data-repeat="111"]');
+  assert.equal(await frame.evaluate(()=>views.images),null);
+  await frame.click('[data-repeat="221"]');
+  await frame.click('#view-menu>summary');
+  assert.equal(await frame.evaluate(()=>views.images.total),4);
+
+  // One complete frame submission when the camera is unchanged and there
+  // are no labels or visible selection markers. Avoid blank intermediate passes.
+  const passes=await frame.evaluate(()=>{
+    const renderer=views.panes[views.active].viewer.getRenderer();
+    const submit=renderer.render;
+    let calls=0;
+    try{
+      renderer.render=function(...args){calls++;return submit.apply(this,args);};
+      views.renderScene(views.scene,selection);
+      return calls;
+    }finally{renderer.render=submit;}
+  });
+  assert.equal(passes,1);
+}
 async function main(){
   fs.mkdirSync(out,{recursive:true});
   await rpc('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'lens-test',version:'1'}});
@@ -40,7 +110,7 @@ async function main(){
   const open=await call('open_structure_path',{path:fixture,scene:{frame:11,orientation:'xy',panel:'map',
       scale:.60,cell:false,selection:{indices:[1,2,8]},mapping:{color:{field:'charge',min:-.5,max:.5},
         vector:{field:'forces'},size:{field:'local_order',small:.75,large:1.15},filter:{field:'layer',equals:'upper'}}}});
-  const {session}=open.structuredContent;
+  let {session}=open.structuredContent;
   const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
   const page=await browser.newPage({viewport:{width:1140,height:805}});
   const errors=[];
@@ -111,11 +181,13 @@ async function main(){
     assert.equal(image.structuredContent.result.legend,true);
     fs.writeFileSync(path.join(out,'mcp-viewport.png'),raw);
     const frame=page.frames().find(f=>f.url().endsWith('/widget'));
+    await verifyRepeats(page,frame,control,send);
     if(movies){
       await control({exportDialog:'animation',exportSettings:{format:'mp4',edge:1920,legend:true,
         first:1,last:41,step:2,fps:20,freeze:true}});
       await frame.waitForFunction(()=>typeof animationHost!=='undefined'&&animationHost?.directory);
-      assert.equal(await frame.inputValue('#animation-destination'),'server');
+      assert.equal(await frame.inputValue('#animation-destination'),'local');
+      await frame.selectOption('#animation-destination','server');
       assert.equal(await frame.inputValue('#animation-directory'),out);
       assert.equal(await frame.inputValue('#animation-edge'),'1920');
       assert(await frame.isChecked('#animation-legend'));
@@ -128,6 +200,7 @@ async function main(){
       await frame.click('#animation-close');
       assert.equal(await frame.evaluate(()=>frameIndex),10);
     }
+    await control({repeat:[1,1,1]});
     const data=(await send('inspect_structure',{limit:2,fields:['charge','forces','local_order']})).structuredContent.result;
     assert.equal(data.name,path.basename(fixture));
     assert.equal(data.atoms.length,2);assert.equal(data.atoms[0].values[1].length,3);
@@ -183,7 +256,7 @@ async function main(){
     // Run the documented JSON examples against the same mounted scene.
     const guide=fs.readFileSync(path.join(root,'docs/mcp.md'),'utf8');
     const recipes=Array.from(guide.matchAll(/```json\n([\s\S]*?)\n```/g),m=>JSON.parse(m[1]));
-    assert.equal(recipes.length,4);
+    assert.equal(recipes.length,5);
     const atoms=(await call('inspect_structure',{...recipes[0],path:fixture})).structuredContent;
     assert.deepEqual(atoms.atoms.map(a=>String(a.id)),['31','33']);
     assert(Math.abs(atoms.atoms[0].values[0]+.427975)<1e-6);
@@ -276,6 +349,133 @@ async function main(){
     assert.equal(await frame.innerText('#lab-area'),'—','Invalid scope must clear the previous area');
     assert.equal(await frame.evaluate(()=>analysis.workbench.surface),null);
     assert(await frame.isDisabled('#lab-surface-csv'));
+
+    // Exercise the shared widget with mobile protons. The last frame has
+    // no visible atom model, just the translucent water and unit cell.
+    const edges={color:'#08ad72',width:.12,dashed:true};
+    const water=await call('open_structure_path',{path:path.resolve('examples/proton-transfer.extxyz'),
+      scene:{orientation:'xz',cell:true,cellStyle:edges,light:'porcelain',
+        solvent:{mode:'gel',opacity:.32,sigma:1.45,color:'#469ae2'},fit:true}});
+    session=water.structuredContent.session;
+    await page.evaluate(params=>document.querySelector('iframe').contentWindow.postMessage(
+      {jsonrpc:'2.0',method:'ui/notifications/tool-result',params},location.origin),water);
+    const wet=(await ack(water)).structuredContent.state;
+    assert.equal(wet.visible,6);
+    assert.equal(wet.solvent.count,2);assert.ok(wet.solvent.triangles>0);
+    assert.deepEqual(wet.cellStyle,edges);
+    assert.equal(wet.light,'porcelain');
+    const shared=(await control({frame:2,ions:{enabled:true},light:'alloy'})).structuredContent.state;
+    assert.equal(shared.solvent.count,2);assert.equal(shared.ions.shared,1);
+    assert.equal(shared.visible,6);
+    const neutral=(await control({frame:3,light:'rim'})).structuredContent.state;
+    assert.equal(neutral.solvent.count,4);assert.equal(neutral.visible,0);
+    const transparent=await send('render_structure',{transparent:true,crop:false,dpi:96});
+    const pixels=await frame.evaluate(async data=>{
+      const image=new Image();image.src='data:image/png;base64,'+data;await image.decode();
+      const canvas=document.createElement('canvas');
+      canvas.width=image.width;canvas.height=image.height;
+      const ctx=canvas.getContext('2d');ctx.drawImage(image,0,0);
+      const rgba=ctx.getImageData(0,0,image.width,image.height).data;
+      let edges=0,gel=0,clear=0;
+      for(let i=0;i<rgba.length;i+=4){
+        if(!rgba[i+3])clear++;
+        if(rgba[i+3]===255&&Math.abs(rgba[i]-8)<3&&Math.abs(rgba[i+1]-173)<3&&Math.abs(rgba[i+2]-114)<3)edges++;
+        if(rgba[i+3]>25&&rgba[i+3]<240&&rgba[i+2]-rgba[i]>45)gel++;
+      }
+      return {edges,gel,clear};
+    },transparent.content.find(c=>c.type==='image').data);
+    assert.ok(pixels.edges>300&&pixels.gel>500&&pixels.clear>500,JSON.stringify(pixels));
+    if(movies){
+      await control({exportDialog:'animation',exportSettings:{format:'mp4',edge:1280,legend:false,
+        first:1,last:3,step:1,fps:2,freeze:false}});
+      await frame.waitForFunction(()=>animationHost?.directory);
+      await frame.selectOption('#animation-destination','server');
+      await frame.click('#animation-save');
+      await frame.waitForFunction(()=>!animationBusy&&$('animation-result').textContent,null,{timeout:120000});
+      const movie=await frame.textContent('#animation-result');
+      assert(movie.includes(out),movie);
+      await frame.click('#animation-close');
+      assert.equal(await frame.evaluate(()=>frameIndex),2);
+      assert.equal(await frame.evaluate(()=>views.solvent.count),4);
+    }
+    await control({frame:1,light:'ink',ions:{enabled:false}});
+    await frame.click('#view-menu>summary');
+    await frame.click('#cell-edges>summary');
+    await frame.evaluate(()=>{
+      const p=views.panes[views.active];
+      window.checkMaterials={mesh:views.solvent.mesh,model:p.viewer.getModel(),camera:p.viewer.getView()};
+    });
+    await frame.click('#cell-edges [data-color="#e3a038"]');
+    await frame.click('#solvent-options [data-color="#37c7ac"]');
+    await frame.press('#solvent-opacity','ArrowRight');
+    await frame.click('#cell-dashed');
+    await frame.press('#cell-width','ArrowRight');
+    await frame.click('#lighting');
+    await frame.click('.choice-menu [data-lighting=porcelain]');
+    const changed=await frame.evaluate(()=>{
+      const p=views.panes[views.active],test=window.checkMaterials;
+      delete window.checkMaterials;
+      return {sameMesh:test.mesh===views.solvent.mesh,sameModel:test.model===p.viewer.getModel(),
+        sameCamera:JSON.stringify(test.camera)===JSON.stringify(p.viewer.getView()),color:views.cellColor,
+        width:views.scene.options.cellStyle.width,dashed:views.scene.options.cellStyle.dashed,
+        water:views.scene.options.solvent,light:views.scene.options.light,error:p.viewer.getRenderer().getContext().getError()};
+    });
+    assert.deepEqual(changed,{sameMesh:true,sameModel:true,sameCamera:true,color:'#e3a038',width:.13,dashed:false,
+      water:{mode:'gel',color:'#37c7ac',opacity:.33,sigma:1.45},light:'porcelain',error:0});
+    await shot('mcp-water-gel');
+    await frame.selectOption('#solvent-mode','atoms');
+    await frame.waitForFunction(()=>views.visibleIndices.length===12&&!views.solvent);
+    await frame.selectOption('#solvent-mode','hidden');
+    await frame.waitForFunction(()=>views.visibleIndices.length===6&&!views.solvent.mesh);
+    await frame.click('#view-menu>summary');
+
+    // Keep the demonstration file and the exact documented settings usable.
+    const demo=await call('open_structure_path',{path:path.resolve('examples/aqueous-interface.extxyz'),scene:recipes[4]});
+    session=demo.structuredContent.session;
+    await page.evaluate(params=>document.querySelector('iframe').contentWindow.postMessage(
+      {jsonrpc:'2.0',method:'ui/notifications/tool-result',params},location.origin),demo);
+    const aqueous=(await ack(demo)).structuredContent.state;
+    assert.deepEqual(aqueous.cellStyle,recipes[4].cellStyle);
+    assert.equal(aqueous.solvent.count,76);
+    assert.equal(aqueous.visible,78);
+    const ion=await frame.evaluate(()=>{
+      const index=frameData.atoms.findIndex(a=>a.elem==='K');
+      const {x,y}=views.panes[views.active].viewer.modelToScreen(frameData.atoms[index]);
+      return {index,x,y};
+    });
+    await page.keyboard.down('Shift');
+    try{
+      await page.mouse.click(ion.x,ion.y);
+      assert.deepEqual(await frame.evaluate(()=>selection),[ion.index]);
+    }finally{await page.keyboard.up('Shift');}
+    // The MCP repeat-only path rebuilds just the water contour, preserves
+    // the selected solute, and never expands the view bounds a second time.
+    await frame.evaluate(()=>{globalThis.waterModel=views.panes[views.active].viewer.getModel();});
+    for(const counts of [[2,1,1],[5,4,1],[1,1,1]]){
+      const state=(await control({repeat:counts})).structuredContent.state;
+      assert.deepEqual(state.repeat,counts);
+      assert.equal(state.solvent.count,76);
+      assert.equal(state.solvent.fallback,false);
+      assert.equal(state.visibleImages,78*counts[0]*counts[1]);
+      assert.deepEqual(state.selection,[ion.index+1]);
+      const result=await frame.evaluate(()=>{
+        const {viewer,solventShapes}=views.panes[views.active];
+        const mesh=views.solvent.mesh;
+        return {sameModel:viewer.getModel()===waterModel,edge:frameData.cell[0][0],
+          span:mesh.max.x-mesh.min.x,width:views.bounds.max[0]-views.bounds.min[0],
+          patches:solventShapes.map(s=>s.geo.lensCopies),error:viewer.getRenderer().getContext().getError()};
+      });
+      assert.ok(result.sameModel&&result.error===0);
+      assert.ok(Math.abs(result.span-result.edge*counts[0])<6);
+      assert.ok(Math.abs(result.width-result.span)<1);
+      if(counts[0]===5){
+        assert.ok(result.patches.some(p=>p[0]>1));
+        const snapshot=await send('render_structure',{transparent:true,crop:false,dpi:96});
+        assert.ok(snapshot.content.find(item=>item.type==='image')?.data.length>1000);
+        await shot('mcp-tiled-water');
+      }else assert.deepEqual(result.patches,[[1,1,1]]);
+    }
+    await frame.evaluate(()=>{delete globalThis.waterModel;});
     assert.deepEqual(errors,[]);
     console.log('MCP browser protocol, headless parity, interactive commands and preview passed.');
   }catch(e){await shot('mcp-failure');throw e;}

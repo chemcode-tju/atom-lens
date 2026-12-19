@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 # Configuration
-release_version = "0.0.3"
-preview_revision = None
-build_revision = 11
 electron_version = "45.4.1"
 electron_sha256 = "2ba6223afa9121f42831fefe92c434334907540165294fc56697449d12e7cfe9"
 python_build = "20261026"
@@ -22,6 +19,8 @@ import tarfile
 import tempfile
 import urllib.request
 import zipfile
+
+from desktop_version import preview_revision, release_metadata, release_version
 
 
 def sha256(path: Path) -> str:
@@ -58,9 +57,9 @@ def populate_application(root: Path, app: Path, python_archive: Path) -> None:
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "archive")
     shutil.copytree(root / "plugin", viewer / "plugin", ignore=ignore)
     for filename in ("LICENSE", "install.py", ".agents/plugins/marketplace.json", "examples/water.xyz",
-                     "examples/path-sites.extxyz",
+                     "examples/path-sites.extxyz", "examples/aqueous-interface.extxyz",
                      "native/connection.py", "native/desktop_host.py", "native/desktop_backend.py",
-                     "native/desktop_worker.py", "native/desktop_profiles.py", "native/desktop_updates.py", "native/remote_bootstrap.py",
+                     "native/desktop_worker.py", "native/desktop_profiles.py", "native/desktop_updates.py", "native/update_sync.py", "native/remote_bootstrap.py",
                      "native/desktop.html"):
         destination = viewer / filename
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -68,15 +67,13 @@ def populate_application(root: Path, app: Path, python_archive: Path) -> None:
 
     shell = resources / "app"
     shell.mkdir()
-    for filename in ("main.cjs", "preload.cjs"):
+    for filename in ("main.cjs", "preload.cjs", "structure-save.cjs"):
         shutil.copy2(root / "native/windows" / filename, shell)
     shutil.copy2(root / "native/windows/AtomLens.ico", viewer)
     manifest = {"name": "atom-lens", "productName": "Atom Lens", "version": release_version, "main": "main.cjs"}
     (shell / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    (viewer / "desktop-release.json").write_text(json.dumps({
-        "version": release_version, "target": "Windows-x64", "preview": preview_revision,
-        "build": build_revision,
-    }) + "\n", encoding="utf-8")
+    metadata = release_metadata("Windows-x64")
+    (viewer / "desktop-release.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
     edition = f" Preview {preview_revision}" if preview_revision is not None else ""
     (viewer / "RUNTIME-NOTICE.txt").write_text(
         f"Atom Lens {release_version}{edition} for Windows\n"
@@ -119,7 +116,7 @@ def main() -> None:
         switch = "/" if sys.platform == "win32" else "-"
         installer = staging / name
         subprocess.run([compiler, f"{switch}DAPP_DIRECTORY={app}", f"{switch}DOUTPUT_FILE={installer}",
-                        f"{switch}DRELEASE_VERSION={release_version}", f"{switch}DBUILD_REVISION={build_revision}",
+                        f"{switch}DRELEASE_VERSION={release_version}",
                         str(root / "packaging/windows.nsi")],
                        cwd=staging, check=True)
         pending = output / f"{name}.pending"

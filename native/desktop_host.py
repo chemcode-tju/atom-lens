@@ -18,6 +18,7 @@ from connection import host_aliases
 from desktop_backend import DesktopSessions, bootstrap, root
 from desktop_profiles import ProfileStore, ViewerPreferences, normalize_profile
 from desktop_updates import DesktopUpdates
+from update_sync import UpdateSync
 from remote_bootstrap import codex_plugin_installed, find_codex, plugin_needs_link
 sys.path.insert(0, str(root / "plugin"))
 from server import localization_js, plugin_version, widget_html
@@ -33,6 +34,7 @@ class DesktopHost(ThreadingHTTPServer):
         self.profiles = ProfileStore(profiles_path)
         self.preferences = ViewerPreferences(self.profiles.path.with_name("viewer.json"))
         self.updates = DesktopUpdates(root / "desktop-release.json")
+        self.sync = UpdateSync(root, self.profiles, self.sessions)
         self.startup_lock = threading.Lock()
         self.started = False
         self.widget = widget_html().encode()
@@ -53,7 +55,7 @@ class DesktopHost(ThreadingHTTPServer):
             if self.started:
                 return {}
             self.started = True
-        return {"restoreProfiles": [
+        return {"sync": self.sync.start(automatic=True), "restoreProfiles": [
             {field: profile[field] for field in ("id", "name")} for profile in self.profiles.reconnect_profiles()
         ]}
 
@@ -73,6 +75,7 @@ class DesktopHost(ThreadingHTTPServer):
         profile = next((item for item in self.profiles.reconnect_profiles() if item["id"] == identifier), None)
         if profile is None:
             return {}
+        self.sync.wait_for(profile)
         key = self.sessions.connection_key(profile)
 
         def still_wanted() -> bool:
@@ -84,7 +87,8 @@ class DesktopHost(ThreadingHTTPServer):
         return {"restoredConnection": result} if result else {}
 
     def server_close(self) -> None:
-        self.shared.close()
+        if hasattr(self, "shared"):
+            self.shared.close()
         self.sessions.close()
         super().server_close()
 
@@ -207,7 +211,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
             elif route == "appearance":
                 result = self.server.preferences.update(mode=request.get("mode"), fontSize=request.get("fontSize"))
             elif route == "path-example":
-                result = {"path": str(root / "examples/path-sites.extxyz")}
+                sample = "aqueous-interface.extxyz" if request.get("example") == "water" else "path-sites.extxyz"
+                result = {"path": str(root / "examples" / sample)}
             elif route == "guide":
                 marker = self.server.profiles.path.with_name("intro-v1.seen")
                 if request.get("dismiss") is True:
@@ -218,12 +223,18 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 result = self.server.startup_state()
             elif route == "restore":
                 result = self.server.restore(request["id"])
+            elif route == "update-sync":
+                result = self.server.sync.start(identifier=request.get("id", ""))
+            elif route == "update-sync-status":
+                result = self.server.sync.status()
             elif route == "update-check":
                 result = self.server.updates.check()
             elif route == "update-download":
                 self.server.updates.download()
                 result = {}
             elif route == "update-install":
+                if self.server.sync.status()["running"]:
+                    raise ValueError("正在同步插件与后端，请稍候")
                 self.server.updates.install()
                 result = {}
             elif route == "local-codex":
@@ -248,11 +259,14 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 path = Path(request.get("config") or "~/.ssh/config").expanduser()
                 result = {"hosts": host_aliases(path) if path.is_file() else [], "config": str(path)}
             elif route == "bootstrap":
+                self.server.sync.wait_for(request["profile"])
                 if request.get("install", False):
                     sessions.prepare_update(request["profile"])
                 result = bootstrap(request["profile"], request.get("install", False), request.get("codex", False))
-                self.server.profiles.record({**normalize_profile(request["profile"]), "id": request["profile"].get("id")}, result.get("codexInstalled"))
+                self.server.profiles.record({**normalize_profile(request["profile"]), "id": request["profile"].get("id")},
+                                            result.get("codexInstalled"), backend_installed=bool(result.get("version")))
             elif route == "connect":
+                self.server.sync.wait_for(request.get("profile", {}))
                 result = sessions.connect(request.get("profile", {}))
                 if result["remote"]:
                     self.server.profiles.record(result["profile"], result.get("codexInstalled"), connected=True)

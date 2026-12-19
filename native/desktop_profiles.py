@@ -155,6 +155,8 @@ class ProfileStore(LocalSettingsFile):
                 profile = {"id": str(uuid.UUID(item["id"])), **normalize_profile(item)}
                 if type(item.get("codexInstalled")) is bool:
                     profile["codexInstalled"] = item["codexInstalled"]
+                if item.get("backendInstalled") is True:
+                    profile["backendInstalled"] = True
                 if valid_directory(item.get("lastDirectory"), remote=True):
                     profile["lastDirectory"] = item["lastDirectory"]
                 profiles.append(profile)
@@ -228,7 +230,7 @@ class ProfileStore(LocalSettingsFile):
             saved["id"] = str(uuid.UUID(saved["id"]))
             if identifier:
                 if all(previous[key] == saved[key] for key in ("host", "config", "python")):
-                    for key in ("codexInstalled", "lastDirectory"):
+                    for key in ("codexInstalled", "backendInstalled", "lastDirectory"):
                         if key in previous:
                             saved[key] = previous[key]
                 else:
@@ -251,7 +253,8 @@ class ProfileStore(LocalSettingsFile):
             self.set_reconnect_profiles(data, [key for key in data["reconnectProfiles"] if key != identifier])
             self.write(data)
 
-    def record(self, profile: dict[str, Any], installed: bool | None = None, *, connected: bool = False) -> None:
+    def record(self, profile: dict[str, Any], installed: bool | None = None, *, connected: bool = False,
+               backend_installed: bool | None = None) -> None:
         identifier = profile.get("id")
         if not identifier:
             return
@@ -262,8 +265,14 @@ class ProfileStore(LocalSettingsFile):
                 return
             status_changed = type(installed) is bool and saved.get("codexInstalled") != installed
             connection_changed = connected and data["lastConnected"] != identifier
-            if not status_changed and not connection_changed:
+            backend = True if connected else backend_installed
+            if not status_changed and not connection_changed and (
+                    backend is None or bool(saved.get("backendInstalled")) == backend):
                 return
+            if backend is True:
+                saved["backendInstalled"] = True
+            elif backend is False:
+                saved.pop("backendInstalled", None)
             if type(installed) is bool:
                 saved["codexInstalled"] = installed
             if connected:

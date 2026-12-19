@@ -4,8 +4,8 @@ const {execFileSync}=require('node:child_process');
 const source=execFileSync('python3',['-B','-c',`from pathlib import Path
 import sys
 sys.path.insert(0,'plugin')
-from renderer_adapter import resize_safe_renderer
-print(resize_safe_renderer(Path('plugin/web/vendor/3Dmol-min.js').read_text()))`],{encoding:'utf8',maxBuffer:4*1024*1024});
+from renderer_adapter import resize_safe_renderer, periodic_renderer
+print(periodic_renderer(resize_safe_renderer(Path('plugin/web/vendor/3Dmol-min.js').read_text())))`],{encoding:'utf8',maxBuffer:4*1024*1024});
 function method(signature,next){const start=source.indexOf(signature),end=source.indexOf(next,start);assert.ok(start>=0&&end>start);return new Function('return function '+source.slice(start,end))();}
 const allocations={texture:0,framebuffer:0,buffer:0,program:0};
 const gl=new Proxy({}, {get:(_,key)=>{

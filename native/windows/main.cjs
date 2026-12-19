@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
+const {StructureSaves, validName} = require('./structure-save.cjs');
+const structureSaves = new StructureSaves();
 
 const resourceRoot = path.join(process.resourcesPath, 'atom-lens');
 const python = path.join(resourceRoot, process.platform === 'win32' ? 'python/python.exe' : 'python/bin/python3');
@@ -122,6 +124,21 @@ function registerBridge(preferences) {
       case 'openFolder':
       case 'chooseDirectory':
         return choosePaths(action, params.directory);
+      case 'structureBegin': {
+        if (!validName(params.name, params.size)) throw Error('Invalid structure filename.');
+        const extension = path.extname(params.name).slice(1);
+        const choice = await dialog.showSaveDialog(window, {
+          defaultPath: params.name,
+          ...(extension ? {filters: [{name: 'Structure', extensions: [extension]}]} : {}),
+        });
+        if (choice.canceled || !choice.filePath || contents.isDestroyed() || event.senderFrame !== contents.mainFrame)
+          return {cancelled: true};
+        return structureSaves.begin(choice.filePath, params);
+      }
+      case 'structureAppend':
+      case 'structureFinish':
+      case 'structureCancel':
+        return structureSaves.process(action, params);
       case 'saveAtomPaths': {
         const text = params.text;
         if (typeof text !== 'string' || text.length > 1048576 ||
@@ -186,6 +203,11 @@ async function createWindow() {
   });
   registerBridge(preferences);
   const contents = window.webContents;
+  contents.on('render-process-gone', () => structureSaves.close());
+  contents.on('destroyed', () => structureSaves.close());
+  contents.on('did-start-navigation', (_event, _url, inPlace, main) => {
+    if (main && !inPlace) structureSaves.close();
+  });
   const session = contents.session;
   session.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
   session.setPermissionCheckHandler(() => false);

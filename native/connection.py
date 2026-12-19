@@ -4,6 +4,11 @@ from __future__ import annotations
 # Configuration
 default_queue = "~/.local/share/structure-viewer/snapshot-queue.pyz"
 
+# Always establish an independent, non-interactive channel to an already trusted host.
+ssh_safety = ("-o", "BatchMode=yes", "-o", "ClearAllForwardings=yes", "-o", "ForwardAgent=no",
+              "-o", "ForwardX11=no", "-o", "PermitLocalCommand=no", "-o", "StrictHostKeyChecking=yes",
+              "-o", "ControlMaster=no", "-o", "ControlPath=none")
+
 import glob
 import io
 import json
@@ -60,7 +65,7 @@ def ssh_args(config: str, host: str) -> list[str]:
         raise ValueError("请选择可读取的 SSH 配置文件")
     if not re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_.-]*", host):
         raise ValueError("请输入 SSH Host 别名或主机名")
-    return ["/usr/bin/ssh", "-F", str(path), "-o", "BatchMode=yes", "-o", "ConnectTimeout=15",
+    return ["/usr/bin/ssh", *ssh_safety, "-F", str(path), "-o", "ConnectTimeout=15",
             "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", host]
 
 
@@ -69,6 +74,7 @@ def queue_bundle(source: Path) -> bytes:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as bundle:
         bundle.comment = b"Structure Viewer snapshot queue"
+        bundle.writestr("protocol", "2")
         bundle.write(source / "snapshot_queue.py", "__main__.py")
         bundle.write(source / "local_export.py", "local_export.py")
     return buffer.getvalue()
@@ -127,7 +133,7 @@ def configure(request: dict, source: Path) -> dict:
     remote_path = request["queue"].strip()
     if not remote_path.startswith(("/", "~/")) or not remote_path.endswith(".pyz") or any(ord(c) < 32 for c in remote_path):
         raise ValueError("远程路径须以 / 或 ~/ 开头，以 .pyz 结尾")
-    command = shlex.join(["python3", "-c", remote_install, remote_path])
+    command = shlex.join(["python3", "-I", "-B", "-c", remote_install, remote_path])
     result = subprocess.run([*ssh_args(config, host), command], input=queue_bundle(source),
                             capture_output=True, timeout=60)
     if result.returncode:

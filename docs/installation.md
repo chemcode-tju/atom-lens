@@ -2,9 +2,9 @@
 
 [返回 README](../README.md) · [使用手册](usage.md)
 
-## Mac 图形安装（本地预览）
+## 桌面版安装
 
-已提供 Apple Silicon、macOS 12+ 的独立 App DMG 预览包。普通用户流程为：下载 DMG → 拖动 Atom Lens 到 Applications → 打开结构文件。运行环境随应用提供；独立查看无需 Codex、外部 Python、conda、Git 或开发工具。需要聊天侧栏时，先安装 Codex，再打开 App 的“Codex 插件”并点击安装。
+从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases/latest) 下载对应的安装包。Apple Silicon Mac（macOS 12+）打开 DMG 后将 Atom Lens 拖到 Applications。Windows 10/11 x64 运行 Setup.exe 后从开始菜单打开。两个安装包都包含基础运行环境。在 Mac 上需要聊天侧栏时，先安装 Codex，再打开 App 的“Codex 插件”并点击安装。
 
 服务器图形安装与独立查看见[桌面与 SSH 使用说明](desktop.md)。服务器需要已有 Python 3.9+；可以同时注册远程 Codex 插件。
 
@@ -34,7 +34,7 @@
 
 设置了 `CODEX_HOME` 时，插件注册目录位于该目录内。插件仍以 `structure-viewer@atomic-structure-tools` 标识，展示名为 Atom Lens，旧安装可直接更新。
 
-通过 App 安装时，Codex 只缓存清单与启动入口，直接使用 Mac 应用或该服务器后端的查看器。首次从旧版迁移时重新安装一次，随后原位更新对应主机的应用或后端，重新打开聊天即可。直接运行源码安装器则保留独立的运行文件副本。安装器只在安装副本写入当前 Python 与检测到的程序路径。源码中的 `plugin/.mcp.json` 无需手改。源码下载目录可移动，但所绑定的 Python 环境应保留。使用 DMG 安装时，请保留 Atom Lens 应用的安装位置；移动后需重新点击安装。
+通过 App 安装时，Codex 只缓存清单与启动入口，直接使用 Mac 应用或该服务器后端的查看器。新版 Mac 应用会在首次启动时同步已托管的插件和后端。首次迁移旧插件时若原对话无法调用工具，请重新连接 Atom Lens 或新开对话。直接运行源码安装器则保留独立的运行文件副本。安装器只在安装副本写入当前 Python 与检测到的程序路径。源码中的 `plugin/.mcp.json` 无需手改。源码下载目录可移动，但所绑定的 Python 环境应保留。使用 DMG 安装时，请保留 Atom Lens 应用的安装位置；移动后需重新点击安装。
 
 重新运行安装器即可刷新安装副本。预检失败不会替换原副本；注册失败会恢复原副本文件，但 Codex 可能已记录市场地址，修复提示的问题后重试即可。安装器不会用旧配置整体覆盖用户的 Codex 设置。
 
@@ -88,7 +88,7 @@ conda create --prefix "$HOME/.local/share/structure-viewer-codecs" -c conda-forg
 
 ## Mac 保存助手
 
-只有“远程导出 → 本地 Mac”需要助手。Mac 本地查看与保存、导出到服务器均不需要。助手保持原应用名称与标识，避免已有连接设置丢失。
+需要在 Mac 上接收服务器导出并弹出系统保存窗口时，请在每台接收设备上分别安装新版助手，同时更新服务器插件。Mac 本地查看、桌面版本机保存和导出到服务器均可直接使用。
 
 在 Mac 仓库根目录执行：
 
@@ -98,11 +98,11 @@ python3 native/install_helper.py
 
 以下编译要求只适用于源码安装；DMG 安装包已包含助手。若源码安装提示缺少编译工具，先执行 `xcode-select --install`，完成 Apple 安装窗口后重试。安装器会编译应用、注册当前用户登录项并启动助手，无需 sudo。双击安装入口也提供相同的可选步骤。
 
-助手自动发现 Codex 正在使用的 OpenSSH 主机；需要服务器已安装插件且支持非交互 SSH 认证。无需再逐台配置服务器地址。特殊连接、手动部署和保存行为见[使用手册](usage.md#保存快照和动画到-mac)。
+助手会通过独立 SSH 连接访问 Codex 当前使用的主机。首次使用时，请先确认 SSH 主机指纹和非交互登录可用，再从菜单栏相机复制本机配对码，在该 Mac 的查看器中配对。每台 Mac 的设备标识应独立生成。旧版共享队列不会接收新版导出。若曾手动配置独立队列，请从助手菜单重新安装该脚本。操作步骤见[使用手册](usage.md#多台-mac-连接同一台服务器)。
 
 ## 更新与卸载
 
-Mac 图形安装：使用新版 DMG 替换 Applications 中的应用，再点击安装；保存助手需在更新时再次勾选。
+在 Mac 上选择“检查更新 → 安装并重启”，或用新版 DMG 替换 Applications 中的应用并打开。在“检查更新 → 插件与后端”确认每台机器的更新和重载结果。独立的保存助手如需更新，请在安装时再次勾选。
 
 Git 安装：`git pull --ff-only` 后重新运行 `python3 install.py`。使用专门环境时先激活它。ZIP 安装：下载新版完整源码后运行同一安装器。Mac 保存助手更新时重新运行 `python3 native/install_helper.py`。
 

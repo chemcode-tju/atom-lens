@@ -17,6 +17,8 @@ import stat
 import sys
 import threading
 
+from gzip_trajectory import GzipIndex, GzipReader, gzip_extensions, read_buffer
+
 binary_read_flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
 
 
@@ -44,6 +46,7 @@ class FileSnapshot:
     def __init__(self, path: Path, info: Any) -> None:
         self.path = path
         self.size = info.st_size
+        self.gzip = GzipIndex() if path.name.lower().endswith(gzip_extensions) else None
         self.identity = (info.st_dev, info.st_ino)
         self.modified = content_stamp(info)
         self.hashes: dict[int, bytes] = {}
@@ -56,6 +59,16 @@ class FileSnapshot:
                 or info.st_size < self.size or (info.st_size == self.size and changed)):
             self.invalid = True
             raise ValueError("文件已改变（替换、截短或改写）；请重新打开。")
+
+    @property
+    def logical_size(self) -> int | None:
+        """Frame offsets address decoded bytes. Compressed size only bounds physical reads."""
+        return self.gzip.size if self.gzip is not None else self.size
+
+    def check_offset(self, offset: int) -> None:
+        limit = self.gzip.reached if self.gzip is not None else self.size
+        if type(offset) is not int or not 0 <= offset <= limit:
+            raise ValueError("无效文件偏移。")
 
     def block(self, stream: BinaryIO, start: int) -> bytes:
         stream.seek(start)
@@ -117,7 +130,8 @@ def is_snapshot(version: str | None) -> bool:
 
 
 @contextmanager
-def open_snapshot(path: Path, version: str | None = None) -> Iterator[tuple[BinaryIO, FileSnapshot]]:
+def open_snapshot(path: Path, version: str | None = None, *,
+                  indexing: bool = False, original: bool = False) -> Iterator[tuple[BinaryIO, FileSnapshot]]:
     """Open a stable prefix, with an opaque session token bound to its path."""
     path = path.resolve()
     with os.fdopen(os.open(path, binary_read_flags), "rb") as physical:
@@ -142,6 +156,10 @@ def open_snapshot(path: Path, version: str | None = None) -> Iterator[tuple[Bina
             snapshot.block(physical, 0)
             snapshot.block(physical, (snapshot.size - 1) // block_size * block_size)
         with io.BufferedReader(SnapshotReader(physical, snapshot), buffer_size=65536) as stream:
-            yield stream, snapshot
+            if original or snapshot.gzip is None:
+                yield stream, snapshot
+            else:
+                with io.BufferedReader(GzipReader(stream, snapshot.gzip, indexing), read_buffer) as decoded:
+                    yield decoded, snapshot
         snapshot.validate(os.fstat(physical.fileno()))
         snapshot.validate(path.stat())

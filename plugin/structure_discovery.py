@@ -23,6 +23,7 @@ import tempfile
 import threading
 
 from file_snapshot import binary_read_flags
+from gzip_trajectory import GzipError, gzip_extensions, gzip_prefix, trajectory_suffix
 from path_access import StructurePaths, is_vasp_grid
 
 
@@ -41,7 +42,12 @@ def prefix(path: Path, limit: int = header_limit) -> str:
         before = os.fstat(stream.fileno())
         if not stat.S_ISREG(before.st_mode):
             raise ValueError("只能读取普通文件。")
-        data = stream.read(limit)
+        try:
+            data = gzip_prefix(stream, limit) if path.name.lower().endswith(gzip_extensions) else stream.read(limit)
+        except GzipError:
+            # A broken sibling must not mask other runs. Explicit reads still
+            # go through the snapshot reader, which diagnoses the bad stream.
+            return ""
         after = os.fstat(stream.fileno())
         if before.st_size == after.st_size and before.st_mtime_ns != after.st_mtime_ns:
             raise ValueError(f"读取时文件已变化：{path}")
@@ -105,7 +111,11 @@ def files_in(directory: Path) -> list[Path]:
 
 
 def format_of(path: Path) -> str | None:
-    name, suffix = path.name.lower(), path.suffix.lower()
+    name, suffix = path.name.lower(), trajectory_suffix(path)
+    if suffix == ".gz":
+        return None
+    if name.endswith((".xyz.gz", ".extxyz.gz")) and not prefix(path, 256).strip():
+        return None
     direct = {".trr": "GROMACS TRR", ".xtc": "GROMACS XTC", ".gro": "GROMACS GRO",
               ".pdb": "PDB", ".cif": "CIF", ".mmcif": "mmCIF", ".svtraj": "LAMMPS link", ".traj": "ASE",
               ".xyz": "XYZ", ".extxyz": "XYZ", ".vasp": "VASP"}
@@ -187,8 +197,13 @@ def input_metadata(primary: Path, siblings: list[Path]) -> tuple[list[Path], lis
     inputs = [path for path in siblings if path.suffix.lower() in {".in", ".inp", ".lammps", ".init"}
               or path.name.lower().startswith(("in.", "input."))]
     parsed = [(path, commands(prefix(path))) for path in inputs if path != primary and format_of(path) is None]
-    matching = [(path, rows) for path, rows in parsed
-                if any(row[0] == "dump" and len(row) > 5 and Path(row[5]).name == primary.name for row in rows)]
+    def matching_inputs(filename: str) -> list[tuple[Path, list[list[str]]]]:
+        return [(path, rows) for path, rows in parsed
+                if any(row[0] == "dump" and len(row) > 5 and Path(row[5]).name == filename for row in rows)]
+
+    matching = matching_inputs(primary.name)
+    if not matching and primary.name.lower().endswith(gzip_extensions):
+        matching = matching_inputs(primary.stem)  # gzip applied after simulation
     selected = matching or (parsed if len(parsed) == 1 else [])
     metadata, data, visited = [], [], set()
 
@@ -273,7 +288,7 @@ def lammps_options(primary: Path, siblings: list[Path]) -> list[list[Path]]:
 def companion_suffix(primary: Path, fmt: str) -> str | None:
     """Identify formats that need sibling files before requesting directory access."""
     suffix = {"GROMACS TRR": ".tpr", "GROMACS XTC": ".tpr", "GROMACS GRO": ".top"}.get(fmt)
-    if fmt == "XYZ" and primary.suffix.lower() == ".xyz" and re.search(r"\bi\s*=\s*\d+", prefix(primary).partition("\n")[2].partition("\n")[0]):
+    if fmt == "XYZ" and trajectory_suffix(primary) == ".xyz" and re.search(r"\bi\s*=\s*\d+", prefix(primary).partition("\n")[2].partition("\n")[0]):
         suffix = ".cell"
     return suffix
 
@@ -289,8 +304,9 @@ def paired_options(primary: Path, fmt: str, siblings: list[Path]) -> list[list[P
         # Only pair a PDB automatically when it has the same stem. Arbitrary
         # snapshots can have the correct count yet a different atom order.
         candidates = [item for item in siblings if item.suffix.lower() == ".pdb" and item.stem == primary.stem]
-    stem = re.sub(r"-pos-\d+$", "", primary.stem)
-    matching = [path for path in candidates if path.stem == primary.stem or re.sub(r"-\d+$", "", path.stem) == stem]
+    base = Path(primary.stem).stem if primary.name.lower().endswith(gzip_extensions) else primary.stem
+    stem = re.sub(r"-pos-\d+$", "", base)
+    matching = [path for path in candidates if path.stem == base or re.sub(r"-\d+$", "", path.stem) == stem]
     candidates = matching or candidates
     if not candidates and fmt in {"GROMACS TRR", "GROMACS XTC"}:
         needed = "TPR、GRO 或同名 PDB" if fmt == "GROMACS XTC" else "TPR"
@@ -336,8 +352,8 @@ def open_selection(selected: StructurePaths, value: str | None, companions: list
         # Keep trajectories as the default; individual snapshots remain directly openable.
         entries = [(item, fmt) for item, fmt in entries if fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "XYZ", "ASE", "VASP grid"}
                    or item.name.upper() == "XDATCAR"]
-    if path.is_dir() and any(re.search(r"-pos-\d+\.xyz$", item.name, re.I) for item, _ in entries):
-        entries = [(item, fmt) for item, fmt in entries if re.search(r"-pos-\d+\.xyz$", item.name, re.I)
+    if path.is_dir() and any(re.search(r"-pos-\d+\.xyz(?:\.gz)?$", item.name, re.I) for item, _ in entries):
+        entries = [(item, fmt) for item, fmt in entries if re.search(r"-pos-\d+\.xyz(?:\.gz)?$", item.name, re.I)
                    or fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "ASE", "VASP grid"} or item.name.upper() == "XDATCAR"]
     if len(entries) > candidate_limit:
         raise ValueError("目录中有超过 32 个结构，请选择更具体的目录或轨迹路径。")

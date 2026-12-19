@@ -2,11 +2,13 @@
 
 [属性和轨迹指南](property-analysis.md) · [安装与依赖](installation.md) · [MCP 工具定义](../plugin/viewer_schema.py)
 
-插件、桌面应用和无界面查询共用解析、属性、拟合和时间序列代码。以下命令适用于 Atom Lens v0.0.3 和插件 0.13.5。先让 Codex 使用对应版本的 Atom Lens 插件，旧版插件和已打开的旧会话不会自动增加工具。
+插件、桌面应用和无界面查询共用解析、属性、拟合和时间序列代码。以下命令适用于 Atom Lens v0.0.4 和插件 0.13.6。在 Mac 版的“检查更新 → 插件与后端”查看同步结果。若旧会话提示需要重连，请重新连接 Atom Lens 或新开对话。
 
 从源码安装时，在仓库根目录运行 `python3 install.py` 可安装这份源码中的插件。安装会更新当前账户的 Codex 插件配置。只使用桌面分析时，直接打开应用即可。如果使用已经安装到「应用程序」的同版 Mac 包，优先从应用内安装，后续更新可共用运行时。
 
 ## 先选入口
+
+按路径打开时也支持 `.xyz.gz`、`.extxyz.gz`、`.lammpstrj.gz` 和 `.dump.gz`。例如可请求“打开当前计算目录下的 run.lammpstrj.gz，检查第 1 帧与第 50 帧的原子数”。分析和查看共用文件主机上的分帧索引。远程环境需要先更新对应主机上的插件，再打开新会话。侧栏中的“下载源文件”依赖宿主文件下载能力，超大文件可用桌面版的分块传输。
 
 | 场景 | 操作 |
 | --- | --- |
@@ -121,6 +123,29 @@
 }
 ```
 
+要**重复显示晶胞**，给 `open_structure_path` 或 `control_structure` 传入 `"scene": {"repeat": [2, 2, 1]}`，按 a、b、c 矢量平铺，传 `[1, 1, 1]` 复原。每轴 1–12 份，包含源晶胞，重复后按源原子数计最多 200 万。只修改 `repeat` 可在播放中直接更新当前视图。对已展开的场景，`get_structure_state` 返回 `repeat`、可见源原子数 `visible` 和含副本的显示数 `visibleImages`。原子编号、选择与分析仍对应源结构。参见[晶胞重复](usage.md#晶胞重复)。
+
 `scene` 还可设置视口、相机、鼠标模式、播放、元素隐藏、选区样式、蛋白质链与配体、邻域、配位、水离子和体数据。参考 [完整场景定义](../plugin/viewer_schema.py)。
 
 用 `render_structure` 请求 `{"session":"<session>","dpi":300,"legend":true,"transparent":true}`。图像超过 3.5 MB 时调低 DPI 或使用导出窗口。`control_structure` 的 `scene.exportDialog` 与 `scene.exportSettings` 可预填图像或动画选项，保存由用户在导出窗口确认。工具没有任意脚本执行、SSH 账户管理或改写输入轨迹的接口。
+
+### 晶胞、材质与水层
+
+打开 [Cu–CO–K 水溶液示例](../examples/aqueous-interface.extxyz)，在 `open_structure_path` 或 `control_structure` 中传入以下 `scene` 即可透过水层查看 K 和 CO。这里的示例是合成结构。
+
+```json
+{
+  "light": "porcelain",
+  "cell": true,
+  "cellStyle": {"color": "#6989a5", "width": 0.07, "dashed": true},
+  "solvent": {"mode": "gel", "color": "#51b6d9", "opacity": 0.27, "sigma": 1.65},
+  "orientation": "xz",
+  "fit": true
+}
+```
+
+- `light` 可选 `studio`、`matte`、`porcelain`、`alloy`、`rim`、`ink`、`gloss`、`side`、`depth`。
+- `cellStyle.color` 支持 `auto` 或 `#RRGGBB`。线宽为 0 时使用单像素细线，最大直径为 0.30 Å。
+- `solvent.mode` 可选 `atoms`、`gel`、`hidden`。不透明度范围为 0.05 到 0.85，平滑宽度为 1.00 到 2.50 Å。可以单独改颜色或不透明度。原有的 `protein.water` 布尔值仍可切换水原子的显隐。
+- 在上述场景中设置 `"repeat": [2, 2, 1]`，相邻晶胞的水氧密度会在生成表面前叠加。切换重复次数时会自动更新水层，单独改变颜色或透明度会复用表面。
+- `get_structure_state` 返回当前设置。`solvent.count` 只计参与显示的源水氧，`triangles` 是存储的网格三角形数，重复使用的面片只计一次。`spacing` 为最大网格间距，单位为 Å。若坐标跨度超出网格预算，`fallback` 为真，保留原子。查看[识别规则与限制](desktop.md#透明水层)。

@@ -1,6 +1,7 @@
 #import <Cocoa/Cocoa.h>
 #import <WebKit/WebKit.h>
 #import "PlaybackPanel.h"
+#import "StructureSave.h"
 
 extern void ShowAtomLensInstaller(void);
 extern BOOL AtomLensInstallationBusy(void);
@@ -17,9 +18,32 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 @interface AtomLensWebView : WKWebView
 @property NSRect dragArea;
 @property NSEvent *titlebarPress;
+@property (copy) void (^openTrajectories)(NSArray<NSString *> *paths);
 @end
 
 @implementation AtomLensWebView
+- (BOOL)performDragOperation:(id<NSDraggingInfo>)sender {
+    // Finder supplies file URLs only during a user drop. Route compressed
+    // trajectories through the same seekable worker used by File > Open.
+    if (self.openTrajectories && !sender.draggingSource) {
+        NSArray<NSURL *> *urls = [sender.draggingPasteboard readObjectsForClasses:@[NSURL.class]
+            options:@{NSPasteboardURLReadingFileURLsOnlyKey:@YES}];
+        NSMutableArray<NSString *> *paths = [NSMutableArray array];
+        BOOL compressed = NO;
+        for (NSURL *url in urls) {
+            if (!url.isFileURL || !url.path.isAbsolutePath) return [super performDragOperation:sender];
+            NSString *name = url.lastPathComponent.lowercaseString;
+            if ([name hasSuffix:@".xyz.gz"] || [name hasSuffix:@".extxyz.gz"] ||
+                [name hasSuffix:@".lammpstrj.gz"] || [name hasSuffix:@".dump.gz"]) compressed = YES;
+            [paths addObject:url.path];
+        }
+        if (compressed) {
+            self.openTrajectories(paths);
+            return YES;
+        }
+    }
+    return [super performDragOperation:sender];
+}
 - (void)mouseDown:(NSEvent *)event {
     self.titlebarPress = nil; // WindowServer may have consumed the last mouseUp.
     NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
@@ -64,14 +88,68 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 @property BOOL presented;
 @property BOOL ready;
 @property BOOL updateInProgress;
+@property AtomLensStructureSaves *structureSaves;
+@property dispatch_queue_t structureQueue;
 @end
 
 @implementation AtomLensDesktop
+- (void)releaseStructureSaves {
+    if (!self.structureQueue) return;
+    dispatch_sync(self.structureQueue, ^{ [self.structureSaves cancelAll]; });
+    self.structureSaves = nil;
+    self.structureQueue = nil;
+}
+- (void)structureRequest:(NSDictionary *)body {
+    if (!self.structureQueue) {
+        self.structureQueue = dispatch_queue_create("org.atom-lens.structure-saves", DISPATCH_QUEUE_SERIAL);
+        self.structureSaves = [AtomLensStructureSaves new];
+    }
+    AtomLensStructureSaves *saves = self.structureSaves;
+    NSString *action = body[@"action"];
+    id identifier = body[@"id"];
+    if ([action isEqualToString:@"structureBegin"]) {
+        NSString *name = body[@"name"];
+        NSNumber *size = body[@"size"];
+        if (![AtomLensStructureSaves validName:name byteCount:size]) {
+            [self respond:identifier value:@{@"error":AtomLensText(@"无效的结构文件名", @"Invalid structure filename.")}];
+            return;
+        }
+        NSSavePanel *panel = [NSSavePanel savePanel];
+        panel.nameFieldStringValue = name;
+        panel.extensionHidden = NO;
+        [panel beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
+            if (saves != self.structureSaves) return;
+            if (response != NSModalResponseOK) {
+                [self respond:identifier value:@{@"cancelled":@YES}];
+                return;
+            }
+            NSURL *target = panel.URL;
+            dispatch_async(self.structureQueue, ^{
+                NSDictionary *result = [saves begin:target name:name byteCount:size];
+                dispatch_async(dispatch_get_main_queue(), ^{
+                    if (saves == self.structureSaves) [self respond:identifier value:result];
+                });
+            });
+        }];
+        return;
+    }
+    dispatch_async(self.structureQueue, ^{
+        @autoreleasepool {
+            NSDictionary *result = [saves process:action request:body];
+            if (identifier) dispatch_async(dispatch_get_main_queue(), ^{
+                if (saves == self.structureSaves) [self respond:identifier value:result];
+            });
+        }
+    });
+}
+- (void)showAboutAtomLens:(id)sender {
+    [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionVersion: @""}];
+}
 - (void)createMenus {
     NSMenu *bar = [NSMenu new];
     NSMenuItem *application = [NSMenuItem new]; [bar addItem:application];
     NSMenu *appMenu = [NSMenu new]; application.submenu = appMenu;
-    [appMenu addItemWithTitle:AtomLensText(@"关于 Atom Lens", @"About Atom Lens") action:@selector(orderFrontStandardAboutPanel:) keyEquivalent:@""];
+    [appMenu addItemWithTitle:AtomLensText(@"关于 Atom Lens", @"About Atom Lens") action:@selector(showAboutAtomLens:) keyEquivalent:@""];
     [appMenu addItemWithTitle:AtomLensText(@"检查更新…", @"Check for Updates…") action:@selector(checkForUpdates:) keyEquivalent:@""];
     [appMenu addItemWithTitle:AtomLensText(@"Codex 插件…", @"Codex Plugin…") action:@selector(showInstaller:) keyEquivalent:@","];
     [appMenu addItem:[NSMenuItem separatorItem]];
@@ -119,6 +197,8 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     configuration.websiteDataStore = WKWebsiteDataStore.nonPersistentDataStore;
     [configuration.userContentController addScriptMessageHandler:self name:@"atomLens"];
     self.web = [[AtomLensWebView alloc] initWithFrame:self.window.contentView.bounds configuration:configuration];
+    __weak AtomLensDesktop *owner = self;
+    self.web.openTrajectories = ^(NSArray<NSString *> *paths) { [owner deliverFiles:paths]; };
     self.web.translatesAutoresizingMaskIntoConstraints = NO;
     self.web.navigationDelegate = self; self.web.UIDelegate = self;
     [self.window.contentView addSubview:self.web];
@@ -165,6 +245,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 }
 - (void)windowWillClose:(NSNotification *)notification {
     if (notification.object != self.window) return;
+    [self releaseStructureSaves];
     // Closing discards the document UI, decoded frames and WebGL contexts.
     // The loopback host and the user's existing SSH connections remain warm.
     [self.playbackPopover close]; self.playbackPopover = nil;
@@ -305,7 +386,10 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
         ![message.frameInfo.request.URL.host isEqualToString:@"127.0.0.1"] ||
         ![message.frameInfo.request.URL.port isEqual:self.baseURL.port]) return;
     NSString *action = message.body[@"action"]; id identifier = message.body[@"id"];
-    if ([action isEqualToString:@"ready"]) {
+    if (![action isKindOfClass:NSString.class]) return;
+    if ([action hasPrefix:@"structure"]) {
+        [self structureRequest:message.body];
+    } else if ([action isEqualToString:@"ready"]) {
         self.ready = YES;
         [self deliverFiles:self.pendingFiles]; self.pendingFiles = nil;
         [self schedulePresentationAfter:1.2];
@@ -413,6 +497,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     if (error.code != NSURLErrorCancelled) [self showError:error.localizedDescription];
 }
 - (void)webViewWebContentProcessDidTerminate:(WKWebView *)webView {
+    [self releaseStructureSaves];
     [self showError:AtomLensText(@"查看窗口意外退出，请重新打开 Atom Lens。", @"The viewer closed unexpectedly. Reopen Atom Lens.")];
 }
 - (NSApplicationTerminateReply)applicationShouldTerminate:(NSApplication *)sender {
@@ -420,6 +505,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     return NSTerminateNow;
 }
 - (void)applicationWillTerminate:(NSNotification *)notification {
+    [self releaseStructureSaves];
     [self.input.fileHandleForWriting closeFile];
     // Closing stdin lets the host release local and SSH child processes.
     if (self.backend.running) {

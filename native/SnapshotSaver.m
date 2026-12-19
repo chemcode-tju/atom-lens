@@ -16,6 +16,8 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
 @property NSMenuItem *openItem;
 @property NSMenuItem *serversItem;
 @property NSMenuItem *quitItem;
+@property NSMenuItem *pairItem;
+@property (copy) NSString *pairCode;
 @property NSMenu *hostMenu;
 @property (copy) NSArray<NSDictionary *> *hosts;
 
@@ -37,6 +39,17 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
         if ([[NSBundle bundleWithURL:app].bundleIdentifier isEqualToString:AtomLensBundleIdentifier]) return app;
     }
     return [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:AtomLensBundleIdentifier];
+}
+- (void)copyPairCode:(id)sender {
+    if (self.pairCode.length != 32) { NSBeep(); return; }
+    NSPasteboard *board = NSPasteboard.generalPasteboard;
+    [board prepareForNewContentsWithOptions:NSPasteboardContentsCurrentHostOnly];
+    [board setString:self.pairCode forType:NSPasteboardTypeString];
+    [board setString:@"" forType:@"org.nspasteboard.ConcealedType"];
+    NSInteger revision = board.changeCount;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 90 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (board.changeCount == revision) [board clearContents];
+    });
 }
 - (void)openAtomLens:(id)sender {
     NSURL *app = [self atomLensURL];
@@ -72,6 +85,9 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
     self.quitItem = [self itemWithTitle:@"退出保存助手" action:@selector(quitHelper:)];
     [menu addItem:self.openItem];
     [menu addItem:[NSMenuItem separatorItem]];
+    self.pairItem = [self itemWithTitle:@"复制本机配对码" action:@selector(copyPairCode:)];
+    self.pairItem.toolTip = @"将配对码粘贴到当前 Mac 的 Atom Lens 保存窗口。";
+    [menu addItem:self.pairItem];
     [menu addItem:self.serversItem];
     [menu addItem:[NSMenuItem separatorItem]];
     [menu addItem:self.quitItem];
@@ -83,12 +99,13 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
     self.openItem.enabled = [self atomLensURL] != nil;
     self.openItem.toolTip = self.openItem.enabled ? nil : @"请先安装 Atom Lens。";
     self.quitItem.enabled = !self.configuring;
+    self.pairItem.enabled = self.pairCode.length == 32;
     [self.hostMenu removeAllItems];
     NSUInteger connected = 0;
     for (NSDictionary *profile in self.hosts) {
         BOOL ready = [profile[@"ready"] boolValue];
         if (ready) connected++;
-        NSString *status = ready ? @"已连接" : [profile[@"missing"] boolValue] ? @"未安装查看器" : @"未连接";
+        NSString *status = ready ? @"已连接" : [profile[@"missing"] boolValue] ? @"请安装或更新服务器插件" : @"未连接";
         NSString *title = [NSString stringWithFormat:@"%@ · %@", profile[@"host"], status];
         NSMenuItem *item = [self itemWithTitle:title action:@selector(configure:)];
         item.toolTip = [profile[@"automatic"] boolValue] ? @"Codex 自动识别 · 点击可设置独立连接" : @"点击可管理独立连接";
@@ -199,17 +216,19 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
     self.stopping = YES;
     if (self.connection.running) [self.connection terminate];
 }
-- (NSString *)save:(NSData *)data name:(NSString *)name language:(NSString *)language {
+- (NSString *)save:(NSData *)data name:(NSString *)name language:(NSString *)language host:(NSString *)host {
     BOOL english = [language isEqualToString:@"en"];
     [NSApp activateIgnoringOtherApps:YES];
     NSSavePanel *panel = [NSSavePanel savePanel];
     panel.title = english ? @"Save structure image or animation" : @"保存结构图像或动画";
     panel.prompt = english ? @"Save" : @"保存";
+    panel.message = [NSString stringWithFormat:english ? @"Atom Lens export from %@. Save only if you requested it." : @"来自 %@ 的 Atom Lens 导出。请仅保存你发起的文件。", host];
     panel.nameFieldLabel = english ? @"Save As:" : @"存储为："; panel.nameFieldStringValue = name;
     panel.allowedContentTypes = @[[UTType typeWithFilenameExtension:name.pathExtension]];
     panel.canCreateDirectories = YES;
     panel.directoryURL = [[NSFileManager defaultManager] URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
     if ([panel runModal] != NSModalResponseOK) return @"cancelled";
+    if (!panel.URL.isFileURL || [panel.URL.pathExtension caseInsensitiveCompare:name.pathExtension] != NSOrderedSame) return @"error";
     NSError *error = nil;
     if (![data writeToURL:panel.URL options:NSDataWritingAtomic error:&error]) {
         NSAlert *alert = [NSAlert new]; alert.messageText = english ? @"Save failed" : @"保存失败"; alert.informativeText = error.localizedDescription;
@@ -219,7 +238,12 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
 }
 - (NSString *)receive:(NSDictionary *)snapshot {
     NSString *name = snapshot[@"name"], *encoded = snapshot[@"data"];
-    NSData *image = [encoded isKindOfClass:NSString.class] ? [[NSData alloc] initWithBase64EncodedString:encoded options:0] : nil;
+    NSArray *route = snapshot[@"route"];
+    if (![name isKindOfClass:NSString.class] || ![encoded isKindOfClass:NSString.class] ||
+        ![route isKindOfClass:NSArray.class] || route.count != 2 || ![route[1] isKindOfClass:NSString.class] ||
+        ![snapshot[@"language"] isKindOfClass:NSString.class] ||
+        ![[NSPredicate predicateWithFormat:@"SELF MATCHES %@", @"(?!\\.)[\\p{L}\\p{N}_ .()\\-]{1,100}\\.(png|jpeg|pdf|gif|mov|mp4)"] evaluateWithObject:name]) return @"error";
+    NSData *image = [[NSData alloc] initWithBase64EncodedString:encoded options:0];
     NSDictionary *signatures = @{@"png": @[@137,@80,@78,@71,@13,@10,@26,@10], @"jpeg": @[@255,@216,@255], @"pdf": @[@37,@80,@68,@70,@45], @"gif": @[@71,@73,@70,@56]};
     NSArray *signature = [name isKindOfClass:NSString.class] ? signatures[name.pathExtension] : nil;
     BOOL movie = [@[@"mp4",@"mov"] containsObject:name.pathExtension];
@@ -229,7 +253,7 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
     if (movie) valid = valid && image.length >= 12 && memcmp(((const char *)image.bytes)+4, "ftyp", 4) == 0;
     if (!valid) return @"error";
     __block NSString *result;
-    dispatch_sync(dispatch_get_main_queue(), ^{ result = [self save:image name:name language:snapshot[@"language"]]; });
+    dispatch_sync(dispatch_get_main_queue(), ^{ result = [self save:image name:name language:snapshot[@"language"] host:route[1]]; });
     return result;
 }
 - (void)watch {
@@ -256,6 +280,13 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
                             [buffer replaceBytesInRange:NSMakeRange(0,newline.location+1) withBytes:NULL length:0];
                             NSDictionary *message = [NSJSONSerialization JSONObjectWithData:line options:0 error:nil];
                             if (![message isKindOfClass:NSDictionary.class]) continue;
+                            if ([message[@"kind"] isEqual:@"identity"]) {
+                                dispatch_async(dispatch_get_main_queue(), ^{
+                                    self.pairCode = message[@"code"];
+                                    self.pairItem.title = [NSString stringWithFormat:@"复制本机配对码 · %@ · %@", message[@"model"], message[@"tag"]];
+                                });
+                                continue;
+                            }
                             if ([message[@"kind"] isEqual:@"hosts"]) {
                                 dispatch_async(dispatch_get_main_queue(), ^{ self.hosts = message[@"hosts"]; });
                                 continue;
@@ -263,7 +294,8 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
                             NSString *identifier = message[@"id"];
                             if (![message[@"kind"] isEqual:@"snapshot"] || ![identifier isKindOfClass:NSString.class] || ![[NSUUID alloc] initWithUUIDString:identifier]) continue;
                             NSString *status = [self receive:message];
-                            NSData *reply = [NSJSONSerialization dataWithJSONObject:@{@"id":identifier,@"route":message[@"route"],@"status":status} options:0 error:nil];
+                            NSData *reply = [NSJSONSerialization dataWithJSONObject:@{@"id":identifier, @"route":message[@"route"], @"status":status,
+                                @"receiver":message[@"receiver"], @"session":message[@"session"]} options:0 error:nil];
                             [input.fileHandleForWriting writeData:reply];
                             [input.fileHandleForWriting writeData:[NSData dataWithBytes:"\n" length:1]];
                         }
@@ -276,6 +308,7 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
             self.connection = nil;
             dispatch_async(dispatch_get_main_queue(), ^{
                 self.hosts = nil;
+                self.pairCode = nil;
                 self.reconnecting = YES;
             });
             if (!self.stopping) [NSThread sleepForTimeInterval:5];

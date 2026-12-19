@@ -10,9 +10,11 @@ const StructureHostFiles = (() => {
     const binding = ref.token ? {token:ref.token} : {};
     const meta = await call({...binding,action:'stat'});
     if (!meta.supported) return null;
+    const gzip=meta.compression==='gzip';
+    if(/\.gz$/i.test(ref.name)&&!gzip)throw Error('当前后端不支持 gzip 轨迹，请更新后端并重新连接。');
     const read = args => call({...binding,version:meta.version,...args});
     const file = {
-      name:ref.name, size:meta.size, frozen:!!meta.frozen,
+      name:ref.name, size:meta.size, frozen:!!meta.frozen, compression:meta.compression, version:meta.version,
       topology(){return read({action:"topology"});},
       cellBinding:ref.token?{cellToken:ref.token,cellVersion:meta.version}:null,
       async xyzSource(cellBinding){
@@ -39,14 +41,19 @@ const StructureHostFiles = (() => {
       convert(options){return read({action:"convert",...options});},
       xtcIndex(offset,limit){return read({action:'frames',format:'xtc',offset,indexOnly:limit>1,frameLimit:Math.min(limit,64)});},
       trrIndex:meta.trrIndex ? (offset,limit)=>read({action:'frames',format:'trr',offset,indexOnly:true,frameLimit:Math.min(limit,64)}) : null,
-      slice(start=0,end=meta.size) {
-        end=Math.min(end,meta.size);
+      slice(start=0,end) {
+        // For gzip the stat size is physical, but indexed frame slices are logical.
+        if(gzip){
+          if(!Number.isSafeInteger(end)||end<start||end-start>1048576)throw Error('gzip 轨迹请使用分帧读取。');
+        }else end=Math.min(end??meta.size,meta.size);
         const bytes=async()=>{
           const output=new Uint8Array(end-start);
           for(let pos=start;pos<end;pos+=1048576) {
             const length=Math.min(1048576,end-pos);
             const part=await read({action:'range',offset:pos,length});
-            output.set(Uint8Array.from(atob(part.data),c=>c.charCodeAt(0)),pos-start);
+            const chunk=Uint8Array.from(atob(part.data),c=>c.charCodeAt(0));
+            output.set(chunk,pos-start);
+            if(chunk.length<length)return output.buffer.slice(0,pos-start+chunk.length);
           }
           return output.buffer;
         };

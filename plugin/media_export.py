@@ -124,6 +124,26 @@ class MediaExports:
             result["error"] = (job["folder"] / "encoder.log").read_text(errors="replace")[-3000:]
         return result
 
+    def download(self, arguments: dict[str, Any]) -> dict[str, Any]:
+        """Read only a completed export for the host's own download dialog."""
+        from snapshot import validate_file
+        job = self.get(arguments)
+        chunk = arguments.get("chunk")
+        if type(chunk) is not int or chunk < 0 or self.status(arguments)["state"] != "ready":
+            raise ValueError("无效的导出分块")
+        path = job["folder"] / job["name"]
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("无效的导出文件")
+        validate_file(path, job["name"])
+        size = path.stat().st_size
+        block = 192 * 1024  # A multiple of three so only the last chunk needs Base64 padding.
+        if chunk * block >= size:
+            raise ValueError("无效的导出分块")
+        with path.open("rb") as stream:
+            stream.seek(chunk * block)
+            encoded = base64.b64encode(stream.read(block)).decode("ascii")
+            return {"data": encoded, "last": stream.tell() == size, "size": size, "name": job["name"]}
+
     def save(self, params: dict[str, Any]) -> dict[str, Any]:
         arguments = params.get("arguments", {})
         job = self.get(arguments)
@@ -131,7 +151,7 @@ class MediaExports:
             raise ValueError("导出尚未完成")
         path = job["folder"] / job["name"]
         if arguments.get("destination") == "helper":
-            return prepare_local_file(path, job["name"], arguments.get("language", "zh-CN"))
+            return prepare_local_file(path, job["name"], arguments)
         return save_file(path, job["name"], params)
 
     def cancel(self, arguments: dict[str, Any]) -> dict[str, Any]:

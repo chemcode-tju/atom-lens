@@ -1,14 +1,21 @@
 /* Shared scene settings for interactive preview, stills and animation. */
 (function(root) {
   'use strict';
+  const waterLayer=typeof module!=='undefined'&&module.exports?require('./solvent.js'):root.StructureSolvent;
+  const cellDefaults=Object.freeze({color:'auto',width:0,dashed:false});
   // Camera-space key direction, fill, diffuse, specular, exponent and optional SSAO.
-  function profile(direction, fill, diffuse, specular, exponent, occlusion=0) {
+  function profile(direction, fill, diffuse, specular, exponent, occlusion=0, finish=0) {
     return Object.freeze({direction:Object.freeze(direction),
-      material:Object.freeze([fill,diffuse,specular,exponent]),occlusion});
+      material:Object.freeze([fill,diffuse,specular,exponent]),occlusion,finish});
   }
   const lights=Object.freeze({
     studio:profile([-.45,.65,1], .34,.62,.04,10),
     matte: profile([-.2,.45,1], .66,.34,0,1),
+    // Finish numbers match the camera-space material branches in materials.glsl.
+    porcelain:profile([-.56,.82,1], .46,.52,.24,82,0,1),
+    alloy:profile([-.65,.75,1], .42,.52,.19,30,0,2),
+    rim:profile([-.85,.55,.83], .31,.67,.31,30,0,3),
+    ink:profile([-.49,.75,1], .62,.38,.16,26,0,4),
     gloss: profile([.55,.8,1], .23,.74,.62,55),
     side:  profile([-1,.35,.28], .19,.81,.10,18),
     depth: profile([-.35,.55,1], .51,.48,.08,16,.7)
@@ -24,7 +31,10 @@
   }
   function settings(frame,options) {
     const lighting=lightingFor(options.light);
-    return Object.freeze({...options,sourceFrame:frame,display:cloneDisplay(options.display),
+    const repeat=options.repeat&&!Object.isFrozen(options.repeat)?Object.freeze([...options.repeat]):options.repeat;
+    const cellStyle=Object.freeze({...cellDefaults,...options.cellStyle});
+    const solvent=Object.freeze({...waterLayer.defaults,...options.solvent});
+    return Object.freeze({...options,repeat,cellStyle,solvent,sourceFrame:frame,display:cloneDisplay(options.display),
       drift:options.drift?Object.freeze({...options.drift,indices:[...options.drift.indices]}):null,lighting});
   }
   function transform(frame,settings) {
@@ -46,6 +56,10 @@
       // Account for all oxygens before applying an optional reporting mask.
       ions=StructureWaterIons.analyze(frame,{cutoff,scope:mapped&&new Set(mapped)});
     }
+    // Keep native residue visibility for protein atom/hidden modes so that
+    // the separate hydration-shell toggle in a local neighborhood still works.
+    const layer=settings.solvent?.mode;
+    const waterGroups=layer==='gel'||(layer==='hidden'&&!frame.protein)?waterLayer.groups(frame,ions):null;
     const coordination=settings.coordination?StructureSpatial.coordination(frame,settings.coordination):null;
     let shown=transform(frame,settings),local=null;
     if(settings.neighborhood){
@@ -61,8 +75,8 @@
     }
     const wrapped=!!settings.wrap&&!settings.whole&&!local&&!shown.pathNeighborhood;
     const labData=settings.lab?StructureFieldRender.build(frame,shown,{...settings.lab,wrapped}):null;
-    return Object.freeze({frame:shown,options:Object.freeze({...settings,display,ions,local,cn:coordination,labData})});
+    return Object.freeze({frame:shown,options:Object.freeze({...settings,display,ions,waterGroups,local,cn:coordination,labData})});
   }
-  const api={settings,build,transform,lights,lightingFor};
+  const api={settings,build,transform,lights,lightingFor,cellDefaults};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StructureScene=api;
 })(typeof window!=='undefined'?window:globalThis);

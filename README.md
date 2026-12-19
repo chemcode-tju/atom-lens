@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.3/Atom-Lens-0.0.3-macOS-arm64.dmg"><strong>Download for Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.3/Atom-Lens-0.0.3-Windows-x64-Setup.exe"><strong>Download for Windows · x64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.4/Atom-Lens-0.0.4-macOS-arm64.dmg"><strong>Download for Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.4/Atom-Lens-0.0.4-Windows-x64-Setup.exe"><strong>Download for Windows · x64</strong></a>
 </p>
 <p align="center">
-  <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.3">v0.0.3 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
+  <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.4">v0.0.4 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
 </p>
 
 <picture>
@@ -33,7 +33,16 @@
 - **Compare two runs.** Put local and remote files side by side. Enter a frame number, tap **← / →** for one frame or hold to shuttle at 2×. Toggle periodic wrapping with **⌥W** on Mac or **Alt+W** on Windows.
 - **Isolate a site.** Click or drag with **Select**. Drag across the same atoms again to deselect them. **Display** edits the selection, or all atoms when nothing is selected. Pick two, three or four atoms to measure distance, angle or dihedral.
 - **Inspect proteins.** Isolate a chain, switch between cartoon, ribbon, Cα trace and atomic views, or step through models in PDB and mmCIF files. [See the protein view](docs/images/protein-4hhb.png)
-- **Export the view.** Choose from [five lighting presets](docs/images/lighting.png). Save a transparent PNG, JPEG or PDF, or encode a frame range as GIF, MOV or MP4 with FFmpeg.
+- **Export the view.** Choose a [lighting preset](docs/desktop.md#原子光影), edge color and line width. Save a transparent PNG, JPEG or PDF, or encode a frame range as GIF, MOV or MP4 with FFmpeg.
+
+### What’s new in v0.0.4
+
+- Open **gzip trajectories** directly over SSH or locally. The first frame appears while the host indexes the compressed stream in memory. No uncompressed copy is created.
+- Use **+** on the current host or right-click it to choose another. Drag a tab onto another to compare two runs. Drag between tabs to reorder them.
+- **Download original** keeps the bytes and compression. **Export structure** writes all, selected or visible atoms from the current frame as Extended XYZ, XYZ or POSCAR.
+- [Try the synthetic Cu–CO–K interface](examples/aqueous-interface.extxyz) in **Display → Water → Water gel**. Pick potassium through the translucent water layer or switch back to individual atoms. [Compare four new finishes](docs/images/atom-finishes.png)
+
+![The same Cu interface with individual waters, a translucent water layer and solvent hidden](docs/images/water-gel.png)
 
 ## Structure analysis
 
@@ -72,12 +81,12 @@ Both installers include the runtime for basic viewing. Open [water.xyz](examples
 
 | Platform | Installation |
 | --- | --- |
-| macOS 12+ · Apple Silicon | Open the DMG and drag **Atom Lens** into **Applications**. The Mac build is ad-hoc signed and has not been notarized by Apple. |
-| Windows 10/11 · x64 preview | Run the installer and launch **Atom Lens** from Start. Windows OpenSSH Client is needed only for remote access. |
+| macOS 12+ · Apple Silicon | Open the DMG and drag **Atom Lens** into **Applications**. The app uses an ad-hoc signature and has no Apple notarization. |
+| Windows 10/11 · x64 | Run the unsigned installer and launch **Atom Lens** from Start. Windows OpenSSH Client is needed only for remote access. |
 
 **Updating**
 
-Choose **Open & Connect → Check for Updates… → Install and Restart**. If your build only offers a download, install v0.0.3 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
+Choose **Open & Connect → Check for Updates… → Install and Restart**. If your version only offers a download, install v0.0.4 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
 <summary><strong>Connect a Linux server</strong></summary>
@@ -91,7 +100,7 @@ Use an existing OpenSSH host alias or enter `user@host`. The server needs Python
 
 On Mac, choose **Open & Connect → Codex Plugin… → Install in Codex** and reopen the chat. Try asking “Open the POSCAR in this directory with Atom Lens.” If an older installation shows **Reinstall to sync**, do that once. The local sidebar then loads the viewer from the app in Applications.
 
-For a remote Codex session, enable the plugin when installing the server backend. Update the backend on that server to refresh its viewer, then reopen your remote chat.
+For remote Codex, select **Add the Codex plugin if missing** on first install. When you first open an updated Mac app in Applications, it updates the managed local plugin and saved server backends and plugins. Check **Check for Updates → Plugins and backends** to retry individual hosts. Atom Lens reloads between requests. Older connections may need a reconnect in Codex. Reopen structures after a reload.
 
 </details>
 
@@ -113,6 +122,7 @@ python3 install.py
 | XYZ / extxyz, VASP (`POSCAR` / `CONTCAR` / `XDATCAR`), ASE `.traj`, LAMMPS text `dump` (+ `data` / input / `log`), GROMACS `.gro` & `.xtc`, CP2K `.xyz` + `.cell` | None (built-in) |
 | PDB and Cartesian mmCIF (`.pdb`, `.cif`, `.mmcif`, up to 1,000,000 atom records per model) | None (built-in) |
 | Crystal CIF, standalone LAMMPS `data` | `ase` |
+| `.lammpstrj.gz`, `.dump.gz`, `.xyz.gz`, `.extxyz.gz` | Built in. Update the file host as well for SSH. |
 | GROMACS `GRO + TOP/ITP` (or `XTC + GRO + TOP`) | `MDAnalysis` (+ GROMACS library / `GMXLIB` for standard force fields) |
 | GROMACS `TRR + TPR` / `XTC + TPR` | `GROMACS` (compatible with the TPR version) |
 | Animation export (`GIF` / `MOV` / `MP4`) | `FFmpeg` |

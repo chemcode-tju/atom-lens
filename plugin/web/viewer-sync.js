@@ -28,11 +28,14 @@ const StructureViewerSync=(()=>{
     return {ready:true,name:$('filename').textContent.slice(0,240),frame:frameIndex+1,framesIndexed:doc.count,
       indexComplete:doc.complete,atomCount:summary.atomCount,elements:summary.elements,periodic:summary.pbc,
       fields:summary.fields.slice(0,48).map(f=>f.key),fieldCount:summary.fieldCount,
+      repeat:options.repeat,visibleImages:views.visibleIndices.length*(views.images?.total||1),
       visible:views.visibleIndices.length,selectionCount:selection.length,selection:selection.slice(0,128).map(one),
       measurement:Number.isFinite(m)?{value:m,unit:selection.length===2?'Å':'°',periodic:options.measurePbc}:null,
       panel,layout:views.layout,pane:views.active+1,orientation:views.panes[views.active].preset,
       camera:cameraView(views.panes[views.active].viewer),mouse:views.mode,
-      ...atomDefaults,light:options.light,cell:options.cell,wrap:options.wrap,hbonds:options.hbonds,
+      ...atomDefaults,light:options.light,cell:options.cell,cellStyle:options.cellStyle,wrap:options.wrap,hbonds:options.hbonds,
+      solvent:{...options.solvent,count:views.solvent?.count,triangles:views.solvent?.mesh?.triangles,
+        spacing:views.solvent?.mesh?.spacing,fallback:!!views.solvent?.fallback},
       hiddenElements:[...displayState.hiddenElements],localStyleCount:displayState.overrides.size,
       mapping:options.lab?.mapping,section:options.lab?.section,sectionCount:data?.section?.count,
       arrows:data?.arrowStats,errors:data?.errors?.slice(0,4),trailAtoms:data?.trail?.map(t=>t.i+1),
@@ -83,6 +86,10 @@ const StructureViewerSync=(()=>{
     if(scene.protein?.chain&&!Array.from($('protein-chain').options).some(o=>o.dataset.chain===scene.protein.chain))
       throw Error('Unknown protein chain.');
     if(scene.protein?.whole&&(!frame.protein?.md||!frame.cell))throw Error('Whole-chain display needs periodic protein MD.');
+    if(scene.repeat)StructureRepeat.check(frame,scene.repeat);
+    if(scene.solvent?.mode==='gel'&&$('solvent-field').hidden)throw Error('Water gel needs water residues or O and H atoms.');
+    if(scene.protein?.water!=null&&scene.solvent?.mode&&scene.protein.water!==(scene.solvent.mode!=='hidden'))
+      throw Error('Conflicting protein.water and solvent.mode settings.');
     if(scene.wrap&&(!frame.cell||!frame.pbc?.some(Boolean)))throw Error('Wrap requires periodic coordinates.');
     if(scene.measurePbc&&!StructureFields.periodic(frame))throw Error('Periodic measurements require a cell and periodic boundaries.');
     if(scene.wrap&&scene.protein?.whole)throw Error('Choose Wrap or whole-chain display.');
@@ -165,11 +172,13 @@ const StructureViewerSync=(()=>{
     if(scene.hiddenElements)displayState.hiddenElements=new Set(scene.hiddenElements);
     if(scene.selectedStyle)displayState.apply(frameData,selection,scene.selectedStyle);
     values('',scene,['cell','hbonds','wrap']);
+    if(scene.repeat)repeatControl.set(scene.repeat);
     if(scene.wrap)set('protein-whole',false);
     if(scene.light)set('lighting',scene.light);
+    if(scene.cellStyle||scene.solvent||scene.protein?.water!=null)sceneControls.patch(scene);
     if(scene.protein){
       const p=scene.protein;
-      values('protein-',p,['ligands','sidechains','water','hydrogens','color','whole']);
+      values('protein-',p,['ligands','sidechains','hydrogens','color','whole']);
       if(p.whole)set('wrap',false);
       if(p.chain!=null)$('protein-chain').selectedIndex=p.chain?[...$('protein-chain').options].findIndex(o=>o.dataset.chain===p.chain):0;
     }
@@ -208,6 +217,16 @@ const StructureViewerSync=(()=>{
     else analysis.open(page);
   }
   async function control(handle,scene){
+    // A repeat-only command shares the UI fast path, including during playback.
+    if(scene.repeat&&Object.keys(scene).length===1&&views?.scene){
+      alive(handle);
+      StructureRepeat.check(frameData,scene.repeat);
+      if(scene.repeat.some((value,i)=>value!==repeatControl.value[i])){
+        applyRepeat(scene.repeat);
+        repeatControl.set(scene.repeat);
+      }
+      return {frame:frameIndex+1,visible:views.visibleIndices.length,selectionCount:selection.length};
+    }
     const lab=analysis.workbench;
     const resume=timer!==null;
     stop();
@@ -473,11 +492,17 @@ const StructureViewerSync=(()=>{
   }
   // The local tutorial reuses the scene pipeline without opening a
   // shared session or accepting a command supplied by a structure file.
-  function pathExample(){
-    return control({store:doc,example:true},{
+  function guideExample(name){
+    const handle={store:doc,example:true};
+    if(name==='water')return control(handle,{
+      orientation:'xz',fit:true,cell:true,light:'porcelain',
+      cellStyle:{color:'#6989a5',width:.07,dashed:true},
+      solvent:{mode:'gel',color:'#51b6d9',opacity:.27,sigma:1.65}
+    });
+    if(name==='paths')return control(handle,{
       frame:31,selection:{indices:[37]},panel:'paths',orientation:'xy',wrap:true,cell:false,
       trails:{focus:true,siteElement:'Cu',contextElement:'Cu',colorBy:'time'}
     });
   }
-  return {connect,close,enableSharing,pathExample};
+  return {connect,close,enableSharing,guideExample};
 })();

@@ -47,7 +47,14 @@ for test in tests/test_*.cjs; do node "$test" || exit 1; done
 
 Mac DMG 的构建见 [macOS 打包说明](macos-release.md)。
 
-两个桌面构建脚本的 `release_version` 对应公开 GitHub Release 的数字版本号。公开构建将 `preview_revision` 设为 `None`，发布使用匹配的 `vX.Y.Z` 标签和构建生成的安装包名称。MCP 服务、查看器和桌面宿主握手时使用的查看器版本均取自 `plugin/.codex-plugin/plugin.json`。只改查看器功能时，无需单独构建或发布侧栏。
+## 桌面版发布
+
+1. 在 [desktop_version.py](../packaging/desktop_version.py) 递增两端共用的 `release_version`，保留 `preview_revision = None`。同时递增 Mac 打包脚本内部使用的 `mac_bundle_revision`。补充 `docs/releases/X.Y.Z.md`，更新两份 README 的下载链接和更新记录。
+2. 合入主分支后，可在 [Actions → Desktop release](https://github.com/chemcode-tju/atom-lens/actions/workflows/desktop-release.yml) 选择 **Run workflow**。手动运行只产出两份测试安装包，保留 7 天。
+3. 在已验证的提交上推送同名的 `vX.Y.Z` 标签。工作流核对标签与版本，运行 Python、JavaScript 回归。Mac 任务挂载并校验 DMG，Windows 任务在临时目录执行首次安装和覆盖安装。两端都要用内置 Python 打开示例并读取两帧。
+4. 验收通过后才会创建草稿，上传 DMG、Setup.exe 和 `SHA256SUMS.txt`。核对 GitHub 返回的三份摘要和资产名后，才会将草稿设为公开最新版本。上传后验收失败时先检查草稿，避免覆盖已公开的文件。
+
+发布新修订时请递增公开版本号，保留历史 Release。插件、查看器和桌面宿主握手时使用的插件版本均取自 `plugin/.codex-plugin/plugin.json`。只改查看器功能时，无需单独构建或发布侧栏。
 
 ## Windows 打包
 

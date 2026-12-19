@@ -8,6 +8,7 @@ import stat
 from ase_trajectory import read_batch
 from vasp_trajectory import read_vasp_batch
 from file_snapshot import IncompleteFrame, content_stamp, is_snapshot, open_snapshot
+from gzip_trajectory import GzipIndex, trajectory_suffix
 
 
 def is_trajectory_index(method: str, params: dict[str, Any]) -> bool:
@@ -34,11 +35,14 @@ def read_line(stream: BinaryIO, remaining: int) -> bytes:
     return line
 
 
-def xyz_index(stream: BinaryIO, offset: int, end: int, limit: int, frozen: bool = False) -> dict[str, Any]:
+def xyz_index(stream: BinaryIO, offset: int, end: int | None, limit: int, frozen: bool = False) -> dict[str, Any]:
     """Count complete XYZ records within a bounded block, preserving byte offsets."""
     stream.seek(offset)
-    data = stream.read(min(8 * 1048576, end - offset))
-    eof = offset + len(data) == end
+    window = 8 * 1048576
+    data = stream.read(window if end is None else min(window, end - offset))
+    eof = not stream.peek(1) if end is None else offset + len(data) == end
+    if end is None and eof:
+        end = offset + len(data)
     rows = data.split(b"\n")
     # The last item is either a partial line, a final unterminated line,
     # or the empty sentinel produced by a trailing newline.
@@ -86,8 +90,9 @@ def xyz_index(stream: BinaryIO, offset: int, end: int, limit: int, frozen: bool 
         i = next_frame
     if frozen and eof and i >= len(rows):
         cursor = end
-    cursor = min(cursor, end)
-    if not offsets and cursor < end and not eof:
+    if end is not None:
+        cursor = min(cursor, end)
+    if not offsets and not eof:
         raise ValueError("单帧超过 8 MiB 分段预览上限。")
     return {"supported": True, "text": "", "frameCount": len(offsets), "offsets": offsets,
             "nextOffset": cursor, "totalBytes": end, "eof": cursor == end}
@@ -100,7 +105,7 @@ def read_frames(params: dict[str, Any]) -> dict[str, Any]:
         return {"supported": False, "reason": "host-path-unavailable"}
     path = Path(host_path)
     vasp = path.name.upper() in {"POSCAR", "CONTCAR", "XDATCAR"} or path.suffix.lower() == ".vasp"
-    if not vasp and path.suffix.lower() not in {".xyz", ".extxyz", ".traj"}:
+    if not vasp and trajectory_suffix(path) not in {".xyz", ".extxyz", ".traj"}:
         raise ValueError("分段读取支持 XYZ/extxyz/ASE traj 和 VASP。")
     if not stat.S_ISREG(path.stat().st_mode):
         raise ValueError("只能读取普通结构文件。")
@@ -116,6 +121,8 @@ def read_frames(params: dict[str, Any]) -> dict[str, Any]:
     if type(frame_limit) is not int or not 1 <= frame_limit <= maximum:
         raise ValueError(f"每次读取帧数必须为 1–{maximum}。")
     version = arguments.get("version")
+    if path.suffix.lower() == ".gz" and version is not None and not is_snapshot(version):
+        raise ValueError("文件会话已改变；请重新打开。")
     if path.suffix.lower() != ".traj" and (version is None or is_snapshot(version)):
         if offset and version is None:
             raise ValueError("文件会话已改变；请重新打开。")
@@ -188,56 +195,70 @@ def read_frames(params: dict[str, Any]) -> dict[str, Any]:
 def frozen_frames(path: Path, arguments: dict[str, Any], offset: int, frame_limit: int,
                   index_only: bool, vasp: bool) -> dict[str, Any]:
     """Read only complete records within the opening boundary; ignore append."""
-    with open_snapshot(path, arguments.get("version")) as (stream, snapshot):
-        if offset > snapshot.size:
-            raise ValueError("无效文件偏移。")
+    with open_snapshot(path, arguments.get("version"), indexing=index_only) as (stream, snapshot):
+        snapshot.check_offset(offset)
         if vasp:
             batch = read_vasp_batch(stream, offset, frame_limit, path.name.upper() == "XDATCAR",
                                     index_only, arguments.get("headerOffset", 0), frozen=True)
         else:
-            batch = frozen_xyz(stream, offset, frame_limit, index_only, snapshot.size)
+            batch = frozen_xyz(stream, offset, frame_limit, index_only, snapshot.logical_size, snapshot.gzip)
+            if snapshot.gzip:
+                stream.peek(1)  # Discover an exact frame/member boundary without a full scan.
+                if snapshot.gzip.unfinished and batch["nextOffset"] == snapshot.logical_size:
+                    batch["incompleteGzip"] = True
         if not batch["frameCount"] and offset == 0:
             raise ValueError("文件尚无完整结构帧，请等待当前帧写完后重新打开（不完整帧）。")
         return {**batch, "supported": True, "version": snapshot.version,
-                "totalBytes": snapshot.size, "eof": batch["nextOffset"] == snapshot.size, "frozen": True}
+                "totalBytes": snapshot.logical_size, "eof": batch["nextOffset"] == snapshot.logical_size, "frozen": True}
 
 
-def frozen_xyz(stream: BinaryIO, offset: int, limit: int, index_only: bool, end: int) -> dict[str, Any]:
+def frozen_xyz(stream: BinaryIO, offset: int, limit: int, index_only: bool, end: int | None,
+               compressed: GzipIndex | None = None) -> dict[str, Any]:
     """Index/read complete XYZ frames while retaining valid frames before a tail."""
-    if index_only:
+    if index_only and compressed is None:
         return xyz_index(stream, offset, end, limit, frozen=True)
     stream.seek(offset)
     offsets: list[int] = []
     blocks: list[bytes] = []
     incomplete = False
-    while len(offsets) < limit and stream.tell() - offset < 262144:
+
+    def at_end() -> bool:
+        return not stream.peek(1) if end is None else stream.tell() == end
+
+    # For gzip, consume only the requested records. Repeated 8 MiB lookahead
+    # would keep decompressing the same bytes for files with small frames.
+    while len(offsets) < limit and stream.tell() - offset < (8388608 if index_only else 262144):
         start = stream.tell()
         rows = []
+        size = 0
         while True:
-            line = read_line(stream, 8388608)
-            rows.append(line)
+            line = read_line(stream, 8388608 - size)
+            size += len(line)
+            if not index_only:
+                rows.append(line)
             if line.strip() or not line:
                 break
         if not line:
             blocks.extend(rows)
             break
         if not line.strip().isdigit() or not 1 <= int(line) <= 1000000:
-            if stream.tell() == end and not line.endswith(b"\n"):
+            if at_end() and not line.endswith(b"\n"):
                 incomplete = True
                 break
             raise ValueError(f"字节 {start} 处不是有效的原子数。")
-        size = sum(map(len, rows))
         try:
             for atom in range(int(line) + 1):
                 row = read_line(stream, 8388608 - size)
+                if compressed is not None and compressed.unfinished and not row.endswith(b"\n"):
+                    raise IncompleteFrame("轨迹末尾存在不完整帧")
                 if not row or (atom > 0 and len(row.split()) < 4):
-                    if stream.tell() == end:
+                    if at_end():
                         raise IncompleteFrame("轨迹末尾存在不完整帧")
                     raise ValueError("XYZ 原子坐标列不完整")
-                rows.append(row)
+                if not index_only:
+                    rows.append(row)
                 size += len(row)
         except IncompleteFrame:
-            stream.seek(end)
             incomplete = True
             break
         offsets.append(start)

@@ -52,6 +52,24 @@ class ExportTests(unittest.TestCase):
                 self.assertAlmostEqual(float(metadata['streams'][0]['duration']),.4,places=2)
                 subprocess.run([ffmpeg_executable(),'-v','error','-i',result['path'],'-f','null','-'],check=True)
 
+    def test_host_download_is_limited_to_ready_export_chunks(self) -> None:
+        job = self.exports.begin({"kind":"image", "name":"test.png"})
+        with self.assertRaises(ValueError):
+            self.exports.download({**job, "chunk":0})
+        payload = png(60) + bytes(300000)
+        self.send(job["id"], payload)
+        first = self.exports.download({**job, "chunk":0})
+        last = self.exports.download({**job, "chunk":1})
+        self.assertFalse(first["last"])
+        self.assertTrue(last["last"])
+        self.assertEqual(base64.b64decode(first["data"]+last["data"],validate=True), payload)
+        for index in (-1, True, 2, None):
+            with self.assertRaises(ValueError):
+                self.exports.download({**job, "chunk":index})
+        self.exports.cancel(job)
+        with self.assertRaises(ValueError):
+            self.exports.download({**job, "chunk":0})
+
     def test_large_snapshot_and_chunk_order(self) -> None:
         with tempfile.TemporaryDirectory() as output:
             job = self.exports.begin({'kind': 'image', 'name': 'large.png'})

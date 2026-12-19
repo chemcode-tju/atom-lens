@@ -6,6 +6,7 @@ a download URL, a credentials field or a filesystem destination.
 from __future__ import annotations
 
 import math
+import re
 from typing import Any
 
 Schema = dict[str, Any]
@@ -49,7 +50,8 @@ def validate(value: Any, schema: Schema, name: str = "arguments") -> None:
             validate(item, schema["items"], f"{name}[{index}]")
         return
     if kind == "string" and isinstance(value, str):
-        if ("enum" not in schema or value in schema["enum"]) and len(value) <= schema.get("maxLength", 512) and "\x00" not in value:
+        if (value in schema.get("enum", [value]) and len(value) <= schema.get("maxLength", 512)
+                and "\x00" not in value and ("pattern" not in schema or re.fullmatch(schema["pattern"], value))):
             return
     if kind == "boolean" and isinstance(value, bool):
         return
@@ -140,8 +142,20 @@ scene = record({
     "surface": surface, "clearSurface": boolean,
     "selectedStyle": record({**style, "visible": boolean}), "resetStyles": boolean, "hiddenElements": array(text, 118),
     "layout": choice("single", "dual", "quad"), "orientation": choice("xy", "xz", "yz", "bottom", "right", "back", "perspective", "section"),
-    "light": choice("studio", "matte", "gloss", "side", "depth"), "fit": boolean, "focus": boolean,
+    "light": choice("studio", "matte", "porcelain", "alloy", "rim", "ink", "gloss", "side", "depth"),
+    "cellStyle": record({
+        "color": {"type": "string", "pattern": "^(?:auto|#[a-fA-F0-9]{6})$"},
+        "width": number(0, .3), "dashed": boolean,
+    }, description="Unit cell edges. Set cell=true to show. Color auto or #RRGGBB. Width in Å, 0 for hairline."),
+    "solvent": record({
+        "mode": choice("atoms", "gel", "hidden"), "color": {"type": "string", "pattern": "^#[a-fA-F0-9]{6}$"},
+        "opacity": number(.05, .85), "sigma": number(1, 2.5),
+    }, description="Neutral water only. Gel is an oxygen density contour with Gaussian width sigma in Å, not a SASA."),
+    "fit": boolean, "focus": boolean,
     "camera": array(number(-1e8, 1e8), 10, 8), "pane": number(1, 4, True),
+    "repeat": {**array(number(1, 12, True), 3, 3),
+               "description": "Display counts along lattice vectors a, b, c, including the original cell. "
+                              "[2,2,1] tiles a slab. [1,1,1] resets. Does not change atom IDs, PBC or analysis."},
     "mouse": choice("select", "rotate", "zoom", "pan"), "wrap": boolean, "hbonds": boolean, "cell": boolean,
     "measurePbc": boolean,
     "protein": record({"color": choice("chain", "structure", "sequence", "element"), "chain": text,

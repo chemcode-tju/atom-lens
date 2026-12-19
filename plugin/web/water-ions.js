@@ -4,7 +4,8 @@
 (function(root){
   'use strict';
   const geometry=typeof module!=='undefined'?require('./geometry.js'):root.StructureGeometry;
-  const radius=2.6, lambda=12, sharingGap=.10;
+  const radius=2.6,lambda=12,sharingGap=.10,defaultCutoff=1.35;
+  const hydrogen=elem=>elem==='H'||elem==='D'||elem==='T';
   const colors={plus:0xe05aaf,minus:0x008cda,shared:0xf4a122};
   const symbols={plus:'H₃O⁺',minus:'OH⁻',shared:'O···H···O'};
   const key=(x,y,z)=>x+','+y+','+z;
@@ -23,7 +24,7 @@
       bins.get(bin).push({index,x,y,z});
     }
     frame.atoms.forEach((atom,i)=>{
-      if(atom.elem!=='O')return;
+      if(atom.elem!=='O'||atom.virtual)return;
       sites.set(i,{index:i,hydrogens:[],delta:-2});
       if(!basis){add(i,[atom.x,atom.y,atom.z]);return;}
       const f=fractional(atom);
@@ -48,13 +49,13 @@
     }
     return {sites,neighbors};
   }
-  function analyze(frame,{cutoff=1.35,scope=null}={}){
+  function analyze(frame,{cutoff=defaultCutoff,scope=null}={}){
     if(!Number.isFinite(cutoff)||cutoff<1||cutoff>2)throw Error('O–H 距离上限应在 1 到 2 Å 之间');
     const {sites,neighbors}=oxygenGrid(frame);
     const shared=[],ambiguous=new Set(),entries=[],marks=new Map(),counts={plus:0,minus:0,shared:0};
     let ignored=0;
     frame.atoms.forEach((atom,h)=>{
-      if(atom.elem!=='H'&&atom.elem!=='D')return;
+      if(atom.virtual||!hydrogen(atom.elem))return;
       const nearby=neighbors(atom),first=nearby[0];
       if(!first||first.d>cutoff||first.d<.2){ignored++;return;}
       // Each accepted H contributes a total weight of one, including ties.
@@ -79,8 +80,8 @@
       record({...site,kind:n===3?'plus':'minus',oxygens:[site.index]});
     }
     for(const group of shared)record(group);
-    return {entries,marks,counts,ignored,sites};
+    return {entries,marks,counts,ignored,sites,ambiguous,cutoff};
   }
-  const api={analyze,symbols,colors};
+  const api={analyze,symbols,colors,hydrogen,sharingGap,defaultCutoff};
   if(typeof module!=='undefined')module.exports=api;else root.StructureWaterIons=api;
 })(typeof window!=='undefined'?window:globalThis);

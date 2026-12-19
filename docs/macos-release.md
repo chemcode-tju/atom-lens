@@ -22,7 +22,7 @@ python3 packaging/verify_macos.py
 
 构建结果位于 `dist/macos-arm64/`，包括应用、DMG 和 SHA256 校验文件。安装包名使用公开 `release_version`，预览构建附加预览修订号。图标修改时需要本机 Inkscape。图标源图、暗色版本和小尺寸加重版本由同一脚本生成，16/32 pt ICNS 图层采用加重版本。`dist/` 已忽略，不应把运行环境二进制提交到源码仓库。
 
-在原 Release 更新安装包时，同步递增两个构建器的 `build_revision`，并把对应安装包资产的 GitHub 标签设为 `文件名 · Build N`。保留安装包文件名，重新生成 `SHA256SUMS.txt`，核对各资产的 GitHub SHA-256 和大小。应用用发布资产的构建号识别同版本更新。
+公开版本使用 [双平台发布流程](development.md#桌面版发布)。每次正式更新递增版本号，安装包保留原始文件名和空白的 GitHub 资产标签。旧版更新器会把空标签解析为修订号 0，因此应用内的 `desktop-release.json` 也写入 0。macOS 的 `CFBundleVersion` 单独递增，仅用于系统识别应用。
 
 Python 采用 Astral 的 python-build-standalone 官方发布包，固定版本、下载 URL 和 SHA256，校验后才解包。运行时、动态库和原有许可证一并保留。构建器在本机预编译安装界面与保存助手，因此用户安装时无需编译。
 
@@ -42,6 +42,6 @@ Python 采用 Astral 的 python-build-standalone 官方发布包，固定版本�
 
 正式分发应使用 Developer ID Application 对应用及嵌套可执行组件按 Apple 要求签名，启用相应 hardened runtime 配置，再对分发包公证并装订票据；随后在另一台干净 Mac 上验证 Gatekeeper、安装与升级。相关凭据不写入仓库。
 
-只有维护者审阅并授权发布后，才将验证完成的 DMG 上传到 GitHub Release。用户下载的是 DMG 资产，不是 GitHub 自动生成的 Source code ZIP。
+维护者推送正式版本标签后，工作流会挂载 DMG，通过应用更新器复制并校验安装包，验证内置查看器与服务器部署包。用户安装时请选择 DMG 资产。
 
 参考：[Python 运行时说明](https://gregoryszorc.com/docs/python-build-standalone/main/running.html)、[Apple 软件公证说明](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)。

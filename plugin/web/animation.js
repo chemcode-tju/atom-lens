@@ -12,36 +12,63 @@ async function uploadMedia(id,bytes,cancelled=()=>false){
     await mediaCall({action:'append',id,chunk,data,last:offset+size>=bytes.length});
   }
 }
-async function exportContext(prefix){
+async function exportContext(){
   const response=await request('tools/call',{name:'snapshot_context',arguments:fileRef?.token?{token:fileRef.token}:{}});
   if(response.isError||!response.structuredContent)throw Error('无法读取保存位置');
-  const host=response.structuredContent,option=$(prefix+'-destination').querySelector('[value="server"]');
-  const local=host.nativePicker||host.desktopLocal||pickedFile;
-  option.hidden=local;option.textContent='服务器 · '+host.host;
-  $(prefix+'-destination').value=local?'local':'server';
-  $(prefix+'-directory').value=pickedFile?'':host.directory;
-  $(prefix+'-directory-row').hidden=$(prefix+'-destination').value!=='server';return host;
+  return {...response.structuredContent,pickedFile};
 }
-async function saveMedia(id,host,prefix){
-  const local=$(prefix+'-destination').value==='local',output=$(prefix+'-result');
-  const nativeSave=host.nativePicker||host.desktopPicker;
-  const saved=await mediaCall({action:'save',id,language:StructureI18n.language,destination:local?(nativeSave?'native':'helper'):'server',
-    directory:$(prefix+'-directory').value.trim(),...(fileRef?.token?{token:fileRef.token}:{})});
-  if(!local||nativeSave){
+
+async function downloadHere(id,output){
+  // Only use this when ui/initialize explicitly advertises downloadFile.
+  const types={png:'image/png',jpeg:'image/jpeg',pdf:'application/pdf',gif:'image/gif',mov:'video/quicktime',mp4:'video/mp4'};
+  const parts=[];
+  let name='',size=0;
+  for(let chunk=0;;chunk++){
+    const part=await mediaCall({action:'download',id,chunk});
+    if(!chunk){name=part.name;size=part.size;}
+    if(!Number.isSafeInteger(size)||size<1||size>64*1024*1024)throw Error('文件过大，请配对保存助手或保存到服务器');
+    if(!/^(?!\.)[\p{L}\p{N}_ .()\-]{1,100}\.(png|jpeg|pdf|gif|mov|mp4)$/u.test(name)||
+        part.name!==name||part.size!==size||chunk*196608>=size||typeof part.data!=='string'||
+        part.data.length!==4*Math.ceil(Math.min(196608,size-chunk*196608)/3))throw Error('无效的导出分块');
+    parts.push(part.data);
+    if(part.last){
+      if((chunk+1)*196608<size)throw Error('无效的导出分块');
+      break;
+    }
+  }
+  const resource={uri:'file:///'+encodeURIComponent(name),mimeType:types[name.split('.').pop()],blob:parts.join('')};
+  const reply=await request('ui/download-file',{contents:[{type:'resource',resource}]},660000);
+  if(!reply||reply.isError)throw Error('本机下载已取消或被拒绝');
+  output.textContent='已交给本机下载';
+}
+
+async function saveMedia(id,target,prefix){
+  const output=$(prefix+'-result');
+  if(target.destination==='download')return downloadHere(id,output);
+  const args={action:'save',id,language:StructureI18n.language,destination:target.destination,
+    ...(fileRef?.token?{token:fileRef.token}:{})};
+  if(target.destination==='helper'){
+    args.receiver=target.receiver;args.session=target.session;
+  }else args.directory=$(prefix+'-directory').value.trim();
+  const saved=await mediaCall(args);
+  if(target.destination!=='helper'){
     if(!saved.cancelled&&!saved.path)throw Error('宿主未确认保存结果');
     output.textContent=saved.cancelled?'已取消保存':'已保存：'+saved.path;return;
   }
-  output.textContent='请在 Mac 系统窗口选择保存位置…';
+  if(!saved.id||saved.receiver!==target.receiver||saved.session!==target.session)throw Error('无法确认保存目标');
+  output.textContent='请在 '+target.label+' 上确认保存';
+  const ticket={id:saved.id,receiver:target.receiver,session:target.session};
   for(let attempt=0;attempt<330;attempt++){
     await new Promise(resolve=>setTimeout(resolve,2000));
-    const reply=await request('tools/call',{name:'snapshot_save_status',arguments:{id:saved.id}});
+    const reply=await request('tools/call',{name:'snapshot_save_status',arguments:ticket});
     if(reply.isError)throw Error('无法确认保存状态');
     const state=reply.structuredContent?.status;
-    if(state==='saved'||state==='cancelled'){output.textContent=state==='saved'?'已保存到本地 Mac':'已取消保存';return;}
+    if(state==='saved'||state==='cancelled'){output.textContent=state==='saved'?'已保存到 '+target.label:'已取消保存';return;}
     if(['error','disconnected','expired'].includes(state))throw Error('Mac 保存失败或助手已断开，请检查保存助手');
   }
   throw Error('等待 Mac 保存结果超时，请检查系统窗口');
 }
+let animationTicket=0;
 let animationHost=null,animationBusy=false,animationCancelled=false;
 $('animation-export').onclick=async()=>{
   if(!doc||!views)return;
@@ -53,13 +80,24 @@ $('animation-export').onclick=async()=>{
   $('animation-rate').value=playback.fps;$('animation-stride').value=playback.step;
   $('animation-name').value=$('filename').textContent.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_ .()\-]/gu,'_')+'-trajectory';
   $('animation-result').textContent='';$('animation-dialog').showModal();
-  try{animationHost=await exportContext('animation');}catch(error){$('animation-result').textContent=error.message;}
+  const ticket=++animationTicket;
+  $('animation-save').disabled=true;
+  try{
+    const host=await exportContext();
+    if(ticket!==animationTicket||!$('animation-dialog').open)return;
+    animationHost=host;
+    $('animation-directory').value=pickedFile?'':host.directory;
+    SaveTargets.setup('animation',host,exportContext);
+  }catch(error){if(ticket===animationTicket)$('animation-result').textContent=error.message;}
 };
-$('animation-destination').onchange=()=>{$('animation-directory-row').hidden=$('animation-destination').value!=='server';};
+$('animation-dialog').addEventListener('close',()=>{
+  if(!$('animation-dialog').open){++animationTicket;SaveTargets.reset('animation');}
+});
 $('animation-close').onclick=()=>{if(animationBusy){animationCancelled=true;$('animation-result').textContent='正在取消…';}else $('animation-dialog').close();};
 $('animation-dialog').addEventListener('cancel',event=>{if(animationBusy){event.preventDefault();animationCancelled=true;}});
 $('animation-save').onclick=async()=>{
-  if(animationBusy||!animationHost)return;
+  const target=SaveTargets.selected('animation');
+  if(animationBusy||!animationHost||!target)return;
   const start=Number($('animation-start').value)-1,end=Number($('animation-end').value)-1,stride=Number($('animation-stride').value);
   const fps=Number($('animation-rate').value),speed=Number($('animation-speed').value);
   if(![start,end,stride].every(Number.isInteger)||start<0||end>=doc.count||end<start||stride<1||!(fps>0)){$('animation-result').textContent='请填写有效的已加载帧范围、帧率和间隔';return;}
@@ -101,7 +139,7 @@ $('animation-save').onclick=async()=>{
     }
     if(result.state!=='ready')throw Error(result.error||'编码失败');
     $('animation-close').disabled=true;
-    await saveMedia(job.id,animationHost,'animation');
+    await saveMedia(job.id,target,'animation');
   }catch(error){$('animation-result').textContent=error.message;}
   finally{
     if(job)await mediaCall({action:'cancel',id:job.id}).catch(()=>{});

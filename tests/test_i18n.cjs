@@ -2,6 +2,10 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {translate,catalog}=require('../plugin/web/i18n.js');
 assert.equal(translate('显示设置'),'Display settings');
+assert.equal(translate('Linux x86_64 · Python 3.11\n后端：0.13.5\nCodex：0.13.3 · 待同步'),
+ 'Linux x86_64 · Python 3.11\nBackend: 0.13.5\nCodex: 0.13.3 · Sync required');
+assert.equal(translate('0.13.5 · 已同步并验证，新启动的插件将使用此版本 · 未启用'),
+ '0.13.5 · Verified and synced for new plugin processes · Disabled');
 assert.equal(translate(' 显示设置 '),' Display settings ');
 assert.equal(translate('显示设置','zh-CN'),'显示设置');
 assert.equal(translate('已应用：8 个原子 · 参考帧 0'),'Applied: 8 atoms · reference frame 0');

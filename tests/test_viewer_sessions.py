@@ -111,10 +111,28 @@ class ViewerSessionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             read_part(self.bridge.paths, {"name": "structure_import", "args": {"path": demo}})
 
+    def test_display_repeat(self) -> None:
+        ticket = self.call("control_structure", scene={"repeat": [2, 2, 1]})["ticket"]
+        self.assertEqual(self.call("get_structure_state", ticket=ticket)["status"], "queued")
+
+    def test_scene_materials(self) -> None:
+        for light in ("porcelain", "alloy", "rim", "ink"):
+            scene = {"light": light, "cell": True,
+                     "cellStyle": {"width": .12, "color": "#Eca410", "dashed": True},
+                     "solvent": {"mode": "gel", "opacity": .24, "sigma": 1.6, "color": "#369fba"}}
+            ticket = self.call("control_structure", scene=scene)["ticket"]
+            self.assertEqual(self.call("get_structure_state", ticket=ticket)["status"], "queued")
+
     def test_closed_schema(self) -> None:
         invalid = [
+            {"light": "constructor"}, {"cellStyle": {"color": "red"}}, {"cellStyle": {"width": -.01}},
+            {"cellStyle": {"color": "#333333\n"}}, {"cellStyle": {"dashed": 1}},
+            {"solvent": {"color": "#12345"}}, {"solvent": {"mode": "auto"}},
+            {"solvent": {"sigma": 0}}, {"solvent": {"opacity": 1}},
             {"frame": True}, {"frame": 0}, {"frame": 2.5}, {"selection": {"indices": [0]}},
             {"camera": [0] * 9}, {"overlays": [{"frame": 1, "path": demo}]},
+            {"repeat": [1, 1]}, {"repeat": [1, 1, 1, 1]}, {"repeat": [0, 1, 1]},
+            {"repeat": [1, 13, 1]}, {"repeat": [2.5, 1, 1]}, {"repeat": [True, 1, 1]},
             {"wrap": 0}, {"section": {"normal": [1, 2]}}, {"clearTrails": True, "trails": {}},
             {"surface": {"points": 0}}, {"surface": {"probe": -1}}, {"surface": {}, "clearSurface": True},
             {"trails": {"trailMode": "wrong"}}, {"trails": {"radius": 0}},

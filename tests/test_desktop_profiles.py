@@ -92,6 +92,7 @@ class ProfileTests(unittest.TestCase):
         self.store.write(old_data)
         self.assertEqual(self.store.reconnect_profiles(), [first])
         self.store.record(second, connected=True)
+        second = {**second, "backendInstalled": True}
         restarted = ProfileStore(self.path)
         self.assertEqual(restarted.reconnect_profiles(), [second, first])
         restarted.forget_connection(second["id"])
@@ -130,7 +131,7 @@ class ProfileTests(unittest.TestCase):
                     release.set()
                 with self.assertRaisesRegex(RuntimeError, "offline"):
                     pending.result(timeout=3)
-            self.assertEqual(self.store.reconnect_profiles(), [slow, fast])
+            self.assertEqual(self.store.reconnect_profiles(), [{**profile, "backendInstalled": True} for profile in (slow, fast)])
 
     def test_cancel_restore_before_a_delayed_worker_becomes_available(self) -> None:
         profile = self.store.save({"host": "nd3"})
@@ -218,6 +219,9 @@ class ProfileTests(unittest.TestCase):
             sample = Path(post("path-example", {})["path"])
             self.assertEqual(sample, root / "examples/path-sites.extxyz")
             self.assertTrue(sample.is_file())
+            water = Path(post("path-example", {"example": "water"})["path"])
+            self.assertEqual(water, root / "examples/aqueous-interface.extxyz")
+            self.assertTrue(water.is_file())
             self.assertFalse(post("guide", {})["seen"])
             self.assertTrue(post("guide", {"dismiss": True})["seen"])
             self.assertTrue(post("guide", {})["seen"])

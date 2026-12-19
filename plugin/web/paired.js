@@ -155,7 +155,7 @@ const StructurePaired = (() => {
 
   async function open(primary, companions) {
     const file=primary.file, bySuffix=suffix=>companions.filter(f=>f.name.toLowerCase().endsWith(suffix));
-    if(/\.xyz$/i.test(file.name) && bySuffix('.cell').length){
+    if(/\.xyz(?:\.gz)?$/i.test(file.name) && bySuffix('.cell').length){
       if(companions.length!==1)throw Error('Select one XYZ and one CP2K CELL');
       return cp2k(file,companions[0]);
     }

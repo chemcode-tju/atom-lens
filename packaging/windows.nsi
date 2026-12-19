@@ -9,7 +9,8 @@ OutFile "${OUTPUT_FILE}"
 InstallDir "$LOCALAPPDATA\Programs\Atom Lens"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
-VIProductVersion "${RELEASE_VERSION}.${BUILD_REVISION}"
+VIProductVersion "${RELEASE_VERSION}.0"
+VIAddVersionKey "ProductVersion" "${RELEASE_VERSION}"
 VIAddVersionKey "ProductName" "Atom Lens"
 VIAddVersionKey "FileDescription" "Atom Lens Windows Setup"
 VIAddVersionKey "FileVersion" "${RELEASE_VERSION}"

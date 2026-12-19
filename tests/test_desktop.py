@@ -168,7 +168,9 @@ class DeploymentTests(unittest.TestCase):
         request = {"bundle": base64.b64encode(payload).decode(), "sha256": hashlib.sha256(payload).hexdigest(), "codex": False}
         with tempfile.TemporaryDirectory() as temporary:
             target = Path(temporary) / "backend"
-            with patch.object(remote_bootstrap, "backend_directory", str(target)), patch.object(remote_bootstrap, "find_codex", return_value=""):
+            with patch.dict(os.environ, CODEX_HOME=str(Path(temporary) / "codex")), \
+                    patch.object(remote_bootstrap, "backend_directory", str(target)), \
+                    patch.object(remote_bootstrap, "find_codex", return_value=""):
                 first = remote_bootstrap.install(request)
                 self.assertIsNone(first["codexInstalled"])
                 self.assertTrue((target / "native/desktop_worker.py").is_file())

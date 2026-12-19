@@ -1,0 +1,129 @@
+"""Verify a shipping desktop installer and run a real trajectory through its own host."""
+from __future__ import annotations
+
+from pathlib import Path
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import urllib.request
+
+from desktop_version import release_metadata, release_version
+
+
+def verify_signature(app: Path) -> None:
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+
+
+def verify_deployment(app: Path, folder: Path) -> None:
+    """Build and install the SSH payload using only the relocated app's resources."""
+    resources = app / "Contents/Resources"
+    environment = {**os.environ, "CODEX_HOME": str(folder / "deployment codex home"),
+                   "PATH": "/usr/bin:/bin", "PYTHONDONTWRITEBYTECODE": "1"}
+    probe = f"""
+import base64, hashlib, sys
+from pathlib import Path
+sys.path.insert(0, {str(resources / 'native')!r})
+from desktop_backend import RPCClient, runtime_bundle
+import remote_bootstrap
+payload = runtime_bundle()
+target = Path({str(folder / 'deployment backend')!r})
+remote_bootstrap.backend_directory = str(target)
+request = {{'bundle': base64.b64encode(payload).decode(), 'sha256': hashlib.sha256(payload).hexdigest(), 'codex': False}}
+for _ in range(2):
+    result = remote_bootstrap.install(request)
+    assert result['version'] and not result['codexInstalled'], result
+assert (target / 'LICENSE').read_bytes() == Path({str(resources / 'LICENSE')!r}).read_bytes()
+client = RPCClient([sys.executable, '-B', '-u', str(target / 'native/desktop_worker.py')])
+try:
+    client.call('initialize')
+    opened = client.call('tools/call', {{'name': 'open_structure_path', 'arguments': {{'path': str(target / 'examples/water.xyz')}}}})
+    frames = client.call('tools/call', {{'name': 'read_trajectory_frames', 'arguments': {{'token': opened['structuredContent']['file']['token'], 'frameLimit': 2}}}})
+    assert frames['structuredContent']['frameCount'] == 2, frames
+finally:
+    client.close()
+assert not Path({environment['CODEX_HOME']!r}).exists()
+print('Relocated app deployment payload: license, fresh install, reinstall and two-frame worker passed.')
+"""
+    subprocess.run([str(resources / "python/bin/python3"), "-I", "-B", "-c", probe],
+                   env=environment, cwd=folder, check=True, timeout=90)
+
+
+def verify_host(resources: Path, python: Path, environment: dict[str, str]) -> str:
+    """Open the bundled viewer and read both frames using the same RPC as the app."""
+    home = Path(environment["CODEX_HOME"])
+    host = subprocess.Popen([str(python), "-I", "-B", "-u", str(resources / "native/desktop_host.py")],
+                            env=environment, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                            text=True)
+    try:
+        address = host.stdout.readline().strip()
+        assert address.startswith("http://127.0.0.1:"), host.stderr.read() if host.poll() is not None else address
+        def desktop_request(route: str, payload: dict) -> dict:
+            request = urllib.request.Request(address + route, data=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json", "X-Atom-Lens": "desktop"})
+            with urllib.request.urlopen(request, timeout=30) as response:
+                return json.load(response)
+        state = desktop_request("state", {})
+        with urllib.request.urlopen(address + "widget", timeout=30) as response:
+            desktop_widget = response.read().decode("utf-8")
+        opened = desktop_request("rpc", {"session": state["session"], "method": "tools/call", "params": {
+            "name": "open_structure_path", "arguments": {"path": str(resources / "examples/water.xyz")}}})
+        frames = desktop_request("rpc", {"session": state["session"], "method": "tools/call", "params": {
+            "name": "read_trajectory_frames", "arguments": {"token": opened["structuredContent"]["file"]["token"], "frameLimit": 2}}})
+        assert frames["structuredContent"]["frameCount"] == 2
+        assert not home.exists(), "Standalone viewer must not install or configure Codex"
+    finally:
+        host.stdin.close()
+        host.wait(timeout=15)
+        host.stdout.close()
+        host.stderr.close()
+    print("Standalone host opened two frames without creating Codex configuration.")
+    return desktop_widget
+
+
+def verify_install(resources: Path, target: str, folder: Path) -> None:
+    """Require the packaged version, runtime and examples to match the selected release."""
+    metadata = json.loads((resources / "desktop-release.json").read_text(encoding="utf-8"))
+    if metadata != release_metadata(target) or metadata["preview"] is not None or metadata["build"] != 0:
+        raise ValueError(f"Unexpected {target} installer metadata: {metadata}")
+    python = resources / ("python/python.exe" if target == "Windows-x64" else "python/bin/python3")
+    environment = {**os.environ, "CODEX_HOME": str(folder / "codex home"),
+                   "LOCALAPPDATA": str(folder / "local"), "HOME": str(folder), "USERPROFILE": str(folder),
+                   "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
+    environment.pop("PYTHONHOME", None)
+    environment.pop("PYTHONPATH", None)
+    verify_host(resources, python, environment)
+    print(f"Verified Atom Lens {metadata['version']} on {target}.")
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parents[1]
+    with tempfile.TemporaryDirectory(prefix="atom lens verification ") as directory:
+        folder = Path(directory)
+        if sys.platform == "darwin":
+            sys.path.insert(0, str(root / "native"))
+            from desktop_updates import stage_mac_app
+
+            image = root / f"dist/macos-arm64/Atom-Lens-{release_version}-macOS-arm64.dmg"
+            app = folder / "Atom Lens.app"
+            subprocess.run(["hdiutil", "verify", str(image)], check=True, timeout=120)
+            stage_mac_app(image, app, {"version": release_version, "build": 0})
+            verify_install(app / "Contents/Resources", "macOS-arm64", folder)
+            verify_deployment(app, folder)
+            verify_signature(app)
+        elif sys.platform == "win32":
+            app = Path(os.environ["ATOM_LENS_TEST_INSTALL"]) / "app"
+            shell = app / "resources/app"
+            manifest = json.loads((shell / "package.json").read_text(encoding="utf-8"))
+            if manifest["version"] != release_version or not (app / "AtomLens.exe").is_file():
+                raise ValueError("Windows app is missing or has the wrong version.")
+            for script in ("main.cjs", "preload.cjs", "structure-save.cjs"):
+                subprocess.run(["node", "--check", str(shell / script)], check=True)
+            verify_install(app / "resources/atom-lens", "Windows-x64", folder)
+        else:
+            raise SystemExit("Run the installer check on a Mac or Windows host.")
+
+
+if __name__ == "__main__":
+    main()

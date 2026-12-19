@@ -3,9 +3,7 @@ from __future__ import annotations
 
 # Configuration
 target_architecture = "arm64"
-release_version = "0.0.3"
-preview_revision = None
-build_revision = 11
+mac_bundle_revision = 13
 python_download_url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.11.18%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz"
 python_sha256 = "f3e1cd83a7f1d70e58b0d69102c18bd6867d2f973068dc5cbfd5822e445c66df"
 signing_identity = "-"
@@ -23,6 +21,8 @@ import sys
 import tarfile
 import tempfile
 import urllib.request
+
+from desktop_version import preview_revision, release_metadata, release_version
 
 
 def run(command: list[str]) -> None:
@@ -100,17 +100,16 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
     native = resources / "native"
     native.mkdir()
     for filename in ("install_helper.py", "connection.py", "broker.py", "desktop_host.py", "desktop_backend.py",
-                     "desktop_worker.py", "desktop_profiles.py", "desktop_updates.py", "remote_bootstrap.py", "desktop.html"):
+                     "desktop_worker.py", "desktop_profiles.py", "desktop_updates.py", "update_sync.py", "remote_bootstrap.py", "desktop.html"):
         shutil.copy2(root / "native" / filename, native / filename)
-    (resources / "desktop-release.json").write_text(json.dumps({
-        "version": release_version, "target": f"macOS-{target_architecture}", "preview": preview_revision,
-        "build": build_revision,
-    }) + "\n", encoding="utf-8")
+    metadata = release_metadata(f"macOS-{target_architecture}")
+    (resources / "desktop-release.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
     (resources / "examples").mkdir()
-    for sample in ("water.xyz", "path-sites.extxyz"):
+    for sample in ("water.xyz", "path-sites.extxyz", "aqueous-interface.extxyz"):
         shutil.copy2(root / "examples" / sample, resources / "examples" / sample)
     run(["xcrun", "clang", "-arch", target_architecture, "-mmacosx-version-min=12.0", "-fobjc-arc", "-fblocks",
          str(root / "native/Desktop.m"), str(root / "native/Installer.m"), str(root / "native/PlaybackPanel.m"),
+         str(root / "native/StructureSave.m"),
          "-o", str(contents / "MacOS/AtomLens"),
          "-framework", "Cocoa", "-framework", "WebKit"])
     compile_program(root / "native/SnapshotSaver.m", native / "SnapshotSaver", "UniformTypeIdentifiers")
@@ -119,13 +118,14 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
     info = {"CFBundleName": "Atom Lens", "CFBundleDisplayName": "Atom Lens",
             "CFBundleIdentifier": "org.atom-lens.installer", "CFBundleExecutable": "AtomLens",
             "CFBundlePackageType": "APPL", "CFBundleShortVersionString": release_version,
-            "CFBundleVersion": str(preview_revision if preview_revision is not None else build_revision),
+            "CFBundleVersion": str(preview_revision if preview_revision is not None else mac_bundle_revision),
             "CFBundleIconFile": "AtomLens",
             "LSMinimumSystemVersion": "12.0", "NSHighResolutionCapable": True,
             "NSAppTransportSecurity": {"NSAllowsLocalNetworking": True},
             "CFBundleDocumentTypes": [{"CFBundleTypeName": "Atomic structures", "CFBundleTypeRole": "Viewer",
                 "LSHandlerRank": "Alternate", "CFBundleTypeExtensions": [
                     "xyz", "extxyz", "traj", "vasp", "gro", "lammpstrj", "dump", "trr", "xtc", "cif",
+                    "xyz.gz", "extxyz.gz", "lammpstrj.gz", "dump.gz",
                     "mmcif", "pdb", "svtraj", "chg", "chgcar", "chgdiff", "parchg", "locpot", "elfcar"]}]}
     if preview_revision is not None:
         info["AtomLensPreviewRevision"] = preview_revision

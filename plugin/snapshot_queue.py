@@ -1,66 +1,148 @@
-"""SSH stdio queue: no TCP listener; native helper acknowledges each save."""
+"""One authenticated SSH stdio channel per Mac. No network listener or shared inbox."""
+from __future__ import annotations
+
 # Configuration
 poll_interval = 2
-request_lifetime = 600
+protocol = 2
 
 from pathlib import Path
 import fcntl
 import json
-import re
+import os
+import secrets
 import select
+import stat
 import sys
-import time
 import threading
+import time
 
-from local_export import export_folder
+from local_export import (device_models, export_folder, private_directory, read_private, request_lifetime,
+                          request_name, status_lifetime, valid_hex, write_private)
+
+
+def cleanup(folder: Path, session: str) -> None:
+    """Remove stranded packets after a reconnect, never replay an old dialog."""
+    now = time.time()
+    for entry in folder.iterdir():
+        match = request_name.fullmatch(entry.name)
+        if match is None:
+            if entry.name.startswith(".stage-"):
+                try:
+                    if now - entry.lstat().st_mtime > status_lifetime:
+                        entry.unlink()
+                except FileNotFoundError:
+                    pass
+            continue
+        connection, _, kind = match.groups()
+        try:
+            age = now - entry.lstat().st_mtime
+            if kind == "request" and (session != connection or age > request_lifetime):
+                entry.unlink()
+                write_private(entry.with_suffix(".status"), "expired")
+            elif kind == "status" and age > status_lifetime:
+                entry.unlink()
+        except FileNotFoundError:
+            continue
+
+
+def claim(folder: Path, receiver: str, session: str) -> str | None:
+    def queued_at(path: Path) -> tuple[int, str]:
+        try:
+            return path.lstat().st_mtime_ns, path.name
+        except FileNotFoundError:
+            return 0, path.name
+
+    for path in sorted(folder.glob(f"{session}.*.request"), key=queued_at):
+        match = request_name.fullmatch(path.name)
+        if not match:
+            continue
+        identifier = match[2]
+        status = path.with_suffix(".status")
+        try:
+            if time.time() - path.lstat().st_mtime > request_lifetime:
+                write_private(status, "expired")
+                continue
+            payload = json.loads(read_private(path))
+            if (not isinstance(payload, dict) or payload.get("id") != identifier or payload.get("receiver") != receiver
+                    or payload.get("session") != session or read_private(status, 32) != "pending"):
+                raise ValueError("Mismatched save request")
+        except FileNotFoundError:
+            continue
+        except (ValueError, OSError):
+            write_private(status, "error")
+            continue
+        finally:
+            path.unlink(missing_ok=True)
+        write_private(status, "choosing")
+        payload.update(kind="snapshot", protocol=2)
+        print(json.dumps(payload), flush=True)
+        return identifier
+    return None
+
+
+def serve(folder: Path, identity: dict) -> None:
+    receiver, session = identity["receiver"], secrets.token_hex(16)
+    online = folder / "online.json"
+    stop = threading.Event()
+
+    def heartbeat() -> None:
+        # SSH backpressure on a large movie must not make this Mac appear offline.
+        while not stop.wait(poll_interval):
+            try:
+                os.utime(online, follow_symlinks=False)
+            except OSError:
+                stop.set()
+
+    cleanup(folder, session)
+    write_private(online, json.dumps({**identity, "session": session}))
+    thread = threading.Thread(target=heartbeat, daemon=True)
+    thread.start()
+    pending = None
+    sweep = time.monotonic()
+    try:
+        print(json.dumps({"kind": "ready", "protocol": 2, "receiver": receiver, "session": session}), flush=True)
+        while not stop.is_set():
+            readable, _, _ = select.select([sys.stdin], [], [], poll_interval)
+            if readable:
+                line = sys.stdin.readline(2048)
+                if not line:
+                    break
+                reply = json.loads(line)
+                if (pending and reply.get("id") == pending and reply.get("receiver") == receiver
+                        and reply.get("session") == session and reply.get("status") in {"saved", "cancelled", "error"}):
+                    write_private(folder / f"{session}.{pending}.status", reply["status"])
+                    pending = None
+            if time.monotonic() - sweep > 60:
+                cleanup(folder, session)
+                sweep = time.monotonic()
+            if pending is None:
+                pending = claim(folder, receiver, session)
+    finally:
+        stop.set()
+        thread.join(timeout=2)
+        online.unlink(missing_ok=True)
+        if pending:
+            write_private(folder / f"{session}.{pending}.status", "error")
+        cleanup(folder, "")
 
 
 def watch() -> None:
-    folder = export_folder()
-    lock = (folder / "helper.lock").open("w")
-    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    for claimed in folder.glob("*.claimed"):
-        state = claimed.with_suffix(".status")
-        if state.exists() and state.read_text() == "choosing":
-            state.write_text("error")
-    # Continue the connection heartbeat even while SSH sends a large export.
-    def heartbeat() -> None:
-        while True:
-            (folder / "helper-heartbeat").touch()
-            time.sleep(poll_interval)
-    threading.Thread(target=heartbeat, daemon=True).start()
-    pending: str | None = None
-    (folder / "helper-heartbeat").touch()
-    print(json.dumps({"kind": "ready"}), flush=True)
-    while True:
-        (folder / "helper-heartbeat").touch()
-        readable, _, _ = select.select([sys.stdin], [], [], poll_interval)
-        if readable:
-            line = sys.stdin.readline(4096)
-            if not line:
-                return
-            reply = json.loads(line)
-            if pending and reply.get("id") == pending and reply.get("status") in {"saved", "cancelled", "error"}:
-                (folder / f"{pending}.status").write_text(reply["status"])
-                pending = None
-        if pending:
-            continue
-        for request in sorted(folder.glob("*.request"), key=lambda path: path.stat().st_mtime):
-            identifier = request.stem
-            if not re.fullmatch(r"[0-9a-f-]{36}", identifier):
-                continue
-            if time.time() - request.stat().st_mtime > request_lifetime:
-                (folder / f"{identifier}.status").write_text("expired")
-                request.unlink()
-                continue
-            # Only one registered Mac helper is expected for this SSH account.
-            request.rename(request.with_suffix(".claimed"))
-            payload = json.loads(request.with_suffix(".json").read_text())
-            payload["kind"] = "snapshot"
-            (folder / f"{identifier}.status").write_text("choosing")
-            pending = identifier
-            print(json.dumps(payload), flush=True)
-            break
+    """Require a v2 handshake. Old helpers must never take a request from another Mac."""
+    if not select.select([sys.stdin], [], [], 10)[0]:
+        raise SystemExit(42)
+    identity = json.loads(sys.stdin.readline(2048))
+    if (not isinstance(identity, dict) or set(identity) != {"protocol", "receiver", "model", "pairHash"}
+            or identity["protocol"] != 2 or not valid_hex(identity["receiver"], 64)
+            or not valid_hex(identity["pairHash"], 64) or identity["model"] not in device_models):
+        raise SystemExit(42)
+    folder = private_directory(export_folder(create=True) / identity["receiver"], create=True)
+    fd = os.open(folder / "receiver.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd, "r+b") as lock:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 1:
+            raise ValueError("Invalid receiver lock")
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        serve(folder, identity)
 
 
 def main() -> None:
