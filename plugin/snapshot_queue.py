@@ -80,8 +80,44 @@ def claim(folder: Path, receiver: str, session: str) -> str | None:
     return None
 
 
-def serve(folder: Path, identity: dict) -> None:
+def read_stdin_line(fd: int, inbox: bytearray, timeout: float, limit: int = 2048) -> str | None:
+    """Read one UTF-8 line directly from stdin fd so select() never misses buffered lines."""
+    def take_line() -> str | None:
+        newline = inbox.find(b"\n")
+        if newline < 0:
+            return None
+        if newline + 1 > limit:
+            raise ValueError("Oversized stdin message")
+        raw = bytes(inbox[:newline + 1])
+        del inbox[:newline + 1]
+        return raw.decode("utf-8")
+
+    ready = take_line()
+    if ready is not None:
+        return ready
+    deadline = time.monotonic() + timeout
+    while True:
+        remaining = max(0.0, deadline - time.monotonic())
+        readable, _, _ = select.select([fd], [], [], remaining)
+        if not readable:
+            return ""
+        chunk = os.read(fd, 4096)
+        if not chunk:
+            return None
+        inbox.extend(chunk)
+        ready = take_line()
+        if ready is not None:
+            return ready
+        if len(inbox) > limit:
+            raise ValueError("Oversized stdin message")
+        if time.monotonic() >= deadline:
+            return ""
+
+
+def serve(folder: Path, identity: dict, inbox: bytearray | None = None) -> None:
     receiver, session = identity["receiver"], secrets.token_hex(16)
+    fd = sys.stdin.fileno()
+    inbox = bytearray() if inbox is None else inbox
     online = folder / "online.json"
     stop = threading.Event()
 
@@ -102,16 +138,22 @@ def serve(folder: Path, identity: dict) -> None:
     try:
         print(json.dumps({"kind": "ready", "protocol": 2, "receiver": receiver, "session": session}), flush=True)
         while not stop.is_set():
-            readable, _, _ = select.select([sys.stdin], [], [], poll_interval)
-            if readable:
-                line = sys.stdin.readline(2048)
-                if not line:
-                    break
+            line = read_stdin_line(fd, inbox, poll_interval, 2048)
+            if line is None:
+                break
+            eof = False
+            while line:
                 reply = json.loads(line)
                 if (pending and reply.get("id") == pending and reply.get("receiver") == receiver
                         and reply.get("session") == session and reply.get("status") in {"saved", "cancelled", "error"}):
                     write_private(folder / f"{session}.{pending}.status", reply["status"])
                     pending = None
+                line = read_stdin_line(fd, inbox, 0.0, 2048)
+                if line is None:
+                    eof = True
+                    break
+            if eof:
+                break
             if time.monotonic() - sweep > 60:
                 cleanup(folder, session)
                 sweep = time.monotonic()
@@ -128,21 +170,24 @@ def serve(folder: Path, identity: dict) -> None:
 
 def watch() -> None:
     """Require a v2 handshake. Old helpers must never take a request from another Mac."""
-    if not select.select([sys.stdin], [], [], 10)[0]:
+    fd = sys.stdin.fileno()
+    inbox = bytearray()
+    handshake = read_stdin_line(fd, inbox, 10.0, 2048)
+    if not handshake:
         raise SystemExit(42)
-    identity = json.loads(sys.stdin.readline(2048))
+    identity = json.loads(handshake)
     if (not isinstance(identity, dict) or set(identity) != {"protocol", "receiver", "model", "pairHash"}
             or identity["protocol"] != 2 or not valid_hex(identity["receiver"], 64)
             or not valid_hex(identity["pairHash"], 64) or identity["model"] not in device_models):
         raise SystemExit(42)
     folder = private_directory(export_folder(create=True) / identity["receiver"], create=True)
-    fd = os.open(folder / "receiver.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-    with os.fdopen(fd, "r+b") as lock:
-        info = os.fstat(fd)
+    fd_lock = os.open(folder / "receiver.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    with os.fdopen(fd_lock, "r+b") as lock:
+        info = os.fstat(fd_lock)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_nlink != 1:
             raise ValueError("Invalid receiver lock")
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        serve(folder, identity)
+        serve(folder, identity, inbox)
 
 
 def main() -> None:
