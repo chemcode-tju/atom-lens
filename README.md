@@ -13,8 +13,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-arm64.dmg"><strong>Download for Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-x64-Setup.exe"><strong>Download for Windows · x64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-arm64.dmg"><strong>Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-x86_64.dmg"><strong>Mac · Intel</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-x64-Setup.exe"><strong>Windows · x64</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-arm64-Setup.exe"><strong>Windows · ARM64</strong></a>
 </p>
 <p align="center">
   <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.5">v0.0.5 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
@@ -88,8 +90,8 @@ Both installers include the runtime for basic viewing. Open [water.xyz](examples
 
 | Platform | Installation |
 | --- | --- |
-| macOS 12+ · Apple Silicon | Open the DMG and drag **Atom Lens** into **Applications**. The app uses an ad-hoc signature and has no Apple notarization. |
-| Windows 10/11 · x64 | Run the unsigned installer and launch **Atom Lens** from Start. Windows OpenSSH Client is needed only for remote access. |
+| macOS 12+ · Apple Silicon / Intel | Download `macOS-arm64.dmg` (M1–M4) or `macOS-x86_64.dmg` (Intel), open the DMG and drag **Atom Lens** into **Applications**. The app uses an ad-hoc signature and has no Apple notarization. |
+| Windows 10/11 · x64 / ARM64 | Run `Windows-x64-Setup.exe` (standard Intel/AMD PCs) or `Windows-arm64-Setup.exe` (Snapdragon / Apple Silicon Windows VMs) and launch **Atom Lens** from Start. Installers are unsigned. Windows OpenSSH Client is needed only for remote access. |
 
 **Updating**
 

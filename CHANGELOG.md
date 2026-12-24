@@ -4,6 +4,7 @@
 
 ## v0.0.5 桌面版（2026-12-24）
 
+- 新增多架构桌面安装包支持：在原有 Apple Silicon Mac（`macOS-arm64`）与 Windows x64（`Windows-x64`）基础上，新增 Intel Mac（`macOS-x86_64`）与 Windows ARM64（`Windows-arm64`）原生安装包及应用内按芯片架构匹配更新，GitHub Actions 云端自动完成 4 架构构建与实机校验。
 - 升级应用内检查更新体验：启动后静默检查 GitHub Releases 并在工具栏和「检查更新…」菜单项显示红点提醒；点击「立即更新」直接在更新弹窗内显示实时下载进度条、已下载体积、速率与取消按钮，校验完成后自动重启安装，无需跳转浏览器。
 - 内置零依赖 LAMMPS `data` 与晶体 `CIF` 解析器，Windows、macOS 和远端 Linux 服务器无需安装 ASE 即可直接打开绝大多数 `.data`/`.lmp` 和 `.cif` 结构；仅遇到 `hybrid` 样式或未展开的非 P1 空间群 CIF 时回退 ASE。
 - GROMACS 目录发现支持按主机环境自动降级：未检测到 `gmx` 时优先用同目录 `.gro`（或同名 `.pdb`）打开 XTC/TRR，未检测到 `MDAnalysis` 时直接以纯 GRO 打开；新增 `TRR + GRO` 支持，并扩展 `gmx_mpi` 与常见 conda/miniforge 环境自动扫描及桌面友好报错提示。

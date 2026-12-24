@@ -1,17 +1,31 @@
-"""Cross-build the standalone Windows x64 setup with NSIS and pinned runtimes."""
+"""Build standalone Windows x64 or ARM64 installers with NSIS and pinned runtimes."""
 from __future__ import annotations
 
 # Configuration
 electron_version = "45.4.1"
-electron_sha256 = "2ba6223afa9121f42831fefe92c434334907540165294fc56697449d12e7cfe9"
 python_build = "20261026"
 python_version = "3.11.18"
-python_sha256 = "67215a7bf1643e33d01b17ee3f1e91a8b0b39163746855ee02594bf0608f68b4"
+architectures = {
+    "x64": {
+        "electron_arch": "x64",
+        "electron_sha256": "2ba6223afa9121f42831fefe92c434334907540165294fc56697449d12e7cfe9",
+        "python_triple": "x86_64-pc-windows-msvc",
+        "python_sha256": "67215a7bf1643e33d01b17ee3f1e91a8b0b39163746855ee02594bf0608f68b4",
+    },
+    "arm64": {
+        "electron_arch": "arm64",
+        "electron_sha256": "5ad2f09093cba71ad7dc8ddb2ef7261978c9130aa07e492556efe802f6ca74e9",
+        "python_triple": "aarch64-pc-windows-msvc",
+        "python_sha256": "fd1a672de25934236a53d149dd512b2694d6f9bc82e90a58aeea6d9549298922",
+    },
+}
 
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -45,7 +59,13 @@ def download(path: Path, url: str, expected: str) -> Path:
         temporary.unlink(missing_ok=True)
 
 
-def populate_application(root: Path, app: Path, python_archive: Path) -> None:
+def default_arch() -> str:
+    if sys.platform == "win32" and platform.machine().lower() in {"arm64", "aarch64"}:
+        return "arm64"
+    return "x64"
+
+
+def populate_application(root: Path, app: Path, python_archive: Path, arch: str) -> None:
     resources = app / "resources"
     viewer = resources / "atom-lens"
     viewer.mkdir(parents=True)
@@ -72,39 +92,46 @@ def populate_application(root: Path, app: Path, python_archive: Path) -> None:
     shutil.copy2(root / "native/windows/AtomLens.ico", viewer)
     manifest = {"name": "atom-lens", "productName": "Atom Lens", "version": release_version, "main": "main.cjs"}
     (shell / "package.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    metadata = release_metadata("Windows-x64")
+    metadata = release_metadata(f"Windows-{arch}")
     (viewer / "desktop-release.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
     edition = f" Preview {preview_revision}" if preview_revision is not None else ""
     (viewer / "RUNTIME-NOTICE.txt").write_text(
-        f"Atom Lens {release_version}{edition} for Windows\n"
-        f"Electron {electron_version}. See LICENSE and LICENSES.chromium.html in the app directory.\n"
-        f"Python {python_version} (Astral python-build-standalone {python_build}). "
+        f"Atom Lens {release_version}{edition} for Windows ({arch})\n"
+        f"Electron {electron_version} (win32-{arch}). See LICENSE and LICENSES.chromium.html in the app directory.\n"
+        f"Python {python_version} (Astral python-build-standalone {python_build}, {architectures[arch]['python_triple']}). "
         "See the notices in the python directory.\n"
         "Atom Lens: MIT (LICENSE). Third-party viewer licenses are in plugin/web/vendor.\n",
         encoding="utf-8")
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Build the standalone Windows Atom Lens setup.")
+    parser.add_argument("--arch", choices=sorted(architectures), default=default_arch(),
+                        help="Target Windows CPU architecture (x64 or arm64).")
+    args = parser.parse_args()
+    arch = args.arch
+    spec = architectures[arch]
+
     compiler = shutil.which("makensis")
     if not compiler:
         raise SystemExit("Install NSIS 3 and make makensis available on PATH.")
     root = Path(__file__).resolve().parents[1]
-    output = root / "dist/windows-x64"
+    output = root / f"dist/windows-{arch}"
     cache = root / "dist/build-cache"
     output.mkdir(parents=True, exist_ok=True)
     cache.mkdir(parents=True, exist_ok=True)
 
-    electron_name = f"electron-v{electron_version}-win32-x64.zip"
+    electron_name = f"electron-v{electron_version}-win32-{spec['electron_arch']}.zip"
     electron = download(cache / electron_name,
                         f"https://github.com/electron/electron/releases/download/v{electron_version}/{electron_name}",
-                        electron_sha256)
-    python_name = f"cpython-{python_version}%2B{python_build}-x86_64-pc-windows-msvc-install_only_stripped.tar.gz"
-    python = download(cache / f"python-windows-x64-{python_build}.tar.gz",
+                        spec["electron_sha256"])
+    python_name = f"cpython-{python_version}%2B{python_build}-{spec['python_triple']}-install_only_stripped.tar.gz"
+    python = download(cache / f"python-windows-{arch}-{python_build}.tar.gz",
                       f"https://github.com/astral-sh/python-build-standalone/releases/download/{python_build}/{python_name}",
-                      python_sha256)
+                      spec["python_sha256"])
 
     edition = f"-preview-{preview_revision}" if preview_revision is not None else ""
-    name = f"Atom-Lens-{release_version}-Windows-x64{edition}-Setup.exe"
+    name = f"Atom-Lens-{release_version}-Windows-{arch}{edition}-Setup.exe"
     with tempfile.TemporaryDirectory(prefix="atomlens-windows-") as temporary:
         staging = Path(temporary)
         app = staging / "app"
@@ -112,12 +139,13 @@ def main() -> None:
             bundle.extractall(app)
         (app / "electron.exe").rename(app / "AtomLens.exe")
         (app / "resources/default_app.asar").unlink()
-        populate_application(root, app, python)
+        populate_application(root, app, python, arch)
         switch = "/" if sys.platform == "win32" else "-"
         installer = staging / name
         # NSIS on Windows needs native separators in recursive wildcards.
         icon = app / "resources/atom-lens/AtomLens.ico"
         subprocess.run([compiler, f"{switch}INPUTCHARSET", "UTF8",
+                        f"{switch}DTARGET_ARCH={arch}",
                         f"{switch}DAPP_FILES={app / '*'}", f"{switch}DAPP_ICON={icon}",
                         f"{switch}DOUTPUT_FILE={installer}", f"{switch}DRELEASE_VERSION={release_version}",
                         str(root / "packaging/windows.nsi")],

@@ -13,8 +13,10 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-arm64.dmg"><strong>下载 Mac 版 · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-x64-Setup.exe"><strong>下载 Windows 版 · x64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-arm64.dmg"><strong>Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-x86_64.dmg"><strong>Mac · Intel</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-x64-Setup.exe"><strong>Windows · x64</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-arm64-Setup.exe"><strong>Windows · ARM64</strong></a>
 </p>
 <p align="center">
   <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.5">v0.0.5 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
@@ -88,8 +90,8 @@
 
 | 平台 | 安装方法 |
 | --- | --- |
-| macOS 12+ · Apple Silicon | 打开 DMG，将 **Atom Lens** 拖入「应用程序」。Mac 版采用本地 ad-hoc 签名，尚未通过 Apple 公证。 |
-| Windows 10/11 · x64 | 运行安装程序，从开始菜单打开。安装包尚未做代码签名。仅连接远程服务器时需要 Windows OpenSSH 客户端。 |
+| macOS 12+ · Apple Silicon / Intel | M 系列芯片选 `macOS-arm64.dmg`，Intel 芯片选 `macOS-x86_64.dmg`。打开 DMG，将 **Atom Lens** 拖入「应用程序」。Mac 版采用本地 ad-hoc 签名，尚未通过 Apple 公证。 |
+| Windows 10/11 · x64 / ARM64 | 常见 Intel/AMD 电脑选 `Windows-x64-Setup.exe`，骁龙本或 Mac ARM 虚拟机选 `Windows-arm64-Setup.exe`。运行安装程序，从开始菜单打开（安装包尚未做代码签名）。仅连接远程服务器时需要 Windows OpenSSH 客户端。 |
 
 **更新应用**
 

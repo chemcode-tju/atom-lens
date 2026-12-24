@@ -2,13 +2,23 @@
 from __future__ import annotations
 
 # Configuration
-target_architecture = "arm64"
 mac_bundle_revision = 14
-python_download_url = "https://github.com/astral-sh/python-build-standalone/releases/download/20261026/cpython-3.11.18%2B20261026-aarch64-apple-darwin-install_only_stripped.tar.gz"
-python_sha256 = "f3e1cd83a7f1d70e58b0d69102c18bd6867d2f973068dc5cbfd5822e445c66df"
+python_build = "20261026"
+python_version = "3.11.18"
 signing_identity = "-"
+architectures = {
+    "arm64": {
+        "python_url": f"https://github.com/astral-sh/python-build-standalone/releases/download/{python_build}/cpython-{python_version}%2B{python_build}-aarch64-apple-darwin-install_only_stripped.tar.gz",
+        "python_sha256": "f3e1cd83a7f1d70e58b0d69102c18bd6867d2f973068dc5cbfd5822e445c66df",
+    },
+    "x86_64": {
+        "python_url": f"https://github.com/astral-sh/python-build-standalone/releases/download/{python_build}/cpython-{python_version}%2B{python_build}-x86_64-apple-darwin-install_only_stripped.tar.gz",
+        "python_sha256": "d38edc2df25e7e7f886c802bf2fa552422b097c509dbdcbae828827470356095",
+    },
+}
 
 from pathlib import Path
+import argparse
 import hashlib
 import json
 import os
@@ -29,19 +39,20 @@ def run(command: list[str]) -> None:
     subprocess.run(command, check=True)
 
 
-def runtime_archive(cache: Path) -> Path:
+def runtime_archive(cache: Path, arch: str) -> Path:
     """Download the pinned official archive and verify it before extraction."""
-    archive = cache / f"python-macos-{target_architecture}.tar.gz"
+    spec = architectures[arch]
+    archive = cache / f"python-macos-{arch}-{python_build}.tar.gz"
     if not archive.exists():
         pending = archive.with_suffix(".download")
-        with urllib.request.urlopen(python_download_url, timeout=120) as source, pending.open("wb") as output:
+        with urllib.request.urlopen(spec["python_url"], timeout=120) as source, pending.open("wb") as output:
             shutil.copyfileobj(source, output)
         pending.rename(archive)
     with archive.open("rb") as stream:
         digest = hashlib.sha256()
         for chunk in iter(lambda: stream.read(1048576), b""):
             digest.update(chunk)
-    if digest.hexdigest() != python_sha256:
+    if digest.hexdigest() != spec["python_sha256"]:
         raise ValueError(f"Python archive checksum mismatch; remove and download again: {archive}")
     return archive
 
@@ -76,15 +87,16 @@ def create_icon(image: Path, small_image: Path, contents: Path, staging: Path) -
     run(["iconutil", "-c", "icns", str(iconset), "-o", str(contents / "Resources/AtomLens.icns")])
 
 
-def compile_program(source: Path, destination: Path, extra_framework: str = "") -> None:
-    command = ["xcrun", "clang", "-arch", target_architecture, "-mmacosx-version-min=12.0",
+def compile_program(source: Path, destination: Path, arch: str, extra_framework: str = "") -> None:
+    command = ["xcrun", "clang", "-arch", arch, "-mmacosx-version-min=12.0",
                "-fobjc-arc", "-fblocks", str(source), "-o", str(destination), "-framework", "Cocoa"]
     if extra_framework:
         command.extend(["-framework", extra_framework])
     run(command)
 
 
-def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
+def populate_app(root: Path, app: Path, archive: Path, staging: Path, arch: str) -> None:
+    spec = architectures[arch]
     contents = app / "Contents"
     resources = contents / "Resources"
     (contents / "MacOS").mkdir(parents=True)
@@ -102,18 +114,18 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
     for filename in ("install_helper.py", "connection.py", "broker.py", "desktop_host.py", "desktop_backend.py",
                      "desktop_worker.py", "desktop_profiles.py", "desktop_updates.py", "update_sync.py", "remote_bootstrap.py", "desktop.html"):
         shutil.copy2(root / "native" / filename, native / filename)
-    metadata = release_metadata(f"macOS-{target_architecture}")
+    metadata = release_metadata(f"macOS-{arch}")
     (resources / "desktop-release.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
     (resources / "examples").mkdir()
     for sample in ("water.xyz", "path-sites.extxyz", "aqueous-interface.extxyz"):
         shutil.copy2(root / "examples" / sample, resources / "examples" / sample)
-    run(["xcrun", "clang", "-arch", target_architecture, "-mmacosx-version-min=12.0", "-fobjc-arc", "-fblocks",
+    run(["xcrun", "clang", "-arch", arch, "-mmacosx-version-min=12.0", "-fobjc-arc", "-fblocks",
          str(root / "native/Desktop.m"), str(root / "native/Installer.m"), str(root / "native/PlaybackPanel.m"),
          str(root / "native/StructureSave.m"),
          "-o", str(contents / "MacOS/AtomLens"),
          "-framework", "Cocoa", "-framework", "WebKit"])
-    compile_program(root / "native/SnapshotSaver.m", native / "SnapshotSaver", "UniformTypeIdentifiers")
-    compile_program(root / "native/MacUpdater.m", native / "MacUpdater")
+    compile_program(root / "native/SnapshotSaver.m", native / "SnapshotSaver", arch, "UniformTypeIdentifiers")
+    compile_program(root / "native/MacUpdater.m", native / "MacUpdater", arch)
     create_icon(root / "design/app-icon.png", root / "design/app-icon-small.png", contents, staging)
     info = {"CFBundleName": "Atom Lens", "CFBundleDisplayName": "Atom Lens",
             "CFBundleIdentifier": "org.atom-lens.installer", "CFBundleExecutable": "AtomLens",
@@ -132,9 +144,9 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
     (contents / "Info.plist").write_bytes(plistlib.dumps(info))
     edition = f" Preview {preview_revision}" if preview_revision is not None else ""
     (resources / "RUNTIME-NOTICE.txt").write_text(
-        f"Atom Lens {release_version}{edition}\n"
-        f"Python runtime: python-build-standalone (Astral)\n{python_download_url}\n"
-        f"SHA256: {python_sha256}\nAll bundled Python licenses are retained under python/.\n"
+        f"Atom Lens {release_version}{edition} (macOS-{arch})\n"
+        f"Python runtime: python-build-standalone (Astral)\n{spec['python_url']}\n"
+        f"SHA256: {spec['python_sha256']}\nAll bundled Python licenses are retained under python/.\n"
         "Atom Lens: MIT (LICENSE). 3Dmol: plugin/web/vendor/LICENSE-3Dmol.txt.\n"
         "Mol* XTC decoder: MIT (plugin/web/vendor/LICENSE-Molstar.txt).\n",
         encoding="utf-8")
@@ -147,20 +159,25 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path) -> None:
 
 
 def main() -> None:
-    if platform.system() != "Darwin" or platform.machine() != target_architecture:
-        raise SystemExit("Build this package on a Mac matching the configured runtime architecture.")
+    parser = argparse.ArgumentParser(description="Build the standalone macOS Atom Lens DMG.")
+    parser.add_argument("--arch", choices=sorted(architectures), default=platform.machine(),
+                        help="Target macOS CPU architecture (defaults to the host Mac architecture).")
+    args = parser.parse_args()
+    arch = args.arch
+    if platform.system() != "Darwin" or platform.machine() != arch:
+        raise SystemExit(f"Build macOS-{arch} on a matching Mac host (current: {platform.system()} {platform.machine()}).")
     root = Path(__file__).resolve().parents[1]
-    output = root / "dist" / f"macos-{target_architecture}"
+    output = root / "dist" / f"macos-{arch}"
     output.mkdir(parents=True, exist_ok=True)
     cache = root / "dist/build-cache"
     cache.mkdir(parents=True, exist_ok=True)
-    archive = runtime_archive(cache)
+    archive = runtime_archive(cache, arch)
     with tempfile.TemporaryDirectory(prefix="atomlens-build-", dir=output) as temporary:
         staging = Path(temporary)
         image_root = staging / "image"
         image_root.mkdir()
         app = image_root / "Atom Lens.app"
-        populate_app(root, app, archive, staging)
+        populate_app(root, app, archive, staging, arch)
         (image_root / "Applications").symlink_to("/Applications")
         (image_root / "安装说明.txt").write_text(
             "1. 将 Atom Lens 拖到 Applications。\n2. 从 Applications 打开 Atom Lens。\n"
@@ -170,7 +187,7 @@ def main() -> None:
             "此安装包使用 ad-hoc 签名，尚未经过 Apple 公证。\n",
             encoding="utf-8")
         edition = f"-preview-{preview_revision}" if preview_revision is not None else ""
-        dmg_name = f"Atom-Lens-{release_version}-macOS-{target_architecture}{edition}.dmg"
+        dmg_name = f"Atom-Lens-{release_version}-macOS-{arch}{edition}.dmg"
         dmg = staging / dmg_name
         run(["hdiutil", "create", "-volname", "Atom Lens", "-srcfolder", str(image_root),
              "-format", "UDZO", "-ov", str(dmg)])

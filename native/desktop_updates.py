@@ -40,9 +40,17 @@ def version_key(value: object) -> tuple[int, int, int] | None:
     return int(major), int(minor), int(patch)
 
 
+supported_targets = {
+    "macOS-arm64": r"\.dmg",
+    "macOS-x86_64": r"\.dmg",
+    "Windows-x64": r"-Setup\.exe",
+    "Windows-arm64": r"-Setup\.exe",
+}
+
+
 def find_update(releases: list, current: tuple[int, int, int], target: str, current_build: int = 0) -> dict[str, Any] | None:
     """Search public release tags, excluding drafts, prereleases and other installers."""
-    suffix = {"macOS-arm64": r"\.dmg", "Windows-x64": r"-Setup\.exe"}[target]
+    suffix = supported_targets[target]
     best = None
     for release in releases:
         if not isinstance(release, dict) or release.get("draft") or release.get("prerelease"):
@@ -79,6 +87,7 @@ def find_update(releases: list, current: tuple[int, int, int], target: str, curr
                 raw_body = release.get("body")
                 notes = raw_body.strip()[:1800] if isinstance(raw_body, str) and raw_body.strip() else ""
                 best = (rank, {"version": version, "filename": name, "url": url, "build": build,
+                               "target": target,
                                "sha256": sha256[1] if verified else None, "size": size if verified else None,
                                "notes": notes})
     return best[1] if best else None
@@ -147,7 +156,8 @@ def stage_mac_app(installer: Path, candidate: Path, offer: dict[str, Any]) -> No
     metadata = json.loads((contents / "Resources/desktop-release.json").read_text(encoding="utf-8"))
     if (info.get("CFBundleIdentifier") != "org.atom-lens.installer" or
             version_key(info.get("CFBundleShortVersionString")) != version_key(offer["version"]) or
-            metadata.get("build", 0) != offer["build"]):
+            metadata.get("build", 0) != offer["build"] or
+            (offer.get("target") and metadata.get("target") != offer["target"])):
         raise ValueError("安装包校验失败")
     subprocess.run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(candidate)],
                    check=True, timeout=90, capture_output=True)
@@ -210,7 +220,7 @@ class DesktopUpdates:
                 version, target = build["version"], build["target"]
                 revision = build.get("build", 0)
                 current = version_key(version)
-                if (current is None or target not in {"macOS-arm64", "Windows-x64"} or
+                if (current is None or target not in supported_targets or
                         type(revision) is not int or revision < 0):
                     raise ValueError("Invalid desktop release metadata")
             except (OSError, ValueError, TypeError, KeyError) as error:

@@ -9,10 +9,18 @@ OutFile "${OUTPUT_FILE}"
 InstallDir "$LOCALAPPDATA\Programs\Atom Lens"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+!ifndef TARGET_ARCH
+!define TARGET_ARCH "x64"
+!endif
+
 VIProductVersion "${RELEASE_VERSION}.0"
 VIAddVersionKey "ProductVersion" "${RELEASE_VERSION}"
 VIAddVersionKey "ProductName" "Atom Lens"
+!if "${TARGET_ARCH}" == "arm64"
+VIAddVersionKey "FileDescription" "Atom Lens Windows ARM64 Setup"
+!else
 VIAddVersionKey "FileDescription" "Atom Lens Windows Setup"
+!endif
 VIAddVersionKey "FileVersion" "${RELEASE_VERSION}"
 VIAddVersionKey "LegalCopyright" "Atom Lens contributors (MIT)"
 
@@ -30,6 +38,8 @@ VIAddVersionKey "LegalCopyright" "Atom Lens contributors (MIT)"
 
 LangString WrongSystem ${LANG_ENGLISH} "Atom Lens requires Windows 10 or 11 (64-bit)."
 LangString WrongSystem ${LANG_SIMPCHINESE} "Atom Lens 需要 64 位 Windows 10 或 Windows 11。"
+LangString WrongSystemArm64 ${LANG_ENGLISH} "Atom Lens (ARM64) requires ARM64 Windows 10 or 11. On standard Intel/AMD PCs, use the Windows-x64 installer."
+LangString WrongSystemArm64 ${LANG_SIMPCHINESE} "Atom Lens（ARM64 版）需要 ARM64 架构的 Windows 10 或 Windows 11。普通 Intel/AMD 电脑请改用 Windows-x64 安装包。"
 LangString AppInUse ${LANG_ENGLISH} "Close Atom Lens and try again."
 LangString AppInUse ${LANG_SIMPCHINESE} "请关闭 Atom Lens 后重试。"
 LangString ExistingFolder ${LANG_ENGLISH} "The Atom Lens directory is already in use by another application."
@@ -40,11 +50,19 @@ LangString CopyFailed ${LANG_SIMPCHINESE} "Atom Lens 安装失败。请检查磁
 Var UpdateParent
 
 Function .onInit
+!if "${TARGET_ARCH}" == "arm64"
+  ${IfNot} ${IsNativeARM64}
+  ${OrIfNot} ${AtLeastWin10}
+    MessageBox MB_ICONSTOP "$(WrongSystemArm64)"
+    Abort
+  ${EndIf}
+!else
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastWin10}
     MessageBox MB_ICONSTOP "$(WrongSystem)"
     Abort
   ${EndIf}
+!endif
   System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\AtomLensSetup") p.r2 ?e'
   Pop $3
   ${If} $2 == 0

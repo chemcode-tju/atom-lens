@@ -1,12 +1,11 @@
 """Verify a relocated Mac bundle and real Codex registration in temporary folders."""
 from __future__ import annotations
 
-# Configuration
-target_architecture = "arm64"
-
 from pathlib import Path
+import argparse
 import json
 import os
+import platform
 import shutil
 import subprocess
 import tempfile
@@ -63,8 +62,12 @@ print('Relocated runtime: SSL/ctypes/fcntl, shared viewer, two frames and helper
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Verify a relocated macOS Atom Lens bundle.")
+    parser.add_argument("--arch", choices=("arm64", "x86_64"), default=platform.machine(),
+                        help="Target macOS CPU architecture (defaults to the host Mac architecture).")
+    args = parser.parse_args()
     root = Path(__file__).resolve().parents[1]
-    source = root / "dist" / f"macos-{target_architecture}" / "Atom Lens.app"
+    source = root / "dist" / f"macos-{args.arch}" / "Atom Lens.app"
     verify_signature(source)
     with tempfile.TemporaryDirectory(prefix="atom lens relocation ") as directory:
         folder = Path(directory)

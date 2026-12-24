@@ -8,11 +8,11 @@ Release 下载 DMG → 拖动 **Atom Lens** 到 **Applications** → 直接打�
 
 这是独立结构查看器，同时提供可选的 Codex 插件安装。请保留 Applications 中的应用；本地插件使用其内置运行环境。普通晶体 CIF、特定 GROMACS 拓扑和动画编码仍属于可选依赖，见安装说明。
 
-当前构建为 **Apple Silicon / macOS 12+**，不声称已经验证 Intel Mac。App 可通过 SSH 上传 Linux 后端，服务器需已有 Python 3.9+；远程 Codex 插件为可选安装。
+当前支持 **Apple Silicon (`macOS-arm64`)** 与 **Intel (`macOS-x86_64`)** 双架构（macOS 12+），均通过 GitHub Actions 云端在对应芯片构建机上原生编译并校验。App 可通过 SSH 上传 Linux 后端，服务器需已有 Python 3.9+；远程 Codex 插件为可选安装。
 
 ## 构建
 
-维护者需在 Apple Silicon Mac 上准备 Python、Command Line Tools，以及已经渲染好的 `design/app-icon.png`：
+维护者可在对应芯片的 Mac 上准备 Python、Command Line Tools，以及已经渲染好的 `design/app-icon.png`（默认按本机架构构建，也可用 `--arch arm64|x86_64` 显式指定）：
 
 ```sh
 python3 design/render_icons.py
@@ -20,7 +20,7 @@ python3 packaging/build_macos.py
 python3 packaging/verify_macos.py
 ```
 
-构建结果位于 `dist/macos-arm64/`，包括应用、DMG 和 SHA256 校验文件。安装包名使用公开 `release_version`，预览构建附加预览修订号。图标修改时需要本机 Inkscape。图标源图、暗色版本和小尺寸加重版本由同一脚本生成，16/32 pt ICNS 图层采用加重版本。`dist/` 已忽略，不应把运行环境二进制提交到源码仓库。
+构建结果位于 `dist/macos-<arch>/`，包括应用、DMG 和 SHA256 校验文件。安装包名使用公开 `release_version`，预览构建附加预览修订号。图标修改时需要本机 Inkscape。图标源图、暗色版本和小尺寸加重版本由同一脚本生成，16/32 pt ICNS 图层采用加重版本。`dist/` 已忽略，不应把运行环境二进制提交到源码仓库。
 
 公开版本使用 [双平台发布流程](development.md#桌面版发布)。每次正式更新递增版本号，安装包保留原始文件名和空白的 GitHub 资产标签。旧版更新器会把空标签解析为修订号 0，因此应用内的 `desktop-release.json` 也写入 0。macOS 的 `CFBundleVersion` 单独递增，仅用于系统识别应用。
 

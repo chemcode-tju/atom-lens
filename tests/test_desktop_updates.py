@@ -28,7 +28,13 @@ def release(version: str, *installers: str, **attributes: bool) -> dict:
 
 class UpdateTests(unittest.TestCase):
     def test_plain_release_upgrades_numbered_installs_without_offering_itself_again(self) -> None:
-        for target, suffix in (("macOS-arm64", ".dmg"), ("Windows-x64", "-Setup.exe")):
+        targets = (
+            ("macOS-arm64", ".dmg"),
+            ("macOS-x86_64", ".dmg"),
+            ("Windows-x64", "-Setup.exe"),
+            ("Windows-arm64", "-Setup.exe"),
+        )
+        for target, suffix in targets:
             with self.subTest(target=target):
                 filename = f"Atom-Lens-{release_version}-{target}{suffix}"
                 published = release(release_version, filename)
@@ -36,22 +42,27 @@ class UpdateTests(unittest.TestCase):
                 metadata = release_metadata(target)
                 offer = find_update([published], (0, 0, 3), target, 12)
                 self.assertEqual(offer["filename"], filename)
+                self.assertEqual(offer["target"], target)
                 self.assertEqual(offer["sha256"], "a" * 64)
                 self.assertEqual(offer["build"], metadata["build"])
                 self.assertIsNone(find_update([published], version_key(metadata["version"]), target, metadata["build"]))
 
     def test_newest_compatible_public_release_and_numeric_order(self) -> None:
         releases = [
-            release("0.10.0", "Atom-Lens-0.10.0-macOS-arm64.dmg"),
+            release("0.10.0", "Atom-Lens-0.10.0-macOS-arm64.dmg", "Atom-Lens-0.10.0-macOS-x86_64.dmg"),
             release("0.9.0", "Atom-Lens-0.9.0-macOS-arm64.dmg"),
-            release("0.11.0", "Atom-Lens-0.11.0-Windows-x64-preview-2-Setup.exe"),
+            release("0.11.0", "Atom-Lens-0.11.0-Windows-x64-preview-2-Setup.exe", "Atom-Lens-0.11.0-Windows-arm64-Setup.exe"),
             release("0.12.0", "Atom-Lens-0.12.0-macOS-arm64.dmg", prerelease=True),
             release("0.13.0", "Atom-Lens-0.13.0-macOS-arm64.dmg", draft=True),
             release("0.14.0", "Atom-Lens-0.14.0-macOS-x64.dmg"),
         ]
         self.assertEqual(find_update(releases, (0, 8, 0), "macOS-arm64")["version"], "0.10.0")
+        self.assertEqual(find_update(releases, (0, 8, 0), "macOS-x86_64")["filename"], "Atom-Lens-0.10.0-macOS-x86_64.dmg")
         self.assertEqual(find_update(releases, (0, 8, 0), "Windows-x64")["version"], "0.11.0")
+        self.assertEqual(find_update(releases, (0, 8, 0), "Windows-arm64")["filename"], "Atom-Lens-0.11.0-Windows-arm64-Setup.exe")
         self.assertIsNone(find_update(releases, (0, 10, 0), "macOS-arm64"))
+        self.assertIsNone(find_update(releases, (0, 10, 0), "macOS-x86_64"))
+        self.assertIsNone(find_update(releases, (0, 11, 0), "Windows-arm64"))
         self.assertIsNone(version_key("v0.15.0-rc.1"))
 
     def test_requires_official_installer_and_prefers_stable_asset(self) -> None:
