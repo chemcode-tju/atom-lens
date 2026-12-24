@@ -18,6 +18,9 @@ from update_sync import UpdateSync, installed_release, target_profiles
 
 class UpdateSyncTests(unittest.TestCase):
     def setUp(self) -> None:
+        platform_patch = patch("update_sync.sys.platform", "darwin")
+        platform_patch.start()
+        self.addCleanup(platform_patch.stop)
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.store = ProfileStore(Path(folder.name) / "servers.json")

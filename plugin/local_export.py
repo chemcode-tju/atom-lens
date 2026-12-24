@@ -60,13 +60,18 @@ def write_private(path: Path, text: str) -> None:
 
 
 def read_private(path: Path, limit: int | None = None) -> str:
-    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    with os.fdopen(descriptor, encoding="utf-8") as file:
-        info = os.fstat(file.fileno())
-        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
-                or info.st_mode & 0o077 or (limit is not None and info.st_size > limit)):
-            raise ValueError("无效的保存队列文件")
-        return file.read()
+    for attempt in range(3):
+        descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        with os.fdopen(descriptor, encoding="utf-8") as file:
+            info = os.fstat(file.fileno())
+            if info.st_nlink == 0 and attempt < 2:
+                # write_private() atomically replaced this path between open() and fstat().
+                continue
+            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_nlink != 1
+                    or info.st_mode & 0o077 or (limit is not None and info.st_size > limit)):
+                raise ValueError("无效的保存队列文件")
+            return file.read()
+    raise ValueError("无效的保存队列文件")
 
 
 def receiver_info(folder: Path) -> dict[str, str] | None:
