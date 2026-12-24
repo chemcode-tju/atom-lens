@@ -13,28 +13,26 @@ static NSImage *atomLensStatusIcon(void) {
         CGContextScaleCTM(ctx, rect.size.width / 18.0, rect.size.height / 18.0);
         CGContextSetAllowsAntialiasing(ctx, true);
         CGContextSetShouldAntialias(ctx, true);
-        CGFloat cx = 8.85, cy = 9.0;
-        CGFloat rx = 7.6, ry = 3.05;
-        CGFloat strokeWidth = 1.1;
-        CGFloat nucleusR = 1.55;
-        CGFloat electronR = 1.22;
-        [[NSColor blackColor] setStroke];
-        [[NSColor blackColor] setFill];
-        CGFloat orbitAngles[3] = {0.0, M_PI / 3.0, -M_PI / 3.0};
-        for (int i = 0; i < 3; i++) {
+        CGFloat cx = 9.0, cy = 9.0;
+        CGFloat rx = 7.7, ry = 3.55;
+        [[NSColor colorWithCalibratedWhite:0.0 alpha:0.68] setStroke];
+        CGFloat orbitAngles[2] = {M_PI / 4.0, -M_PI / 4.0};
+        for (int i = 0; i < 2; i++) {
             CGContextSaveGState(ctx);
             CGContextTranslateCTM(ctx, cx, cy);
             CGContextRotateCTM(ctx, orbitAngles[i]);
-            CGContextSetLineWidth(ctx, strokeWidth);
+            CGContextSetLineWidth(ctx, 1.05);
             CGContextStrokeEllipseInRect(ctx, CGRectMake(-rx, -ry, rx * 2.0, ry * 2.0));
             CGContextRestoreGState(ctx);
         }
+        [[NSColor blackColor] setFill];
+        CGFloat nucleusR = 1.85;
         CGContextFillEllipseInRect(ctx, CGRectMake(cx - nucleusR, cy - nucleusR, nucleusR * 2.0, nucleusR * 2.0));
-        CGFloat dotAngles[3] = {0.0, -2.0 * M_PI / 3.0, 2.0 * M_PI / 3.0};
-        for (int i = 0; i < 3; i++) {
-            CGFloat dx = cx + rx * cos(dotAngles[i]);
-            CGFloat dy = cy + rx * sin(dotAngles[i]);
-            CGContextFillEllipseInRect(ctx, CGRectMake(dx - electronR, dy - electronR, electronR * 2.0, electronR * 2.0));
+        CGFloat d = rx * cos(M_PI / 4.0);
+        CGFloat electronR = 1.35;
+        CGPoint dots[2] = {{cx - d, cy - d}, {cx + d, cy - d}};
+        for (int i = 0; i < 2; i++) {
+            CGContextFillEllipseInRect(ctx, CGRectMake(dots[i].x - electronR, dots[i].y - electronR, electronR * 2.0, electronR * 2.0));
         }
         CGContextRestoreGState(ctx);
         return YES;
