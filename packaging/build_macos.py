@@ -30,6 +30,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import urllib.request
 
 from desktop_version import preview_revision, release_metadata, release_version
@@ -158,6 +159,16 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path, arch: str)
     run(["codesign", "--verify", "--deep", "--strict", str(app)])
 
 
+def detach_volume(mount: Path) -> None:
+    """Retry detaching a mounted DMG volume when Spotlight or Finder briefly holds it busy."""
+    for attempt in range(6):
+        result = subprocess.run(["/usr/bin/hdiutil", "detach", str(mount)], capture_output=True, text=True)
+        if result.returncode == 0 or not mount.exists():
+            return
+        time.sleep(2 if attempt < 4 else 3)
+    run(["/usr/bin/hdiutil", "detach", "-force", str(mount)])
+
+
 def create_styled_dmg(root: Path, app: Path, staging: Path, dmg: Path) -> None:
     """Build a Retina-styled UDZO DMG using hdiutil + ds_store/mac_alias (CI-safe, no Finder AppleScript)."""
     try:
@@ -239,9 +250,10 @@ def create_styled_dmg(root: Path, app: Path, staging: Path, dmg: Path) -> None:
 
         shutil.rmtree(mount / ".Trashes", ignore_errors=True)
         shutil.rmtree(mount / ".fseventsd", ignore_errors=True)
+        shutil.rmtree(mount / ".Spotlight-V100", ignore_errors=True)
         run(["/bin/sync"])
     finally:
-        run(["/usr/bin/hdiutil", "detach", str(mount)])
+        detach_volume(mount)
 
     run(["/usr/bin/hdiutil", "convert", str(rw_dmg), "-format", "UDZO",
          "-imagekey", "zlib-level=9", "-ov", "-o", str(dmg)])
