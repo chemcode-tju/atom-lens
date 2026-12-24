@@ -4,6 +4,46 @@
 
 static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
 
+static NSImage *atomLensStatusIcon(void) {
+    NSImage *image = [NSImage imageWithSize:NSMakeSize(18, 18) flipped:YES drawingHandler:^BOOL(NSRect rect) {
+        CGContextRef ctx = NSGraphicsContext.currentContext.CGContext;
+        if (!ctx) return NO;
+        CGContextSaveGState(ctx);
+        CGContextTranslateCTM(ctx, rect.origin.x, rect.origin.y);
+        CGContextScaleCTM(ctx, rect.size.width / 18.0, rect.size.height / 18.0);
+        CGContextSetAllowsAntialiasing(ctx, true);
+        CGContextSetShouldAntialias(ctx, true);
+        CGFloat cx = 8.85, cy = 9.0;
+        CGFloat rx = 7.6, ry = 3.05;
+        CGFloat strokeWidth = 1.1;
+        CGFloat nucleusR = 1.55;
+        CGFloat electronR = 1.22;
+        [[NSColor blackColor] setStroke];
+        [[NSColor blackColor] setFill];
+        CGFloat orbitAngles[3] = {0.0, M_PI / 3.0, -M_PI / 3.0};
+        for (int i = 0; i < 3; i++) {
+            CGContextSaveGState(ctx);
+            CGContextTranslateCTM(ctx, cx, cy);
+            CGContextRotateCTM(ctx, orbitAngles[i]);
+            CGContextSetLineWidth(ctx, strokeWidth);
+            CGContextStrokeEllipseInRect(ctx, CGRectMake(-rx, -ry, rx * 2.0, ry * 2.0));
+            CGContextRestoreGState(ctx);
+        }
+        CGContextFillEllipseInRect(ctx, CGRectMake(cx - nucleusR, cy - nucleusR, nucleusR * 2.0, nucleusR * 2.0));
+        CGFloat dotAngles[3] = {0.0, -2.0 * M_PI / 3.0, 2.0 * M_PI / 3.0};
+        for (int i = 0; i < 3; i++) {
+            CGFloat dx = cx + rx * cos(dotAngles[i]);
+            CGFloat dy = cy + rx * sin(dotAngles[i]);
+            CGContextFillEllipseInRect(ctx, CGRectMake(dx - electronR, dy - electronR, electronR * 2.0, electronR * 2.0));
+        }
+        CGContextRestoreGState(ctx);
+        return YES;
+    }];
+    image.template = YES;
+    image.accessibilityDescription = @"Atom Lens 保存助手";
+    return image;
+}
+
 @interface SnapshotSaver : NSObject <NSApplicationDelegate, NSMenuDelegate>
 @property NSStatusItem *statusItem;
 @property NSTask *connection;
@@ -68,9 +108,7 @@ static NSString *const AtomLensBundleIdentifier = @"org.atom-lens.installer";
 - (void)applicationDidFinishLaunching:(NSNotification *)notification {
     [NSApp setActivationPolicy:NSApplicationActivationPolicyAccessory];
     self.statusItem = [NSStatusBar.systemStatusBar statusItemWithLength:NSSquareStatusItemLength];
-    NSImage *icon = [NSImage imageWithSystemSymbolName:@"camera" accessibilityDescription:@"Atom Lens 保存助手"];
-    icon.template = YES;
-    self.statusItem.button.image = icon;
+    self.statusItem.button.image = atomLensStatusIcon();
     self.statusItem.button.imagePosition = NSImageOnly;
     self.statusItem.button.accessibilityLabel = @"Atom Lens 保存助手";
 

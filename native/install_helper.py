@@ -15,6 +15,32 @@ import subprocess
 import sys
 
 
+def install_app_icon(root: Path, resources: Path, staging: Path) -> bool:
+    bundled = root.parent / "AtomLens.icns"
+    if bundled.is_file():
+        shutil.copy2(bundled, resources / "AtomLens.icns")
+        return True
+    large = root.parent / "design/app-icon.png"
+    small = root.parent / "design/app-icon-small.png"
+    if not large.is_file():
+        return False
+    iconset = staging / "AtomLens.iconset"
+    iconset.mkdir()
+    try:
+        for size in (16, 32, 128, 256, 512):
+            for scale in (1, 2):
+                suffix = "@2x" if scale == 2 else ""
+                source = small if size <= 32 and small.is_file() else large
+                subprocess.run(["/usr/bin/sips", "-z", str(size * scale), str(size * scale), str(source),
+                                "--out", str(iconset / f"icon_{size}x{size}{suffix}.png")],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        subprocess.run(["/usr/bin/iconutil", "-c", "icns", str(iconset), "-o", str(resources / "AtomLens.icns")],
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True)
+        return True
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
 def main() -> None:
     if platform.system() != "Darwin":
         raise SystemExit("保存助手只安装在 Mac 上；服务器只需运行 python3 install.py。")
@@ -50,7 +76,9 @@ def main() -> None:
             subprocess.run(["/usr/bin/xcrun", "clang", "-fobjc-arc", "-fblocks", str(root / "SnapshotSaver.m"), "-o", str(executable), "-framework", "Cocoa", "-framework", "UniformTypeIdentifiers"], check=True)
         info = {"CFBundleName": "Atom Lens Helper", "CFBundleDisplayName": "Atom Lens Helper",
                 "CFBundleIdentifier": label, "CFBundleExecutable": executable.name,
-                "CFBundlePackageType": "APPL", "CFBundleVersion": "10", "LSUIElement": True}
+                "CFBundlePackageType": "APPL", "CFBundleVersion": "11", "LSUIElement": True}
+        if install_app_icon(root, resources, Path(staging)):
+            info["CFBundleIconFile"] = "AtomLens"
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(staged)], check=True)
         agent.parent.mkdir(parents=True, exist_ok=True)
@@ -85,7 +113,7 @@ def main() -> None:
             legacy_agent.unlink(missing_ok=True)
         if legacy_app.is_dir() and not legacy_app.is_symlink():
             shutil.rmtree(legacy_app, ignore_errors=True)
-    print(f"Installed helper: {app}\nLogin agent: {agent}\n菜单栏相机图标 → 远程保存")
+    print(f"Installed helper: {app}\nLogin agent: {agent}\n菜单栏 Atom Lens 图标 → 远程保存")
 
 
 if __name__ == "__main__":

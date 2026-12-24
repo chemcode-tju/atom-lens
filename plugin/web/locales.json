@@ -313,6 +313,7 @@
   "配对": "Pair",
   "更换本机": "Change pairing",
   "菜单栏相机 → 复制本机配对码": "Menu bar camera → Copy pairing code",
+  "菜单栏 Atom Lens 图标 → 复制本机配对码": "Menu bar Atom Lens icon → Copy pairing code",
   "本机助手离线，请确认连接后刷新。": "This Mac is offline. Check the helper and refresh.",
   "已配对此 Mac": "Paired this Mac.",
   "仅在当前窗口记住此 Mac": "Paired for this window only.",

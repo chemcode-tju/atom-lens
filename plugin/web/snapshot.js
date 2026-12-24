@@ -188,7 +188,7 @@ const SaveTargets = (() => {
     const hint=box.querySelector('.mac-hint');
     hint.textContent=host.receiverError||(outdated?'当前插件仍在使用旧版，请在更新后的新会话中保存到 Mac。':
       !local?(!target&&!state.busy?'目标 Mac 已离线或重新连接，请刷新并重新选择':'仅本次发送，下次仍保存到本机。'):
-      pairing?'菜单栏相机 → 复制本机配对码':!target&&!state.busy?'本机助手离线，请确认连接后刷新。':'');
+      pairing?'菜单栏 Atom Lens 图标 → 复制本机配对码':!target&&!state.busy?'本机助手离线，请确认连接后刷新。':'');
     hint.hidden=!hint.textContent;
     if(!pairing)box.querySelector('input').value='';
     if(prefix==='snapshot')syncSnapshotButton();
