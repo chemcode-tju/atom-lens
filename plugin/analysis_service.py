@@ -12,6 +12,9 @@ import json
 import os
 import shutil
 import subprocess
+import sys
+
+hidden_console = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 from cp2k_cell import attach_cell
 from md_import import import_selected
@@ -58,6 +61,12 @@ def node_runtime() -> str:
     node = shutil.which(configured or "node")
     if not node and not configured and os.name == "posix":
         node = shutil.which("node", path="/opt/homebrew/bin:/usr/local/bin")
+    if not node and not configured and sys.platform == "win32":
+        candidates = (
+            Path(os.environ.get("ProgramFiles") or r"C:\Program Files") / "nodejs/node.exe",
+            Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local") / "Programs/nodejs/node.exe",
+        )
+        node = next((str(path) for path in candidates if path.is_file()), None)
     if not node:
         raise ValueError("Direct analysis needs Node.js 18.13+. Set STRUCTURE_VIEWER_NODE or open a viewer session.")
     return node
@@ -68,7 +77,8 @@ def process_query(job: dict[str, Any], paths: StructurePaths) -> dict[str, Any]:
     node = node_runtime()
     worker = Path(__file__).resolve().with_name("analysis_worker.cjs")
     with subprocess.Popen([node, str(worker)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                          stderr=subprocess.PIPE, text=True, encoding="utf-8") as process:
+                          stderr=subprocess.PIPE, text=True, encoding="utf-8",
+                          creationflags=hidden_console) as process:
         assert process.stdin and process.stdout and process.stderr
         watchdog = Timer(job_timeout_seconds, process.kill)
         watchdog.daemon = True

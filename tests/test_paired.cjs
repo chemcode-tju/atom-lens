@@ -67,5 +67,13 @@ function trrFrame(step,width,{coords=true,n=1}={}){
     assert.equal(opened.store.count,1);assert.equal(opened.store.complete,true);
     assert.equal((await opened.store.get(0)).frame.atoms[0].x,10);
   }
+  const gro=new File(['water\n1\n    1SOL     OW    1   0.100   0.200   0.300\n   2.0   3.0   4.0\n'],'conf.gro');
+  const trrGro=await open([gro,trr(trrFrame(3,4))]);
+  const groFrame=(await trrGro.store.get(0)).frame;
+  assert.equal(groFrame.atoms[0].elem,'O');
+  assert.equal(groFrame.atoms[0].residue,'SOL');
+  assert.equal(groFrame.atoms[0].x,30);
+  assert.deepEqual(groFrame.pbc,[true,true,true]);
+  assert.equal(groFrame.info.source_format,'GROMACS TRR + GRO');
   console.log('Paired imports: step alignment, missing/duplicate CELL rows, mixed TRR precision, frame skipping, PBC and invalid data passed.');
 })().catch(e=>{console.error(e);process.exitCode=1});

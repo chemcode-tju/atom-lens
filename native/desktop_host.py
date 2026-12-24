@@ -87,6 +87,8 @@ class DesktopHost(ThreadingHTTPServer):
         return {"restoredConnection": result} if result else {}
 
     def server_close(self) -> None:
+        if hasattr(self, "updates"):
+            self.updates.cleanup()
         if hasattr(self, "shared"):
             self.shared.close()
         self.sessions.close()
@@ -237,6 +239,16 @@ class DesktopHandler(BaseHTTPRequestHandler):
                     raise ValueError("正在同步插件与后端，请稍候")
                 self.server.updates.install()
                 result = {}
+            elif route == "update-install-start":
+                if self.server.sync.status()["running"]:
+                    raise ValueError("正在同步插件与后端，请稍候")
+                result = self.server.updates.start_install()
+            elif route == "update-install-status":
+                result = self.server.updates.install_status()
+            elif route == "update-install-cancel":
+                result = self.server.updates.cancel_install()
+            elif route == "update-install-apply":
+                result = self.server.updates.apply_install()
             elif route == "local-codex":
                 installed = codex_plugin_installed(find_codex())
                 result = {"installed": installed, "needsLink": bool(installed and plugin_needs_link(root))}

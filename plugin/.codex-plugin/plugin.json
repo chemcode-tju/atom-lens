@@ -1,6 +1,6 @@
 {
   "name": "structure-viewer",
-  "version": "0.13.6",
+  "version": "0.13.7",
   "description": "Open, analyze and render atomic structures in Codex. Map custom properties, plot trajectories and control explicitly shared Atom Lens tabs.",
   "author": {
     "name": "liyang-tju"

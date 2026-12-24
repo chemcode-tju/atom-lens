@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.4/Atom-Lens-0.0.4-macOS-arm64.dmg"><strong>下载 Mac 版 · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.4/Atom-Lens-0.0.4-Windows-x64-Setup.exe"><strong>下载 Windows 版 · x64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-arm64.dmg"><strong>下载 Mac 版 · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-x64-Setup.exe"><strong>下载 Windows 版 · x64</strong></a>
 </p>
 <p align="center">
-  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.4">v0.0.4 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
+  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.5">v0.0.5 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
 </p>
 
 <picture>
@@ -35,7 +35,14 @@
 - **查看蛋白质。** 打开 PDB 或 mmCIF，单独查看某条链，在卡通、丝带、Cα 主链与原子视图之间切换，逐帧比较多个构象。[查看蛋白质示例](docs/desktop.md#查看蛋白质)
 - **导出图像和动画。** 选择[光影](docs/desktop.md#原子光影)、晶胞边框颜色和线宽，导出透明 PNG、JPEG 或 PDF。安装 FFmpeg 后可把指定帧段导出为 GIF、MOV 或 MP4。
 
-### v0.0.4 新功能
+### v0.0.5 新功能
+
+- **应用内更新红点与下载进度条**。有新版本时在工具栏和菜单显示红点，点击 **立即更新** 在框内实时下载、校验并重启升级，无需跳回浏览器。
+- **内置零依赖读取 LAMMPS `data` 与晶体 `CIF`**。Windows、macOS 和远端 Linux 无需安装 ASE，即可直接打开常见 LAMMPS `data` 与带对称操作的晶体 `CIF`。
+- **GROMACS 自动降级与 `TRR + GRO`**。目标主机无 `gmx`/`MDAnalysis` 时自动改用同目录 `.gro` 打开轨迹（含 `TRR + GRO`），不再被 `.tpr`/`.top` 报错拦停。
+- **Windows 细节修复**。修复 SSH 反斜杠 `Include` 路径解析、隐藏外部工具命令行闪窗，并补齐 Windows FFmpeg 与 conda 探测。
+
+### v0.0.4 亮点
 
 - 直接打开本地或远程的 **gzip 压缩轨迹**。先看首帧，文件所在主机在内存中建立索引，无需额外保存解压副本。
 - 点 **＋** 继续在当前主机打开，右键选择其他主机。把标签拖到另一个标签中央即可对比，拖到标签之间可排序。[文件与分屏](docs/desktop.md#文件与分屏)
@@ -86,7 +93,7 @@
 
 **更新应用**
 
-选择 **打开与连接 → 检查更新… → 安装并重启**。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.4 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
+选择 **打开与连接 → 检查更新… → 立即更新**（有新版时会出现红点提醒）。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.5 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
 <summary><strong>连接 Linux 服务器</strong></summary>
@@ -119,9 +126,9 @@ python3 install.py
 
 | 格式／功能 | 额外依赖 |
 | --- | --- |
-| XYZ / extxyz、VASP（`POSCAR` / `CONTCAR` / `XDATCAR`）、ASE `.traj`、LAMMPS 文本 `dump`（含 `data` / input / `log`）、GROMACS `.gro` 与 `.xtc`、CP2K `.xyz` + `.cell` | 无（内置） |
+| XYZ / extxyz、VASP（`POSCAR` / `CONTCAR` / `XDATCAR`）、ASE `.traj`、LAMMPS 文本 `dump` 与单独 `data`、标准晶体 `CIF`、GROMACS `.gro`、`XTC + GRO` 与 `TRR + GRO`、CP2K `.xyz` + `.cell` | 无（内置） |
 | PDB 和含笛卡尔坐标的 mmCIF（`.pdb`、`.cif`、`.mmcif`，每个模型最多 100 万条原子记录） | 无（内置） |
-| 晶体 CIF、单独的 LAMMPS `data` | `ase` |
+| 未附带对称操作表的非 P1 晶体 CIF、LAMMPS `hybrid` data | `ase` |
 | `.lammpstrj.gz`、`.dump.gz`、`.xyz.gz`、`.extxyz.gz` | 内置，SSH 连接需同时更新文件所在主机的后端 |
 | GROMACS `GRO + TOP/ITP`（或 `XTC + GRO + TOP`） | `MDAnalysis`（标准力场另需 GROMACS 库或 `GMXLIB`） |
 | GROMACS `TRR + TPR` / `XTC + TPR` | `GROMACS`（需兼容生成该 TPR 的版本） |

@@ -26,6 +26,16 @@ def settings_path() -> Path:
     return Path.home() / "Library/Application Support/Structure Viewer/connection.json"
 
 
+def split_ssh_values(text: str) -> list[str]:
+    """Split OpenSSH config values without treating backslashes as escapes."""
+    values: list[str] = []
+    for match in re.finditer(r'#.*|"([^"]*)"|(\S+)', text):
+        if match.group(0).startswith("#"):
+            break
+        values.append(match.group(1) if match.group(1) is not None else match.group(2))
+    return values
+
+
 def host_aliases(config: Path) -> list[str]:
     """Suggest literal Host aliases. OpenSSH itself resolves the selected host."""
     aliases: set[str] = set()
@@ -37,24 +47,24 @@ def host_aliases(config: Path) -> list[str]:
             return
         visited.add(path)
         for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
-            if not re.match(r"^\s*(Host|Include)(?:\s|=)", line, re.IGNORECASE):
+            match = re.match(r"^\s*(Host|Include)(?:\s*=\s*|\s+)(.*)$", line, re.IGNORECASE)
+            if not match:
                 continue
-            tokens = shlex.split(line, comments=True)
-            if not tokens:
+            directive = match.group(1).lower()
+            values = split_ssh_values(match.group(2))
+            if not values:
                 continue
-            directive, _, value = tokens[0].partition("=")
-            values = ([value] if value else []) + tokens[1:]
-            if values[:1] == ["="]:
-                values.pop(0)
-            if directive.lower() == "host":
+            if directive == "host":
                 aliases.update(item for item in values if re.fullmatch(r"[\w.][\w.-]*", item))
-            if directive.lower() == "include":
+            if directive == "include":
                 for item in values:
+                    if not item:
+                        continue
                     pattern = Path(item).expanduser()
                     if not pattern.is_absolute():
                         pattern = Path.home() / ".ssh" / pattern
-                    for match in sorted(glob.glob(str(pattern))):
-                        read(Path(match))
+                    for match_path in sorted(glob.glob(str(pattern))):
+                        read(Path(match_path))
     read(config)
     return sorted(aliases)
 

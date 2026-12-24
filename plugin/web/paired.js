@@ -80,8 +80,10 @@ const StructurePaired = (() => {
   // Standard big-endian XDR TRR (GMX_trn_file). Headers index coordinate
   // frames without transferring velocity/force arrays or later coordinates.
   class TrrSource {
-    constructor(file, topology){
-      this.pbc=topology.pbc;this.file=file;this.atoms=topology.atoms;this.symbols=topology.atoms.map(element);this.frames=[];this.offset=0;this.complete=false;
+    constructor(file, topology, sourceFormat = 'GROMACS TRR + TPR'){
+      this.pbc=topology.pbc ?? null;this.file=file;this.atoms=topology.atoms;
+      this.symbols=topology.symbols || topology.atoms.map(element);
+      this.sourceFormat=sourceFormat;this.frames=[];this.offset=0;this.complete=false;
       this.block=null;
     }
     get count(){return this.frames.length;}
@@ -136,9 +138,11 @@ const StructurePaired = (() => {
         return value;
       };
       const lattice=Array.from({length:box/width},(_,i)=>number(i*width));
-      if(this.pbc.some(Boolean) && !lattice.some(x=>x!==0))throw Error('Periodic TRR frame is missing its cell');
+      const hasCell=lattice.some(x=>x!==0);
+      if(this.pbc?.some(Boolean) && !hasCell)throw Error('Periodic TRR frame is missing its cell');
+      const pbc=this.pbc || (hasCell?[true,true,true]:[false,false,false]);
       const atoms=this.atoms.map((atom,i)=>({...atom,id:i+1,elem:this.symbols[i],position:[0,1,2].map(j=>number(coords-start+(3*i+j)*width))}));
-      const info={source_format:'GROMACS TRR + TPR',step};
+      const info={source_format:this.sourceFormat,step};
       if(Number.isFinite(time))info.time=time;
       const extra=[];
       for(const [name,size,offset,unit] of [['velocity',velocity,vectors,'nm/ps'],['forces',force,vectors+velocity,'kJ/(mol nm)']]){
@@ -149,7 +153,7 @@ const StructurePaired = (() => {
           return width===4?data.getFloat32(p):data.getFloat64(p);
         }});
       }
-      return StructureParser.serializeFrame(atoms,lattice.length?[lattice.slice(0,3),lattice.slice(3,6),lattice.slice(6,9)]:null,this.pbc,info,extra);
+      return StructureParser.serializeFrame(atoms,hasCell?[lattice.slice(0,3),lattice.slice(3,6),lattice.slice(6,9)]:null,pbc,info,extra);
     }
   }
 
@@ -165,15 +169,8 @@ const StructurePaired = (() => {
       const {atoms}=await topology(tops[0],includes);
       return gro(file,atoms.map(a=>({...a,symbol:element(a)})));
     }
-    if(primary.format==='trr'){
-      if(companions.length!==1 || !bySuffix('.tpr').length)throw Error('Select one TRR and its matching TPR');
-      const source=new TrrSource(file,await topology(companions[0],[]));
-      while(!source.complete&&!source.count)await source.advance(1);
-      if(!source.count)throw Error('No coordinate frames in TRR');
-      return storeFor(source,'TRR + TPR · 二进制轨迹需与拓扑原子顺序一致');
-    }
-    if(primary.format==='xtc'){
-      let symbols,particleMetadata,pdbTemplate,pbc=null,note='XTC + TPR';
+    async function readBinaryTopology(label) {
+      let symbols,particleMetadata,pdbTemplate,pbc=null,note=`${label} + TPR`,sourceFormat=`GROMACS ${label} + TPR`;
       if(companions.length===1&&bySuffix('.tpr').length){
         const meta=await topology(companions[0],[]);symbols=meta.atoms.map(element);pbc=meta.pbc;particleMetadata=meta.atoms;
       }else if(companions.length===1&&bySuffix('.pdb').length){
@@ -183,7 +180,7 @@ const StructurePaired = (() => {
           pdbTemplate=(await pdb.store.get(0)).frame;
           particleMetadata=pdbTemplate.atoms;
           symbols=particleMetadata.map(a=>a.elem);
-          note='XTC + PDB';
+          note=`${label} + PDB`;sourceFormat=`GROMACS ${label} + PDB`;
         }finally{pdb.store.dispose();}
       }else if(bySuffix('.gro').length===1&&companions.every(f=>/\.(gro|top|itp)$/i.test(f.name))&&bySuffix('.top').length<=1&&(!bySuffix('.itp').length||bySuffix('.top').length)){
         const companion=bySuffix('.gro')[0];
@@ -193,13 +190,25 @@ const StructurePaired = (() => {
         const text=StructureMD.parseGro(await groSource.raw(0),atoms?.map(atom=>({...atom,symbol:element(atom)})));
         particleMetadata=new StructureParser.StructureDocument('preview.extxyz',text).frame(0).atoms;
         symbols=particleMetadata.map(atom=>atom.elem);
-        note=atoms?'XTC + GRO + TOP':'XTC + GRO · 元素按 GRO 原子名识别';
-      }else throw Error('请选择 XTC 和对应的 TPR、GRO 或 PDB。');
-      const source=new StructureXtc.Source(file,symbols,pbc,particleMetadata);
-      source.pdbTemplate=pdbTemplate;
+        note=atoms?`${label} + GRO + TOP`:`${label} + GRO · 元素按 GRO 原子名识别`;
+        sourceFormat=atoms?`GROMACS ${label} + GRO + TOP`:`GROMACS ${label} + GRO`;
+      }else throw Error(`请选择 ${label} 和对应的 TPR、GRO 或 PDB。`);
+      return {symbols,particleMetadata,pdbTemplate,pbc,note,sourceFormat};
+    }
+    if(primary.format==='trr'){
+      const topo=await readBinaryTopology('TRR');
+      const source=new TrrSource(file,{atoms:topo.particleMetadata,symbols:topo.symbols,pbc:topo.pbc},topo.sourceFormat);
+      while(!source.complete&&!source.count)await source.advance(1);
+      if(!source.count)throw Error('No coordinate frames in TRR');
+      return storeFor(source,topo.note+' · 二进制轨迹需与拓扑原子顺序一致');
+    }
+    if(primary.format==='xtc'){
+      const topo=await readBinaryTopology('XTC');
+      const source=new StructureXtc.Source(file,topo.symbols,topo.pbc,topo.particleMetadata);
+      source.pdbTemplate=topo.pdbTemplate;
       await source.advance(1);
       if(!source.count)throw Error('No complete coordinate frames in XTC');
-      return storeFor(source,note+' · 二进制轨迹需与拓扑原子顺序一致');
+      return storeFor(source,topo.note+' · 二进制轨迹需与拓扑原子顺序一致');
     }
     return null;
   }

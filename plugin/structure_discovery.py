@@ -23,6 +23,7 @@ import tempfile
 import threading
 
 from file_snapshot import binary_read_flags
+import gmx_topology
 from gzip_trajectory import GzipError, gzip_extensions, gzip_prefix, trajectory_suffix
 from path_access import StructurePaths, is_vasp_grid
 
@@ -293,25 +294,43 @@ def companion_suffix(primary: Path, fmt: str) -> str | None:
     return suffix
 
 
-def paired_options(primary: Path, fmt: str, siblings: list[Path]) -> list[list[Path]]:
-    suffix = companion_suffix(primary, fmt)
-    if not suffix:
-        return [[]]
-    candidates = [path for path in siblings if path.suffix.lower() == suffix]
-    if not candidates and fmt == "GROMACS XTC":
-        candidates = [path for path in siblings if path.suffix.lower() == ".gro"]
-    if not candidates and fmt == "GROMACS XTC":
-        # Only pair a PDB automatically when it has the same stem. Arbitrary
-        # snapshots can have the correct count yet a different atom order.
-        candidates = [item for item in siblings if item.suffix.lower() == ".pdb" and item.stem == primary.stem]
+def _match_stem(primary: Path, candidates: list[Path]) -> list[Path]:
     base = Path(primary.stem).stem if primary.name.lower().endswith(gzip_extensions) else primary.stem
     stem = re.sub(r"-pos-\d+$", "", base)
     matching = [path for path in candidates if path.stem == base or re.sub(r"-\d+$", "", path.stem) == stem]
-    candidates = matching or candidates
-    if not candidates and fmt in {"GROMACS TRR", "GROMACS XTC"}:
-        needed = "TPR、GRO 或同名 PDB" if fmt == "GROMACS XTC" else "TPR"
-        raise ValueError(f"找到 {fmt} 轨迹，但缺少 {needed} 拓扑；请放在同一目录，或在高级选项中指定。")
-    return [[path] for path in candidates] or [[]]
+    return matching or candidates
+
+
+def paired_options(primary: Path, fmt: str, siblings: list[Path]) -> tuple[list[list[Path]], str]:
+    suffix = companion_suffix(primary, fmt)
+    if not suffix:
+        return ([[]], "")
+    if fmt in {"GROMACS TRR", "GROMACS XTC"}:
+        tprs = [path for path in siblings if path.suffix.lower() == ".tpr"]
+        gros = [path for path in siblings if path.suffix.lower() == ".gro"]
+        # Only pair a PDB automatically when it has the same stem. Arbitrary
+        # snapshots can have the correct count yet a different atom order.
+        pdbs = [item for item in siblings if item.suffix.lower() == ".pdb" and item.stem == primary.stem]
+        has_gmx = bool(gmx_topology.find_gmx())
+        fallback_note = ""
+        if has_gmx:
+            candidates = tprs or gros or pdbs
+        else:
+            candidates = gros or pdbs or tprs
+            if tprs and (gros or pdbs):
+                fallback_note = "未检测到 GROMACS，改用 GRO 拓扑" if gros else "未检测到 GROMACS，改用 PDB 拓扑"
+        candidates = _match_stem(primary, candidates)
+        if not candidates:
+            raise ValueError(f"找到 {fmt} 轨迹，但缺少 TPR、GRO 或同名 PDB 拓扑；请放在同一目录，或在高级选项中指定。")
+        return ([[path] for path in candidates], fallback_note)
+    if fmt == "GROMACS GRO":
+        tops = [path for path in siblings if path.suffix.lower() == ".top"]
+        if tops and not gmx_topology.has_mdanalysis():
+            return ([[]], "未检测到 MDAnalysis，已按 GRO 原子名打开")
+        candidates = _match_stem(primary, tops)
+        return ([[path] for path in candidates] or [[]], "")
+    candidates = _match_stem(primary, [path for path in siblings if path.suffix.lower() == suffix])
+    return ([[path] for path in candidates] or [[]], "")
 
 
 def open_selection(selected: StructurePaths, value: str | None, companions: list[str]) -> dict[str, Any]:
@@ -359,7 +378,10 @@ def open_selection(selected: StructurePaths, value: str | None, companions: list
         raise ValueError("目录中有超过 32 个结构，请选择更具体的目录或轨迹路径。")
     choices = []
     for primary, fmt in entries:
-        options = lammps_options(primary, siblings) if fmt == "LAMMPS dump" else paired_options(primary, fmt, siblings)
+        if fmt == "LAMMPS dump":
+            options, fallback_note = lammps_options(primary, siblings), ""
+        else:
+            options, fallback_note = paired_options(primary, fmt, siblings)
         for paired in options:
             if len(choices) >= candidate_limit:
                 raise ValueError("轨迹与配套文件的组合超过 32 组，请选择更具体的路径。")
@@ -369,7 +391,10 @@ def open_selection(selected: StructurePaths, value: str | None, companions: list
             else:
                 file["companions"] = [selected.open(str(item), companion=True)["file"] for item in paired]
             names = "、".join(os.path.relpath(item, directory) if item.parent != directory else item.name for item in paired)
-            file["discoveryNote"] = f"自动识别：{fmt}" + (f" · 配套：{names}" if names else "")
+            note = f"自动识别：{fmt}" + (f" · 配套：{names}" if names else "")
+            if fallback_note:
+                note += f" · {fallback_note}"
+            file["discoveryNote"] = note
             file["directory"] = str(directory)
             label = f"{primary.name} · {fmt}" + (f" ＋ {names}" if names else "")
             choices.append({"label": label, "file": file})

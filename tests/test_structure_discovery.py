@@ -175,19 +175,31 @@ class DiscoveryTests(unittest.TestCase):
 
     def test_gromacs_pair_and_missing_topology(self) -> None:
         trr = self.write("run/md.trr", "binary validated by TRR decoder")
-        self.write("run/conf.gro", "static structure")
         with self.assertRaisesRegex(ValueError, "缺少 TPR"):
             self.open(trr.parent)
+        self.write("run/conf.gro", "static structure")
+        self.assertEqual(self.open(trr.parent)["file"]["companions"][0]["name"], "conf.gro")
         self.write("run/md.tpr", "topology validated by topology worker")
         self.write("run/old.tpr", "another topology")
         for index in range(40):
             self.write(f"run/step{index}b.pdb", "Diagnostic snapshot")
-        file = self.open(trr.parent)["file"]
-        self.assertEqual(file["name"], "md.trr")
-        self.assertEqual(file["companions"][0]["name"], "md.tpr")
+        with patch.object(discovery.gmx_topology, "find_gmx", return_value="/usr/bin/gmx"):
+            file = self.open(trr.parent)["file"]
+            self.assertEqual(file["name"], "md.trr")
+            self.assertEqual(file["companions"][0]["name"], "md.tpr")
+        with patch.object(discovery.gmx_topology, "find_gmx", return_value=None):
+            fallback = self.open(trr.parent)["file"]
+            self.assertEqual(fallback["name"], "md.trr")
+            self.assertEqual(fallback["companions"][0]["name"], "conf.gro")
+            self.assertIn("未检测到 GROMACS", fallback["discoveryNote"])
         self.write("gro/conf.gro", "title\n1\n")
         self.write("gro/topol.top", "[ molecules ]\nWater 1\n")
-        self.assertEqual(self.open(self.root / "gro")["file"]["companions"][0]["name"], "topol.top")
+        with patch.object(discovery.gmx_topology, "has_mdanalysis", return_value=True):
+            self.assertEqual(self.open(self.root / "gro")["file"]["companions"][0]["name"], "topol.top")
+        with patch.object(discovery.gmx_topology, "has_mdanalysis", return_value=False):
+            gro_only = self.open(self.root / "gro")["file"]
+            self.assertEqual(gro_only["companions"], [])
+            self.assertIn("未检测到 MDAnalysis", gro_only["discoveryNote"])
 
     def test_xtc_pairs_with_gro_then_prefers_matching_tpr(self) -> None:
         self.write("run/md.xtc", "binary")
@@ -196,8 +208,13 @@ class DiscoveryTests(unittest.TestCase):
         self.assertEqual(file["name"], "md.xtc")
         self.assertEqual(file["companions"][0]["name"], "conf.gro")
         self.write("run/md.tpr", "binary topology")
-        file = self.open(self.root / "run")["file"]
-        self.assertEqual(file["companions"][0]["name"], "md.tpr")
+        with patch.object(discovery.gmx_topology, "find_gmx", return_value="/usr/bin/gmx"):
+            file = self.open(self.root / "run")["file"]
+            self.assertEqual(file["companions"][0]["name"], "md.tpr")
+        with patch.object(discovery.gmx_topology, "find_gmx", return_value=None):
+            fallback = self.open(self.root / "run")["file"]
+            self.assertEqual(fallback["companions"][0]["name"], "conf.gro")
+            self.assertIn("未检测到 GROMACS", fallback["discoveryNote"])
 
     def test_xtc_requires_same_stem_for_automatic_pdb_pairing(self) -> None:
         xtc = self.write("paired/test.xtc", "coordinate stream")

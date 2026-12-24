@@ -170,7 +170,15 @@ body:has(.structure-choices) :is(#browser-dialog,#primary-dialog),body:has(.stru
 #panes[data-layout=stack] #divider{grid-area:2/1;cursor:row-resize}
 :root[data-theme=light]{color-scheme:light}
 :root[data-theme=dark]{color-scheme:dark}
-#update-dialog{width:448px}
+.update-dot{position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:#e5484d;box-shadow:0 0 0 1.5px var(--bg);pointer-events:none}
+#update-dialog{width:460px}
+#update-notes{margin:10px 0 0;padding:10px 12px;max-height:112px;overflow:auto;white-space:pre-wrap;font-family:inherit;font-size:12px;line-height:1.5;color:var(--muted);background:var(--control-inset);border:1px solid var(--border);border-radius:var(--radius-inner)}
+#update-progress{margin-top:14px}
+.update-bar{height:7px;border-radius:999px;background:var(--control-inset);border:1px solid var(--border);overflow:hidden}
+#update-bar-fill{height:100%;width:0%;border-radius:999px;background:var(--primary);transition:width .18s ease-out}
+#update-bar-fill[data-indeterminate=true]{background:linear-gradient(90deg,var(--primary) 0%,var(--accent,var(--primary)) 50%,var(--primary) 100%);background-size:200% 100%;animation:update-sheen 1.2s linear infinite}
+@keyframes update-sheen{from{background-position:200% 0}to{background-position:0 0}}
+#update-progress-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 #update-sync{border-top:1px solid var(--border);margin-top:16px;padding-top:12px}
 #update-sync button,#sync-alert button{font-size:12px;padding:4px 9px}
 #sync-alert:not([hidden]){display:flex;align-items:center;gap:8px;padding:6px 14px;background:var(--control-inset);border-bottom:1px solid var(--border)}
@@ -224,7 +232,7 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
  <div id="titlebar-space" aria-hidden="true"></div>
  <nav id="workspace-tools" aria-label="查看器工具">
   <select id="desktop-host" aria-label="打开位置"></select>
-  <button data-menu="workspace-menu" title="打开与连接" aria-label="打开与连接"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg></button>
+  <button data-menu="workspace-menu" title="打开与连接" aria-label="打开与连接"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg><span id="workspace-update-dot" class="update-dot" hidden aria-hidden="true"></span></button>
   <button data-menu="file-menu" title="文件" aria-label="文件"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg></button>
   <button data-menu="view-menu" title="显示" aria-label="显示"><svg class="icon" aria-hidden="true"><use href="#i-appearance"/></svg></button>
   <button data-menu="export-menu" title="导出" aria-label="导出"><svg class="icon" aria-hidden="true"><use href="#i-export"/></svg></button>
@@ -437,6 +445,11 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
  <h2 id="update-title">检查更新</h2>
  <p id="update-version" class="muted"></p>
  <p id="update-status" role="status"></p>
+ <pre id="update-notes" hidden data-no-i18n></pre>
+ <div id="update-progress" hidden>
+  <div id="update-progressbar" class="update-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="update-bar-fill"></div></div>
+  <div id="update-progress-meta"><span id="update-progress-detail"></span><span id="update-progress-percent" data-no-i18n>0%</span></div>
+ </div>
  <section id="update-sync" hidden>
   <div class="row"><strong class="spacer">插件与后端</strong><button id="sync-now">重新同步</button></div>
   <p id="sync-note" class="muted">安装新版后自动同步。同步会重载 Atom Lens，已打开的结构可能需要重新打开。</p>
@@ -445,9 +458,10 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
  </section>
  <div class="actions">
   <button id="update-close">关闭</button>
+  <button id="update-cancel" hidden>取消下载</button>
   <button id="update-retry" hidden>重试</button>
-  <button id="update-download" hidden>下载安装包</button>
-  <button id="update-install" class="primary" hidden>安装并重启</button>
+  <button id="update-download" hidden>浏览器下载</button>
+  <button id="update-install" class="primary" hidden>立即更新</button>
  </div>
 </dialog>
 <dialog id="server-dialog" aria-labelledby="server-title">
@@ -489,6 +503,8 @@ function savePreference(route,values){
 }
 let checkingUpdate=false;
 let installingUpdate=false;
+let syncRunning=false;
+let availableUpdate=null,lastUpdateCheckAt=0,updatePollTimer=0,updatePollCycle=0;
 let localCodex=null;
 let directoryPage,directoryGeneration=0,browserSession,browserEditing=false,selected=new Set(),openCandidates;
 const lastDirectories=new Map();
@@ -659,6 +675,11 @@ function syncViewerTools(context){
  const connection=connectionFor(context.session);
  controls.browse.hidden=!connection.remote;
  controls.codexStatus.textContent=localCodex?.needsLink?'重新安装以同步':localCodex?.installed===true?'已安装':localCodex?.installed===false?'未安装':'';
+ if(controls.updateBadge){
+  const next=availableUpdate?.update;
+  controls.updateBadge.hidden=!next;
+  controls.updateBadge.textContent=next?'v'+next.version:'';
+ }
 }
 function updateHost(){
  syncWorkspace();
@@ -753,7 +774,7 @@ function installViewerTools(context){
  const get=id=>document.getElementById(id);
  const tools=get('desktop-tools'),browse=get('browse'),empty=get('open-empty');
  if(glassPlayback)installGlassSettings(context,get);
- context.controls={browse,codexStatus:get('codex-status')};
+ context.controls={browse,codexStatus:get('codex-status'),updateBadge:get('update-badge')};
  document.body.classList.add('desktop-viewer');
  for(const menu of document.querySelectorAll('.header-menu')){
   menu.querySelector('section').tabIndex=-1;
@@ -827,9 +848,10 @@ function syncLabel(row){
 }
 function renderSync(sync){
  if(!sync?.supported)return;
+ syncRunning=!!sync.running;
  $('update-sync').hidden=false;
- $('sync-now').disabled=sync.running||installingUpdate;
- $('update-install').disabled=sync.running||installingUpdate;
+ $('sync-now').disabled=syncRunning||installingUpdate;
+ $('update-install').disabled=syncRunning||installingUpdate;
  const list=$('sync-results');
  list.replaceChildren();
  for(const row of sync.targets){
@@ -881,51 +903,208 @@ async function startSync(id=''){
 $('sync-now').onclick=()=>startSync();
 $('sync-details').onclick=()=>window.atomLensCheckUpdates();
 $('sync-dismiss').onclick=()=>$('sync-alert').hidden=true;
-async function checkUpdate(){
- if(checkingUpdate)return;
- checkingUpdate=true;
- $('update-install').hidden=$('update-download').hidden=$('update-retry').hidden=true;
- $('update-version').textContent='';
- $('update-status').textContent='正在检查更新…';
+function formatBytes(value){
+ if(!Number.isFinite(value)||value<=0)return '0 B';
+ if(value>=1048576)return (value/1048576).toFixed(1)+' MB';
+ if(value>=1024)return (value/1024).toFixed(0)+' KB';
+ return Math.round(value)+' B';
+}
+function syncUpdateIndicator(){
+ const next=availableUpdate?.update;
+ const dot=$('workspace-update-dot');
+ if(dot)dot.hidden=!next;
+ const button=$('workspace-tools')?.querySelector('[data-menu=workspace-menu]');
+ if(button)button.title=next?translated(`打开与连接 · 发现新版本 v${next.version}`):translated('打开与连接');
+ for(const context of viewers.values())syncViewerTools(context);
+}
+function renderUpdateOffer(result){
+ const {currentVersion,preview,update}=result;
+ const canInstall=!!(update?.canInstall&&(macBridge||windowsBridge));
+ const sizeText=update?.size?` · ${formatBytes(update.size)}`:'';
+ $('update-title').textContent=update?'发现新版本':'检查更新';
+ $('update-version').textContent=update
+  ? `当前版本：${currentVersion}${preview?' · Preview '+preview:''} → ${update.version}${sizeText}`
+  : `当前版本：${currentVersion}${preview?' · Preview '+preview:''}`;
+ $('update-status').textContent=update
+  ? (update.version===currentVersion?`发现 ${update.version} 的修订版`:`发现新版本 ${update.version}`)
+  : '当前平台没有可下载的新版本。';
+ const notes=$('update-notes');
+ notes.textContent=update?.notes||'';
+ notes.hidden=!update?.notes;
+ $('update-progress').hidden=true;
+ $('update-cancel').hidden=true;
+ $('update-retry').hidden=true;
+ $('update-close').hidden=false;
+ $('update-close').disabled=false;
+ $('update-install').hidden=!canInstall;
+ $('update-install').disabled=syncRunning||installingUpdate;
+ $('update-download').hidden=!update||canInstall;
+ $('update-download').disabled=false;
+}
+function renderInstallProgress(status){
+ const pct=Math.max(0,Math.min(100,Number(status.percent)||0));
+ const fill=$('update-bar-fill'),bar=$('update-progressbar');
+ const busyStage=status.state==='verifying'||status.state==='staging';
+ $('update-progress').hidden=false;
+ fill.style.width=(busyStage||status.state==='staged'||status.state==='applying'?100:pct)+'%';
+ fill.dataset.indeterminate=String(busyStage);
+ bar.setAttribute('aria-valuenow',String(Math.round(busyStage||status.state==='staged'?100:pct)));
+ $('update-progress-percent').textContent=Math.round(busyStage||status.state==='staged'||status.state==='applying'?100:pct)+'%';
+ if(status.state==='downloading'){
+  const speed=status.speed>0?` · ${formatBytes(status.speed)}/s`:'';
+  $('update-progress-detail').textContent=`${formatBytes(status.downloaded)} / ${formatBytes(status.total)}${speed}`;
+  $('update-title').textContent='正在下载更新';
+  $('update-status').textContent='正在下载新版本安装包…';
+ }else if(status.state==='verifying'){
+  $('update-progress-detail').textContent=formatBytes(status.total);
+  $('update-title').textContent='正在下载更新';
+  $('update-status').textContent='正在校验安装包完整性…';
+ }else if(status.state==='staging'){
+  $('update-progress-detail').textContent=formatBytes(status.total);
+  $('update-title').textContent='正在准备更新';
+  $('update-status').textContent='正在准备安装新版本…';
+  $('update-cancel').disabled=true;
+ }else if(status.state==='staged'||status.state==='applying'){
+  $('update-progress-detail').textContent=formatBytes(status.total);
+  $('update-title').textContent='准备重启更新';
+  $('update-status').textContent='下载完成，正在重启并安装新版本…';
+  $('update-cancel').hidden=true;
+ }
+}
+async function finishStagedInstall(){
  try{
-  const {currentVersion,preview,update}=await api('update-check');
-  const canInstall=!!(update?.canInstall&&(macBridge||windowsBridge));
-  $('update-version').textContent=`当前版本：${currentVersion}${preview?' · Preview '+preview:''}`;
-  $('update-status').textContent=update
-   ? update.version===currentVersion?`发现 ${update.version} 的修订版`:`发现新版本 ${update.version}`
-   : '当前平台没有可下载的新版本。';
-  $('update-install').hidden=!canInstall;
-  $('update-download').hidden=!update||canInstall;
+  await native('prepareUpdate');
+  await api('update-install-apply');
+  await new Promise(resolve=>setTimeout(resolve,350));
+  await native('restartForUpdate');
  }catch(error){
+  await native('cancelUpdate').catch(()=>{});
+  installingUpdate=false;
   $('update-status').textContent=error.message;
-  $('update-retry').hidden=false;
+  $('update-close').hidden=false;
+  $('update-close').disabled=false;
+  $('update-cancel').hidden=true;
+  $('update-install').hidden=false;
+  $('update-install').disabled=false;
+  $('update-download').hidden=false;
+  $('update-download').disabled=false;
+  $('sync-now').disabled=false;
+ }
+}
+function watchUpdateInstall(){
+ clearTimeout(updatePollTimer);
+ const cycle=++updatePollCycle;
+ const poll=async()=>{
+  if(cycle!==updatePollCycle)return;
+  try{
+   const status=await api('update-install-status');
+   if(cycle!==updatePollCycle)return;
+   if(status.state==='downloading'||status.state==='verifying'||status.state==='staging'){
+    renderInstallProgress(status);
+    updatePollTimer=setTimeout(poll,180);
+    return;
+   }
+   if(status.state==='staged'){
+    renderInstallProgress(status);
+    await finishStagedInstall();
+    return;
+   }
+   installingUpdate=false;
+   $('sync-now').disabled=false;
+   $('update-cancel').hidden=true;
+   $('update-close').hidden=false;
+   $('update-close').disabled=false;
+   if(status.state==='cancelled'){
+    if(availableUpdate)renderUpdateOffer(availableUpdate);
+    $('update-status').textContent='已取消下载。';
+    return;
+   }
+   $('update-progress').hidden=true;
+   $('update-title').textContent='检查更新';
+   $('update-status').textContent=status.error||'无法准备更新，请重试或手动下载安装包。';
+   $('update-install').hidden=!availableUpdate?.update?.canInstall;
+   $('update-install').disabled=false;
+   $('update-download').hidden=!availableUpdate?.update;
+   $('update-download').disabled=false;
+  }catch(error){
+   if(cycle!==updatePollCycle)return;
+   installingUpdate=false;
+   $('sync-now').disabled=false;
+   $('update-cancel').hidden=true;
+   $('update-close').hidden=false;
+   $('update-close').disabled=false;
+   $('update-status').textContent=error.message;
+   $('update-install').hidden=!availableUpdate?.update?.canInstall;
+   $('update-install').disabled=false;
+   $('update-download').hidden=!availableUpdate?.update;
+  }
+ };
+ updatePollTimer=setTimeout(poll,150);
+}
+async function checkUpdate({silent=false}={}){
+ if(checkingUpdate||installingUpdate)return;
+ checkingUpdate=true;
+ if(!silent){
+  $('update-title').textContent='检查更新';
+  $('update-install').hidden=$('update-download').hidden=$('update-retry').hidden=$('update-cancel').hidden=true;
+  $('update-progress').hidden=$('update-notes').hidden=true;
+  $('update-version').textContent='';
+  $('update-status').textContent='正在检查更新…';
+ }
+ try{
+  const result=await api('update-check');
+  lastUpdateCheckAt=Date.now();
+  availableUpdate=result.update?result:null;
+  syncUpdateIndicator();
+  if(!silent||$('update-dialog').open)renderUpdateOffer(result);
+ }catch(error){
+  if(!silent){
+   $('update-status').textContent=error.message;
+   $('update-retry').hidden=false;
+  }
  }finally{checkingUpdate=false;}
 }
 window.atomLensCheckUpdates=()=>{
  const dialog=$('update-dialog');
  if(dialog.open)return;
  dialog.showModal();
+ if(installingUpdate)return;
+ if(availableUpdate&&Date.now()-lastUpdateCheckAt<120000){
+  renderUpdateOffer(availableUpdate);
+  return;
+ }
  return checkUpdate();
 };
 $('update-close').onclick=()=>$('update-dialog').close();
 $('update-dialog').addEventListener('cancel',event=>{if(installingUpdate)event.preventDefault();});
-$('update-retry').onclick=checkUpdate;
+$('update-retry').onclick=()=>checkUpdate();
+$('update-cancel').onclick=async()=>{
+ $('update-cancel').disabled=true;
+ $('update-status').textContent='正在取消下载…';
+ try{await api('update-install-cancel');}catch(error){$('update-status').textContent=error.message;}
+};
 $('update-install').onclick=async()=>{
+ if(installingUpdate)return;
  installingUpdate=true;
- $('update-install').disabled=$('update-download').disabled=$('update-close').disabled=true;
- $('update-status').textContent='正在下载并验证更新…';
+ $('sync-now').disabled=true;
+ $('update-install').hidden=$('update-download').hidden=$('update-retry').hidden=$('update-close').hidden=true;
+ $('update-cancel').hidden=false;
+ $('update-cancel').disabled=false;
  try{
-  await native('prepareUpdate');
-  $('sync-now').disabled=true;
-  await api('update-install');
-  $('update-status').textContent='正在安装更新…';
-  await native('restartForUpdate');
+  const status=await api('update-install-start');
+  renderInstallProgress(status);
+  watchUpdateInstall();
  }catch(error){
-  await native('cancelUpdate').catch(()=>{});
-  $('update-status').textContent=error.message;
-  $('update-download').hidden=false;
   installingUpdate=false;
-  $('sync-now').disabled=$('update-install').disabled=$('update-download').disabled=$('update-close').disabled=false;
+  $('sync-now').disabled=false;
+  $('update-cancel').hidden=true;
+  $('update-close').hidden=false;
+  $('update-close').disabled=false;
+  $('update-progress').hidden=true;
+  $('update-status').textContent=error.message;
+  $('update-install').hidden=!availableUpdate?.update?.canInstall;
+  $('update-install').disabled=false;
+  $('update-download').hidden=!availableUpdate?.update;
  }
 };
 $('update-download').onclick=async event=>{
@@ -1924,9 +2103,13 @@ Promise.all([api('state'),nativeLanguage]).then(([initial])=>{
  resetViewer();
  $('notice').textContent='';
  notifyNative('ready');
- if(macBridge||windowsBridge)api('guide').then(({seen})=>{
-  if(!seen&&allowStartupFocus&&!document.querySelector('dialog[open]'))window.atomLensGuide();
- }).catch(showError);
+ if(macBridge||windowsBridge){
+  api('guide').then(({seen})=>{
+   if(!seen&&allowStartupFocus&&!document.querySelector('dialog[open]'))window.atomLensGuide();
+  }).catch(showError);
+  setTimeout(()=>checkUpdate({silent:true}),2500);
+  setInterval(()=>checkUpdate({silent:true}),6*3600*1000);
+ }
  restoreServers().catch(error=>{if(allowStartupFocus)showError(error);});
 }).catch(showError);
 </script></body></html>

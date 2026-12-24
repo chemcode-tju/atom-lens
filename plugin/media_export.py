@@ -18,16 +18,56 @@ from snapshot import save_file
 from local_export import prepare_local_file
 
 
+def ffmpeg_candidates() -> list[str | None]:
+    configured = os.getenv("STRUCTURE_VIEWER_FFMPEG")
+    if sys.platform == "win32":
+        local_app_data = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData/Local")
+        program_data = Path(os.environ.get("ProgramData") or r"C:\ProgramData")
+        conda_envs = (
+            Path(sys.prefix),
+            Path.home() / "miniconda3",
+            Path.home() / "miniforge3",
+            Path.home() / "anaconda3",
+            Path.home() / "miniconda3/envs/work",
+            Path.home() / "software/miniconda3/envs/atom-draw",
+            Path.home() / "software/miniconda3/envs/work",
+        )
+        return [
+            configured,
+            str(Path(sys.prefix) / "Library/bin/ffmpeg.exe"),
+            str(Path(sys.prefix) / "Scripts/ffmpeg.exe"),
+            str(Path(sys.prefix) / "bin/ffmpeg.exe"),
+            shutil.which("ffmpeg"),
+            str(local_app_data / "Microsoft/WinGet/Links/ffmpeg.exe"),
+            str(Path.home() / "scoop/shims/ffmpeg.exe"),
+            str(program_data / "chocolatey/bin/ffmpeg.exe"),
+            *(str(env / "Library/bin/ffmpeg.exe") for env in conda_envs[1:]),
+        ]
+    return [
+        configured,
+        str(Path(sys.prefix) / "bin/ffmpeg"),
+        shutil.which("ffmpeg"),
+        "/opt/homebrew/bin/ffmpeg",
+        "/usr/local/bin/ffmpeg",
+        str(Path.home() / ".local/share/structure-viewer-codecs/bin/ffmpeg"),
+        str(Path.home() / "software/miniconda3/envs/atom-draw/bin/ffmpeg"),
+        str(Path.home() / "software/miniconda3/envs/work/bin/ffmpeg"),
+    ]
+
+
 def ffmpeg_executable() -> str:
-    candidates = [os.getenv("STRUCTURE_VIEWER_FFMPEG"), str(Path(sys.prefix) / "bin/ffmpeg"),
-                  shutil.which("ffmpeg"), "/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg",
-                  str(Path.home() / ".local/share/structure-viewer-codecs/bin/ffmpeg"),
-                  str(Path.home() / "software/miniconda3/envs/atom-draw/bin/ffmpeg"),
-                  str(Path.home() / "software/miniconda3/envs/work/bin/ffmpeg")]
-    for candidate in candidates:
-        if candidate and Path(candidate).is_file():
-            return candidate
-    raise ValueError("未找到 FFmpeg。请安装视频编码器后重试（Mac: brew install ffmpeg）")
+    for candidate in ffmpeg_candidates():
+        if candidate:
+            try:
+                if Path(candidate).is_file():
+                    return candidate
+            except OSError:
+                continue
+    if sys.platform == "win32":
+        raise ValueError("未找到 FFmpeg。请安装视频编码器后重试（Windows: winget install Gyan.FFmpeg，或设置 STRUCTURE_VIEWER_FFMPEG）")
+    if sys.platform == "darwin":
+        raise ValueError("未找到 FFmpeg。请安装视频编码器后重试（Mac: brew install ffmpeg）")
+    raise ValueError("未找到 FFmpeg。请安装视频编码器后重试（请安装 ffmpeg，或设置 STRUCTURE_VIEWER_FFMPEG）")
 
 
 class MediaExports:

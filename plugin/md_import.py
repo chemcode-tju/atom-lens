@@ -5,6 +5,7 @@ import base64
 from contextlib import nullcontext
 import json
 import os
+import shutil
 import stat
 import struct
 import subprocess
@@ -16,6 +17,8 @@ from typing import Any, BinaryIO
 from trajectory import file_version
 from file_snapshot import IncompleteFrame, binary_read_flags, is_snapshot, open_snapshot
 from xtc_index import read_xtc_index
+
+hidden_console = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
 def compressed_rows(stream: BinaryIO, count: int, frame: bytearray | None) -> None:
@@ -176,20 +179,84 @@ def read_trr_index(stream: BinaryIO, offset: int, frozen: bool, frame_limit: int
     return dict(frames=frames, nextOffset=offset, eof=offset == end)
 
 
+def _safe_is_dir(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def _safe_is_file(path: Path | str | None) -> bool:
+    if not path:
+        return False
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
+
+def _conda_env_roots() -> list[Path]:
+    home = Path.home()
+    roots = [Path(sys.prefix)]
+    for base_name in ("miniconda3", "miniforge3", "anaconda3", "micromamba", "software/miniconda3", "software/miniforge3", ".conda"):
+        base = home / base_name
+        if _safe_is_dir(base):
+            roots.append(base)
+            envs_dir = base / "envs"
+            if _safe_is_dir(envs_dir):
+                try:
+                    with os.scandir(envs_dir) as entries:
+                        for index, entry in enumerate(entries):
+                            if index >= 64:
+                                break
+                            if entry.is_dir():
+                                roots.append(Path(entry.path))
+                except OSError:
+                    pass
+    return list(dict.fromkeys(roots))
+
+
+def ase_python_candidates() -> list[Path | str | None]:
+    if sys.platform == "win32":
+        envs = [
+            Path(sys.prefix) / "envs/work",
+            Path.home() / "miniconda3",
+            Path.home() / "miniforge3",
+            Path.home() / "anaconda3",
+            Path.home() / "miniconda3/envs/work",
+            Path.home() / "miniforge3/envs/work",
+            Path.home() / "anaconda3/envs/work",
+            Path.home() / ".conda/envs/work",
+            Path.home() / "software/miniconda3/envs/work",
+            *_conda_env_roots(),
+        ]
+        return [os.getenv("STRUCTURE_VIEWER_ASE_PYTHON"), sys.executable, shutil.which("python"),
+                *(env / "python.exe" for env in envs)]
+    return [os.getenv("STRUCTURE_VIEWER_ASE_PYTHON"), sys.executable,
+            Path(sys.prefix) / "envs/work/bin/python",
+            Path.home() / "miniconda3/envs/work/bin/python",
+            Path.home() / ".conda/envs/work/bin/python",
+            Path.home() / "software/miniconda3/envs/work/bin/python",
+            *(env / "bin/python" for env in _conda_env_roots())]
+
+
 def convert_static(args: dict[str, Any]) -> dict[str, str]:
-    """Use an existing ASE environment for static CIF, PDB or LAMMPS data."""
+    """Convert static LAMMPS data/CIF natively, falling back to ASE when needed."""
     if args.get("format") not in {"lammps-data", "proteindatabank", "cif"}:
         raise ValueError("Unsupported conversion format")
     if not isinstance(args.get("text"), str) or len(args["text"].encode()) > 32 * 1048576:
         raise ValueError("Static structure conversion requires a text file of at most 32 MiB")
-    candidates = [os.getenv("STRUCTURE_VIEWER_ASE_PYTHON"), sys.executable,
-                  Path(sys.prefix) / "envs/work/bin/python",
-                  Path.home() / "miniconda3/envs/work/bin/python",
-                  Path.home() / ".conda/envs/work/bin/python",
-                  Path.home() / "software/miniconda3/envs/work/bin/python"]
-    for executable in dict.fromkeys(str(p) for p in candidates if p and Path(p).is_file()):
+    if args.get("format") in {"lammps-data", "cif"}:
+        from static_convert import UnsupportedStaticFormat, convert
+        try:
+            return {"text": convert(args)}
+        except UnsupportedStaticFormat:
+            pass
+    environment = {**os.environ, "PYTHONUTF8": "1"}
+    for executable in dict.fromkeys(str(p) for p in ase_python_candidates() if _safe_is_file(p)):
         result = subprocess.run([executable, str(Path(__file__).with_name("ase_convert.py"))],
-                                input=json.dumps(args), text=True, capture_output=True, timeout=120)
+                                input=json.dumps(args), text=True, encoding="utf-8", errors="replace",
+                                capture_output=True, timeout=120, env=environment, creationflags=hidden_console)
         if result.returncode == 42:
             continue
         if result.returncode:

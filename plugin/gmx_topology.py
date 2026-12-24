@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
 import os
 import re
@@ -12,18 +13,135 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+hidden_console = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+
+
+def _safe_is_dir(path: Path) -> bool:
+    try:
+        return path.is_dir()
+    except OSError:
+        return False
+
+
+def _safe_is_file(path: Path | str | None) -> bool:
+    if not path:
+        return False
+    try:
+        return Path(path).is_file()
+    except OSError:
+        return False
+
+
+def _conda_env_roots() -> list[Path]:
+    home = Path.home()
+    roots: list[Path] = []
+    for base_name in (
+        "miniconda3",
+        "miniforge3",
+        "anaconda3",
+        "micromamba",
+        "software/miniconda3",
+        "software/miniforge3",
+        ".conda",
+    ):
+        base = home / base_name
+        if _safe_is_dir(base):
+            roots.append(base)
+            envs_dir = base / "envs"
+            if _safe_is_dir(envs_dir):
+                try:
+                    with os.scandir(envs_dir) as entries:
+                        for index, entry in enumerate(entries):
+                            if index >= 64:
+                                break
+                            if entry.is_dir():
+                                roots.append(Path(entry.path))
+                except OSError:
+                    pass
+    return roots
+
 
 def environments() -> list[Path]:
-    return [Path(sys.prefix), *[Path.home() / subdir for subdir in (
-        "miniconda3/envs/gmx-md", "software/miniconda3/envs/gmx-analysis", ".conda/envs/gmx-analysis")]]
+    subdirs = (
+        "miniconda3/envs/gmx-md",
+        "software/miniconda3/envs/gmx-analysis",
+        ".conda/envs/gmx-analysis",
+    )
+    if sys.platform == "win32":
+        subdirs = (
+            "miniconda3",
+            "miniforge3",
+            "anaconda3",
+            "miniconda3/envs/gmx-md",
+            "miniconda3/envs/gmx-analysis",
+            "miniforge3/envs/gmx-md",
+            "miniforge3/envs/gmx-analysis",
+            "software/miniconda3/envs/gmx-analysis",
+            ".conda/envs/gmx-analysis",
+        )
+    return list(dict.fromkeys([Path(sys.prefix), *(Path.home() / subdir for subdir in subdirs), *_conda_env_roots()]))
+
+
+def gmx_candidates() -> list[Path | str | None]:
+    names = ("gmx", "gmx_mpi", "gmx_d", "gmx_mpi_d")
+    if sys.platform == "win32":
+        return [
+            os.getenv("STRUCTURE_VIEWER_GMX"),
+            *(p / rel for p in environments() for name in names for rel in (f"Library/bin/{name}.exe", f"bin/{name}.exe")),
+            *(shutil.which(name) for name in names),
+        ]
+    system_dirs = (
+        Path("/usr/local/gromacs/bin"),
+        Path("/opt/gromacs/bin"),
+        Path("/opt/homebrew/bin"),
+        Path("/usr/local/bin"),
+    )
+    return [
+        os.getenv("STRUCTURE_VIEWER_GMX"),
+        *(p / "bin" / name for p in environments() for name in names),
+        *(shutil.which(name) for name in names),
+        *(directory / name for directory in system_dirs for name in names),
+    ]
+
+
+def find_gmx() -> str | None:
+    return next((str(p) for p in gmx_candidates() if _safe_is_file(p)), None)
+
+
+def mda_python_candidates() -> list[Path | str | None]:
+    if sys.platform == "win32":
+        return [os.getenv("STRUCTURE_VIEWER_MDA_PYTHON"), sys.executable, shutil.which("python"),
+                *(p / "python.exe" for p in environments())]
+    return [os.getenv("STRUCTURE_VIEWER_MDA_PYTHON"), sys.executable, *(p / "bin/python" for p in environments())]
+
+
+def has_mdanalysis() -> bool:
+    configured = os.getenv("STRUCTURE_VIEWER_MDA_PYTHON")
+    if _safe_is_file(configured):
+        return True
+    if importlib.util.find_spec("MDAnalysis") is not None:
+        return True
+    for env in environments():
+        if sys.platform == "win32":
+            if _safe_is_dir(env / "Lib/site-packages/MDAnalysis"):
+                return True
+        else:
+            lib = env / "lib"
+            if _safe_is_dir(lib):
+                try:
+                    if any(_safe_is_dir(path) for path in lib.glob("python*/site-packages/MDAnalysis")):
+                        return True
+                except OSError:
+                    pass
+    return False
 
 
 def tpr_metadata(path: Path) -> dict:
-    candidates = [os.getenv("STRUCTURE_VIEWER_GMX"), *(p / "bin/gmx" for p in environments()), shutil.which("gmx")]
-    executable = next((str(p) for p in candidates if p and Path(p).is_file()), None)
+    executable = find_gmx()
     if not executable:
-        raise ValueError("TPR requires GROMACS. Set STRUCTURE_VIEWER_GMX to gmx.")
-    result = subprocess.run([executable, "dump", "-sys", "-s", str(path)], capture_output=True, text=True, timeout=120)
+        raise ValueError("当前主机未检测到 GROMACS（gmx），无法读取 TPR。请改配同目录的 GRO 文件打开，或在服务器设置中指定含 GROMACS 的 Python 环境（或设置 STRUCTURE_VIEWER_GMX）。")
+    result = subprocess.run([executable, "dump", "-sys", "-s", str(path)], capture_output=True, text=True,
+                            encoding="utf-8", errors="replace", timeout=120, creationflags=hidden_console)
     if result.returncode:
         raise ValueError(f"GROMACS could not read the TPR: {result.stderr[-1500:]}")
     return parse_tpr_dump(result.stdout)
@@ -62,7 +180,10 @@ def parse_tpr_dump(text: str) -> dict:
 def read_top(path: Path) -> list[dict]:
     import MDAnalysis as mda
     from MDAnalysis.topology import ITPParser
-    roots = [Path(sys.prefix)/"share/gromacs/top", *(p/"share/gromacs/top" for p in environments())]
+    roots = [Path(sys.prefix) / "share/gromacs/top", *(p / "share/gromacs/top" for p in environments())]
+    if sys.platform == "win32":
+        roots.extend([Path(sys.prefix) / "Library/share/gromacs/top",
+                      *(p / "Library/share/gromacs/top" for p in environments())])
     if os.getenv("GMXLIB"):
         roots.insert(0, Path(os.environ["GMXLIB"]))
     library = next((p.resolve() for p in roots if p.is_dir()), path.parent)
@@ -92,17 +213,17 @@ def metadata(path: Path) -> dict:
         return tpr_metadata(path)
     if path.suffix.lower() != ".top":
         raise ValueError("Select a TOP or TPR file")
-    candidates = [os.getenv("STRUCTURE_VIEWER_MDA_PYTHON"), sys.executable, *(p/"bin/python" for p in environments())]
-    for p in candidates:
-        if not p or not Path(p).is_file():
-            continue
-        result = subprocess.run([str(p), __file__], input=str(path), text=True, capture_output=True, timeout=120)
+    environment = {**os.environ, "PYTHONUTF8": "1"}
+    for executable in dict.fromkeys(str(p) for p in mda_python_candidates() if _safe_is_file(p)):
+        result = subprocess.run([executable, __file__], input=str(path), text=True, encoding="utf-8",
+                                errors="replace", capture_output=True, timeout=120, env=environment,
+                                creationflags=hidden_console)
         if result.returncode == 42:
             continue
         if result.returncode:
-            raise ValueError(result.stderr.strip().splitlines()[-1])
+            raise ValueError((result.stderr.strip().splitlines() or ["TOP conversion failed"])[-1])
         return {"atoms": json.loads(result.stdout)}
-    raise ValueError("TOP requires MDAnalysis. Set STRUCTURE_VIEWER_MDA_PYTHON to its Python executable.")
+    raise ValueError("当前主机未检测到 MDAnalysis，无法解析 TOP 拓扑。可直接打开 GRO 文件，或在服务器设置中指定含 MDAnalysis 的 Python 环境（或设置 STRUCTURE_VIEWER_MDA_PYTHON）。")
 
 
 def topology_request(params: dict[str, Any]) -> dict:

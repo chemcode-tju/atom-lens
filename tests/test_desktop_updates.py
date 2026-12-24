@@ -8,12 +8,14 @@ import hashlib
 import json
 import sys
 import tempfile
+import threading
+import time
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "native"))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
 from desktop_version import release_metadata, release_version
-from desktop_updates import DesktopUpdates, download_installer, find_update, release_downloads, version_key
+from desktop_updates import DesktopUpdates, UpdateCancelled, download_installer, find_update, release_downloads, version_key
 
 
 def release(version: str, *installers: str, **attributes: bool) -> dict:
@@ -110,6 +112,94 @@ class UpdateTests(unittest.TestCase):
             opener.return_value.open.return_value = io.BytesIO(b"z" * len(payload))
             with self.assertRaisesRegex(ValueError, "校验失败"):
                 download_installer(offer, destination)
+
+    def test_async_install_reports_progress_applies_and_supports_cancel(self) -> None:
+        payload = b"0123456789abcdef" * 8192  # 128 KiB -> multiple 64 KiB chunks
+        digest = hashlib.sha256(payload).hexdigest()
+        published = release("0.2.0", "Atom-Lens-0.2.0-Windows-x64-Setup.exe")
+        published["body"] = "New zero-dependency CIF & LAMMPS data support"
+        published["assets"][0].update(digest=f"sha256:{digest}", size=len(payload))
+
+        with tempfile.TemporaryDirectory() as folder:
+            root_dir = Path(folder) / "Atom Lens"
+            app_dir = root_dir / "app"
+            meta_dir = app_dir / "resources/atom-lens"
+            meta_dir.mkdir(parents=True)
+            (root_dir / "Uninstall.exe").write_bytes(b"")
+            (app_dir / "AtomLens.exe").write_bytes(b"")
+            metadata = meta_dir / "desktop-release.json"
+            metadata.write_text('{"version":"0.1.0","target":"Windows-x64","build":0}', encoding="utf-8")
+
+            updates = DesktopUpdates(metadata)
+            with patch("desktop_updates.sys.platform", "win32"), \
+                 patch("desktop_updates.urllib.request.urlopen", return_value=io.BytesIO(json.dumps([published]).encode())):
+                checked = updates.check()
+            self.assertTrue(checked["update"]["canInstall"])
+            self.assertEqual(checked["update"]["size"], len(payload))
+            self.assertIn("CIF", checked["update"]["notes"])
+
+            class ChunkedStream:
+                def __init__(self, data: bytes, gate: threading.Event | None = None) -> None:
+                    self.stream = io.BytesIO(data)
+                    self.gate = gate
+                    self.calls = 0
+
+                def __enter__(self) -> "ChunkedStream":
+                    return self
+
+                def __exit__(self, *args: object) -> None:
+                    return None
+
+                def read(self, size: int = -1) -> bytes:
+                    self.calls += 1
+                    if self.gate is not None and self.calls == 2:
+                        self.gate.wait(timeout=5)
+                    return self.stream.read(size)
+
+            # 1. Progress download -> staged -> apply spawns detached NSIS updater
+            with patch("desktop_updates.sys.platform", "win32"), \
+                 patch.dict("os.environ", {"TEMP": folder}), \
+                 patch("desktop_updates.urllib.request.build_opener") as opener, \
+                 patch("desktop_updates.subprocess.Popen") as popen_mock:
+                opener.return_value.open.return_value = ChunkedStream(payload)
+                initial = updates.start_install()
+                self.assertIn(initial["state"], {"downloading", "verifying", "staging", "staged"})
+                updates.worker.join(timeout=5)
+                status = updates.install_status()
+                self.assertEqual(status["state"], "staged")
+                self.assertEqual(status["downloaded"], len(payload))
+                self.assertEqual(status["total"], len(payload))
+                self.assertEqual(status["percent"], 100.0)
+                work_dir = updates.staged["work"]
+                self.assertTrue((work_dir / "AtomLens-Update.exe").is_file())
+                # Checking updates while staged must preserve the active staged offer
+                self.assertEqual(updates.check()["update"]["version"], "0.2.0")
+                applied = updates.apply_install()
+                self.assertEqual(applied["state"], "applying")
+                popen_mock.assert_called_once()
+                # Cleanup after apply must NOT delete the updater's directory
+                updates.cleanup()
+                self.assertTrue(work_dir.exists())
+
+            # 2. Cancellation during download aborts cleanly and deletes temp dir
+            updates2 = DesktopUpdates(metadata)
+            gate = threading.Event()
+            with patch("desktop_updates.sys.platform", "win32"), \
+                 patch("desktop_updates.urllib.request.urlopen", return_value=io.BytesIO(json.dumps([published]).encode())):
+                updates2.check()
+            with patch("desktop_updates.sys.platform", "win32"), \
+                 patch.dict("os.environ", {"TEMP": folder}), \
+                 patch("desktop_updates.urllib.request.build_opener") as opener:
+                opener.return_value.open.return_value = ChunkedStream(payload, gate=gate)
+                updates2.start_install()
+                deadline = time.monotonic() + 3
+                while updates2.install_status()["downloaded"] == 0 and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                updates2.cancel_install()
+                gate.set()
+                updates2.worker.join(timeout=5)
+                self.assertEqual(updates2.install_status()["state"], "cancelled")
+                self.assertIsNone(updates2.staged)
 
 
 if __name__ == "__main__":

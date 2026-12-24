@@ -1,11 +1,25 @@
 // Execute the actual patched, pinned renderer methods against a counting GPU.
 const assert=require('node:assert/strict');
 const {execFileSync}=require('node:child_process');
-const source=execFileSync('python3',['-B','-c',`from pathlib import Path
+const snippet=`from pathlib import Path
 import sys
 sys.path.insert(0,'plugin')
 from renderer_adapter import resize_safe_renderer, periodic_renderer
-print(periodic_renderer(resize_safe_renderer(Path('plugin/web/vendor/3Dmol-min.js').read_text())))`],{encoding:'utf8',maxBuffer:4*1024*1024});
+print(periodic_renderer(resize_safe_renderer(Path('plugin/web/vendor/3Dmol-min.js').read_text(encoding='utf-8'))))`;
+function readPatchedRenderer(){
+ const candidates=process.env.PYTHON?[process.env.PYTHON]:(process.platform==='win32'?['python','python3']:['python3','python']);
+ let lastError;
+ for(const executable of candidates){
+  try{
+   return execFileSync(executable,['-B','-c',snippet],{encoding:'utf8',maxBuffer:4*1024*1024});
+  }catch(error){
+   if(error.code==='ENOENT'){lastError=error;continue;}
+   throw error;
+  }
+ }
+ throw lastError;
+}
+const source=readPatchedRenderer();
 function method(signature,next){const start=source.indexOf(signature),end=source.indexOf(next,start);assert.ok(start>=0&&end>start);return new Function('return function '+source.slice(start,end))();}
 const allocations={texture:0,framebuffer:0,buffer:0,program:0};
 const gl=new Proxy({}, {get:(_,key)=>{

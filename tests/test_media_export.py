@@ -2,6 +2,8 @@
 from pathlib import Path
 import base64
 import json
+import os
+import shutil
 import struct
 import sys
 import tempfile
@@ -9,8 +11,11 @@ import time
 import unittest
 import zlib
 import subprocess
+from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin"))
+root = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(root / "plugin"))
+import media_export
 from media_export import MediaExports, ffmpeg_executable
 
 
@@ -46,7 +51,7 @@ class ExportTests(unittest.TestCase):
                     time.sleep(.05)
                 self.assertEqual(self.exports.status(job)['state'], 'ready', self.exports.status(job))
                 result = self.exports.save({'arguments': {**job, 'destination': 'server', 'directory': output}})
-                probe = str(Path(ffmpeg_executable()).with_name('ffprobe'))
+                probe = str(Path(ffmpeg_executable()).with_stem('ffprobe'))
                 metadata = json.loads(subprocess.check_output([probe, '-v','error','-count_frames','-show_entries','stream=nb_read_frames,duration','-of','json',result['path']]))
                 self.assertEqual(int(metadata['streams'][0]['nb_read_frames']),4)
                 self.assertAlmostEqual(float(metadata['streams'][0]['duration']),.4,places=2)
@@ -90,6 +95,37 @@ class ExportTests(unittest.TestCase):
         for arguments in [{'kind':'image','name':'../a.png'}, {'kind':'animation','name':'a.png'}, {'kind':'image','name':'a.mp4'}]:
             with self.assertRaises(ValueError):
                 self.exports.begin(arguments)
+
+    def test_windows_ffmpeg_discovery_and_platform_messages(self) -> None:
+        locales = json.loads((root / "plugin/web/locales.json").read_text(encoding="utf-8"))
+        with tempfile.TemporaryDirectory() as directory:
+            prefix = Path(directory) / "env"
+            win_ffmpeg = prefix / "Library/bin/ffmpeg.exe"
+            win_ffmpeg.parent.mkdir(parents=True)
+            win_ffmpeg.write_bytes(b"")
+            clean_env = {key: value for key, value in os.environ.items() if key != "STRUCTURE_VIEWER_FFMPEG"}
+            clean_env["LOCALAPPDATA"] = str(Path(directory) / "local")
+            clean_env["ProgramData"] = str(Path(directory) / "programdata")
+            with patch.dict(os.environ, clean_env, clear=True), \
+                 patch.object(sys, "platform", "win32"), \
+                 patch.object(sys, "prefix", str(prefix)), \
+                 patch.object(Path, "home", return_value=Path(directory) / "home"), \
+                 patch.object(shutil, "which", return_value=None):
+                self.assertEqual(ffmpeg_executable(), str(win_ffmpeg))
+                win_ffmpeg.unlink()
+                with self.assertRaises(ValueError) as win_error:
+                    ffmpeg_executable()
+            self.assertIn("winget", str(win_error.exception))
+            self.assertIn(str(win_error.exception), locales)
+
+            for platform_name, token in (("darwin", "brew install ffmpeg"), ("linux", "STRUCTURE_VIEWER_FFMPEG")):
+                with patch.dict(os.environ, clean_env, clear=True), \
+                     patch.object(sys, "platform", platform_name), \
+                     patch.object(media_export, "ffmpeg_candidates", return_value=[]):
+                    with self.assertRaises(ValueError) as error:
+                        ffmpeg_executable()
+                self.assertIn(token, str(error.exception))
+                self.assertIn(str(error.exception), locales)
 
 
 if __name__ == '__main__':

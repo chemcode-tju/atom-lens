@@ -63,8 +63,8 @@
       }
     }
     const dumps=entries.filter(entry=>entry.format==='lammps-dump-text');
-    const xtcs=entries.filter(entry=>entry.format==='xtc');
-    const candidates=entries.filter(entry=>entry.format!=='companion' && !(dumps.length && entry.format==='lammps-data') && !(xtcs.length && ['gromacs','proteindatabank'].includes(entry.format)));
+    const binaryTrajs=entries.filter(entry=>['xtc','trr'].includes(entry.format));
+    const candidates=entries.filter(entry=>entry.format!=='companion' && !(dumps.length && entry.format==='lammps-data') && !(binaryTrajs.length && ['gromacs','proteindatabank'].includes(entry.format)));
     if(candidates.length!==1)throw Error('请每次选择一条轨迹（或一个结构），可同时选择它的 LAMMPS data、输入文件和日志；不自动拼接多条轨迹。');
     const primary=candidates[0],file=primary.file;
     const selectedFormat=files.length===1 && format!=='auto'?format:primary.format;

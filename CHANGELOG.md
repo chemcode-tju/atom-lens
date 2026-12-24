@@ -2,6 +2,13 @@
 
 本文件记录源码版本的功能变化，版本号不代表已创建同名 GitHub Release。历史条目描述当时行为，当前安装和使用方式以 [README.md](README.md) 为准。
 
+## v0.0.5 桌面版（2026-12-24）
+
+- 升级应用内检查更新体验：启动后静默检查 GitHub Releases 并在工具栏和「检查更新…」菜单项显示红点提醒；点击「立即更新」直接在更新弹窗内显示实时下载进度条、已下载体积、速率与取消按钮，校验完成后自动重启安装，无需跳转浏览器。
+- 内置零依赖 LAMMPS `data` 与晶体 `CIF` 解析器，Windows、macOS 和远端 Linux 服务器无需安装 ASE 即可直接打开绝大多数 `.data`/`.lmp` 和 `.cif` 结构；仅遇到 `hybrid` 样式或未展开的非 P1 空间群 CIF 时回退 ASE。
+- GROMACS 目录发现支持按主机环境自动降级：未检测到 `gmx` 时优先用同目录 `.gro`（或同名 `.pdb`）打开 XTC/TRR，未检测到 `MDAnalysis` 时直接以纯 GRO 打开；新增 `TRR + GRO` 支持，并扩展 `gmx_mpi` 与常见 conda/miniforge 环境自动扫描及桌面友好报错提示。
+- 修复 Windows 兼容性问题：修复 SSH 配置反斜杠 `Include` 路径解析，为外部可选工具子进程补充 `CREATE_NO_WINDOW` 与 UTF-8 编码，补齐 Windows FFmpeg 探测路径与分平台安装提示，修复 Windows 下测试脚本换行符与 Python 命令兼容性。
+
 ## v0.0.4 桌面版（2026-12-20）
 
 - macOS 和 Windows 安装包使用统一版本号。推送正式版本标签后，GitHub Actions 负责回归测试、双平台打包、安装验收和发布校验。

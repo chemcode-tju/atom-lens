@@ -19,12 +19,12 @@ class PathAccessTests(unittest.TestCase):
             for name in ['POSCAR', 'CONTCAR', 'XDATCAR']:
                 path = Path(directory) / name
                 text = 'water\n1\n10 0 0\n0 10 0\n0 0 10\nO H\n1 2\nCartesian\n0 0 0\n1 0 0\n0 1 0\n'
-                path.write_text(text)
+                path.write_text(text, encoding='utf-8', newline='\n')
                 result = selected.open(str(path))
                 self.assertEqual(result['file']['name'], name)
                 token = result['file']['token']
                 self.assertEqual(selected.read_source({'arguments': {'token': token}})['text'], text)
-                self.assertEqual(path.read_text(), text)
+                self.assertEqual(path.read_text(encoding='utf-8'), text)
                 self.assertEqual(len(list(Path(directory).iterdir())), ['POSCAR', 'CONTCAR', 'XDATCAR'].index(name) + 1)
 
     def test_rejections(self) -> None:
@@ -44,7 +44,7 @@ class PathAccessTests(unittest.TestCase):
         self.assertIn({'type': 'thread'}, opener['_meta']['openai/ui']['entrypoints'])
         self.assertIn('model', opener['_meta']['ui']['visibility'])
         with tempfile.TemporaryDirectory() as directory:
-            path = Path(directory) / 'water.xyz'; path.write_text('1\n\nO 0 0 0\n')
+            path = Path(directory) / 'water.xyz'; path.write_text('1\n\nO 0 0 0\n', encoding='utf-8', newline='\n')
             result = server.dispatch('tools/call', {'name': 'open_structure_path', 'arguments': {'path': str(path)}})
             token = result['structuredContent']['file']['token']
             batch = server.dispatch('tools/call', {'name': 'read_trajectory_frames', 'arguments': {'token': token, 'offset': 0, 'frameLimit': 1}})['structuredContent']

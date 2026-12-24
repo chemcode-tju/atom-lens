@@ -44,14 +44,14 @@ class TrajectoryTests(unittest.TestCase):
         self.assertEqual(b"".join(chunks), raw)
 
     def test_changed_file_rejects_continuation(self) -> None:
-        self.path.write_text("1\n\nH 0 0 0\n" * 2)
+        self.path.write_text("1\n\nH 0 0 0\n" * 2, encoding="utf-8", newline="\n")
         result = self.read(frameLimit=1)
-        self.path.write_text("1\n\nO 0 0 0\n" * 3)
+        self.path.write_text("1\n\nO 0 0 0\n" * 3, encoding="utf-8", newline="\n")
         with self.assertRaisesRegex(ValueError, "改变"):
             self.read(offset=result["nextOffset"], version=result["version"])
 
     def test_partial_frame_and_invalid_cursor(self) -> None:
-        self.path.write_text("2\n\nH 0 0 0\n")
+        self.path.write_text("2\n\nH 0 0 0\n", encoding="utf-8", newline="\n")
         with self.assertRaisesRegex(ValueError, "不完整"):
             self.read()
         with self.assertRaisesRegex(ValueError, "偏移"):
@@ -63,7 +63,7 @@ class TrajectoryTests(unittest.TestCase):
 
     def test_index_only_and_evicted_first_frame_version(self) -> None:
         frames = [f"1\r\n中文 {i}\r\nH {i} 0 0\r\n" for i in range(40)]
-        self.path.write_text("".join(frames))
+        self.path.write_text("".join(frames), encoding="utf-8", newline="")
         first = self.read(frameLimit=1)
         indexed = self.read(offset=first["nextOffset"], version=first["version"], indexOnly=True)
         self.assertEqual(indexed["text"], "")
@@ -72,7 +72,7 @@ class TrajectoryTests(unittest.TestCase):
         self.assertEqual(fetched["text"], frames[21])
         with self.assertRaisesRegex(ValueError, "改变"):
             self.read(offset=first["nextOffset"])
-        self.path.write_text("1\n\nO 0 0 0\n")
+        self.path.write_text("1\n\nO 0 0 0\n", encoding="utf-8", newline="\n")
         with self.assertRaisesRegex(ValueError, "改变"):
             self.read(offset=0, version=first["version"], frameLimit=1)
 

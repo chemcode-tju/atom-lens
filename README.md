@@ -13,11 +13,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.4/Atom-Lens-0.0.4-macOS-arm64.dmg"><strong>Download for Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.4/Atom-Lens-0.0.4-Windows-x64-Setup.exe"><strong>Download for Windows · x64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-arm64.dmg"><strong>Download for Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-x64-Setup.exe"><strong>Download for Windows · x64</strong></a>
 </p>
 <p align="center">
-  <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.4">v0.0.4 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
+  <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.5">v0.0.5 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
 </p>
 
 <picture>
@@ -35,7 +35,14 @@
 - **Inspect proteins.** Isolate a chain, switch between cartoon, ribbon, Cα trace and atomic views, or step through models in PDB and mmCIF files. [See the protein view](docs/images/protein-4hhb.png)
 - **Export the view.** Choose a [lighting preset](docs/desktop.md#原子光影), edge color and line width. Save a transparent PNG, JPEG or PDF, or encode a frame range as GIF, MOV or MP4 with FFmpeg.
 
-### What’s new in v0.0.4
+### What’s new in v0.0.5
+
+- **In-app update badge and progress bar.** A red dot appears when a newer GitHub release is available. Click **Update Now** to download with a live progress bar, verify SHA-256 and restart directly into the new version.
+- **Built-in LAMMPS `data` and crystal `CIF`.** Open standalone LAMMPS `data` files and standard crystal `CIF` files out of the box on Windows, macOS and remote Linux servers without installing ASE.
+- **GROMACS `GRO` fallback and `TRR + GRO`.** When `gmx` or `MDAnalysis` is absent, GROMACS directories automatically fall back to `.gro` (including `TRR + GRO`) instead of stopping on `.tpr`/`.top`.
+- **Windows polish.** Preserves backslash `Include` paths in Windows SSH configs, hides console flashes for optional external tools, and improves Windows FFmpeg/conda discovery.
+
+### Highlights from v0.0.4
 
 - Open **gzip trajectories** directly over SSH or locally. The first frame appears while the host indexes the compressed stream in memory. No uncompressed copy is created.
 - Use **+** on the current host or right-click it to choose another. Drag a tab onto another to compare two runs. Drag between tabs to reorder them.
@@ -86,7 +93,7 @@ Both installers include the runtime for basic viewing. Open [water.xyz](examples
 
 **Updating**
 
-Choose **Open & Connect → Check for Updates… → Install and Restart**. If your version only offers a download, install v0.0.4 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
+Choose **Open & Connect → Check for Updates… → Update Now** (a red dot notifies you when a new release is out). If an older build only offers a browser download, install v0.0.5 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
 <summary><strong>Connect a Linux server</strong></summary>
@@ -119,9 +126,9 @@ python3 install.py
 
 | Formats / Features | Extra Dependency |
 | --- | --- |
-| XYZ / extxyz, VASP (`POSCAR` / `CONTCAR` / `XDATCAR`), ASE `.traj`, LAMMPS text `dump` (+ `data` / input / `log`), GROMACS `.gro` & `.xtc`, CP2K `.xyz` + `.cell` | None (built-in) |
+| XYZ / extxyz, VASP (`POSCAR` / `CONTCAR` / `XDATCAR`), ASE `.traj`, LAMMPS text `dump` & standalone `data`, standard crystal `CIF`, GROMACS `.gro`, `XTC + GRO` & `TRR + GRO`, CP2K `.xyz` + `.cell` | None (built-in) |
 | PDB and Cartesian mmCIF (`.pdb`, `.cif`, `.mmcif`, up to 1,000,000 atom records per model) | None (built-in) |
-| Crystal CIF, standalone LAMMPS `data` | `ase` |
+| Non-P1 crystal CIF without symmetry operations, LAMMPS `hybrid` data | `ase` |
 | `.lammpstrj.gz`, `.dump.gz`, `.xyz.gz`, `.extxyz.gz` | Built in. Update the file host as well for SSH. |
 | GROMACS `GRO + TOP/ITP` (or `XTC + GRO + TOP`) | `MDAnalysis` (+ GROMACS library / `GMXLIB` for standard force fields) |
 | GROMACS `TRR + TPR` / `XTC + TPR` | `GROMACS` (compatible with the TPR version) |

@@ -20,9 +20,41 @@ class HelperConnectionTests(unittest.TestCase):
             folder = Path(directory)
             config = folder / "ssh config"
             extra = folder / "extra.conf"
-            config.write_text(f'Include "{extra}"\nHost = user-host *.example !excluded\n')
-            extra.write_text(f'Include "{config}"\nHost=second third\nHost *\n')
+            config.write_text(f'Include "{extra}"\nHost = user-host *.example !excluded\n', encoding="utf-8", newline="\n")
+            extra.write_text(f'Include "{config}"\nHost=second third\nHost *\n', encoding="utf-8", newline="\n")
             self.assertEqual(connection.host_aliases(config), ["second", "third", "user-host"])
+
+    def test_aliases_preserve_windows_backslashes_and_comments(self) -> None:
+        self.assertEqual(
+            connection.split_ssh_values(r'C:\Users\yangl\.ssh\conf.d\*.conf'),
+            [r'C:\Users\yangl\.ssh\conf.d\*.conf'],
+        )
+        self.assertEqual(
+            connection.split_ssh_values(r'''"C:\Users\O'Brien\my dir\extra.conf" C:\alt\*.conf # trailing "comment'''),
+            [r"C:\Users\O'Brien\my dir\extra.conf", r'C:\alt\*.conf'],
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            conf_dir = folder / "conf.d"
+            conf_dir.mkdir()
+            included = conf_dir / "win.conf"
+            included.write_text("Host win-included-host # inline comment\n", encoding="utf-8", newline="\n")
+            quoted_dir = folder / "O'Brien dir"
+            quoted_dir.mkdir()
+            quoted = quoted_dir / "extra.conf"
+            quoted.write_text("Host quoted-host\n", encoding="utf-8", newline="\n")
+            config = folder / "config"
+            config.write_text(
+                f'Include {conf_dir / "*.conf"}\n'
+                f'Include="{quoted}" ""\n'
+                "Host direct-host\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            self.assertEqual(
+                connection.host_aliases(config),
+                ["direct-host", "quoted-host", "win-included-host"],
+            )
 
     def test_manual_legacy_zipapp_cannot_claim_an_old_inbox(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
