@@ -430,7 +430,7 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
    </div>
    <h2>在 Codex 侧栏查看结构</h2>
    <p>试着说“用 Atom Lens 打开这条轨迹，按电荷着色，画出前两个原子之间的距离曲线”。</p>
-   <p>要分析已打开的标签页，请选「显示 → 共享给 Codex…」。只有这一个标签页会共享给本机插件，点击 Codex 旁的 × 即可停止。</p>
+   <p id="guide-codex-share">要分析已打开的标签页，请选「显示 → 共享给 Codex…」。只有这一个标签页会共享给本机插件，点击 Codex 旁的 × 即可停止。</p>
    <p id="guide-codex-local">点下方按钮安装插件，然后重新打开聊天。以后更新这台 Mac 上的 Atom Lens，插件会一起更新。</p>
    <p id="guide-codex-remote" hidden>首次使用时勾选“未安装时添加 Codex 插件”。以后点击“安装／更新”即可同步。</p>
   </article>
@@ -622,7 +622,7 @@ document.addEventListener('keydown',event=>{
  const viewer=activeViewer();
  if(viewer?.ready&&viewer.label)notify('atomlens/toggle-controls',{},viewer);
 });
-function showError(error){$('notice').textContent=error.message||String(error);if(macBridge)notifyNative('documentReady');}
+function showError(error){$('notice').textContent=error.message||String(error);if(macBridge||windowsBridge)notifyNative('documentReady');}
 function translated(text){return StructureI18n.translate(text,StructureI18n.language);}
 if(windowsBridge)document.querySelector('.guide-alt').textContent='Alt';
 let guideStep=0;
@@ -638,6 +638,7 @@ function showGuideStep(index){
  $('guide-path-example').hidden=!water&&steps[index].id!=='guide-paths';
  $('guide-path-example').textContent=water?'打开水层示例':'打开合成示例';
  $('guide-codex-install').hidden=!!windowsBridge||steps[index].id!=='guide-codex';
+ $('guide-codex-share').hidden=!!windowsBridge;
  $('guide-codex-local').hidden=!!windowsBridge;
  $('guide-codex-remote').hidden=!windowsBridge;
  $('guide-next').textContent=last?'完成':'下一步';
@@ -859,7 +860,7 @@ function syncLabel(row){
 function renderSync(sync){
  if(!sync?.supported)return;
  syncRunning=!!sync.running;
- $('update-sync').hidden=false;
+ $('update-sync').hidden=!!(windowsBridge&&!sync.targets.length&&!sync.hasTargets);
  $('sync-now').disabled=syncRunning||installingUpdate;
  $('update-install').disabled=syncRunning||installingUpdate;
  const list=$('sync-results');

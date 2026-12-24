@@ -4,7 +4,7 @@
 
 ## 桌面版安装
 
-从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases/latest) 按芯片选择对应的安装包：macOS 12+ 选择 `macOS-arm64.dmg`（Apple Silicon M 系列）或 `macOS-x86_64.dmg`（Intel），打开 DMG 后将 Atom Lens 拖到 Applications；Windows 10/11 选择 `Windows-x64-Setup.exe`（常见 Intel/AMD 电脑）或 `Windows-arm64-Setup.exe`（骁龙本 / Mac ARM 虚拟机），运行安装程序后从开始菜单打开。所有安装包都包含基础运行环境。在 Mac 上需要聊天侧栏时，先安装 Codex，再打开 App 的“Codex 插件”并点击安装。
+从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases/latest) 按芯片选择对应的安装包：macOS 12+ 选择 `macOS-arm64.dmg`（Apple Silicon M 系列）或 `macOS-x86_64.dmg`（Intel），打开 DMG 后将 Atom Lens 拖到 Applications；Windows 10/11 选择 `Windows-x64-Setup.exe`（常见 Intel/AMD 电脑）或 `Windows-arm64-Setup.exe`（骁龙本 / Mac ARM 虚拟机），运行安装向导时可自定义安装目录、勾选桌面快捷方式，安装后也会注册常见结构格式的「打开方式」关联（不抢占系统默认打开程序）。所有安装包都包含基础运行环境。在 Mac 上需要聊天侧栏时，先安装 Codex，再打开 App 的“Codex 插件”并点击安装。
 
 服务器图形安装与独立查看见[桌面与 SSH 使用说明](desktop.md)。服务器需要已有 Python 3.9+；可以同时注册远程 Codex 插件。
 

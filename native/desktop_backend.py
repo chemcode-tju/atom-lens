@@ -46,6 +46,10 @@ def ssh_command(profile: dict[str, Any]) -> list[str]:
     if sys.platform == "win32":
         ssh = shutil.which("ssh.exe")
         if not ssh:
+            fallback = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32/OpenSSH/ssh.exe"
+            if fallback.is_file():
+                ssh = str(fallback)
+        if not ssh:
             raise ValueError("未找到 Windows OpenSSH 客户端")
         options = ["-F", str(config)] if config.is_file() else []
     else:

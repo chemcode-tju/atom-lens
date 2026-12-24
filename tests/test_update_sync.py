@@ -130,6 +130,37 @@ class UpdateSyncTests(unittest.TestCase):
             self.assertEqual(self.wait()["Local"]["status"], "failed")
             self.assertEqual(self.sync.completed(), set())
 
+    def test_windows_installed_release_syncs_only_remote_servers(self) -> None:
+        from contextlib import nullcontext
+        install = self.store.path.parent.resolve() / "Atom Lens"
+        resources = install / "app/resources/atom-lens"
+        resources.mkdir(parents=True)
+        (install / "Uninstall.exe").touch()
+        (install / "app/AtomLens.exe").touch()
+        metadata = resources / "desktop-release.json"
+        release = {"version": "0.0.5", "build": 0, "preview": None, "target": "Windows-x64"}
+        with patch("update_sync.sys.platform", "win32"), patch("update_sync.runtime_digest", return_value="test"), \
+                patch("desktop_profiles.LocalSettingsFile.locked", side_effect=nullcontext):
+            metadata.write_text(json.dumps(release))
+            self.assertEqual(installed_release(resources), "0.0.5+0/test")
+            metadata.write_text(json.dumps({**release, "target": "Windows-arm64"}))
+            self.assertEqual(installed_release(resources), "0.0.5+0/test")
+            metadata.write_text(json.dumps({**release, "preview": 1}))
+            self.assertFalse(installed_release(resources))
+            metadata.write_text(json.dumps({**release, "target": "macOS-arm64"}))
+            self.assertFalse(installed_release(resources))
+            metadata.write_text(json.dumps(release))
+            self.assertEqual(set(target_profiles(self.store)), {x["id"] for x in self.hosts[:2]})
+            win_sync = UpdateSync(resources, self.store, self.sessions)
+            self.assertTrue(win_sync.status()["hasTargets"])
+            with patch("update_sync.sync_local") as local, \
+                    patch("update_sync.bootstrap", return_value=self.result) as remote:
+                win_sync.start(automatic=True)
+                result = self.wait(win_sync)
+                self.assertEqual(set(result), {"hpc2", "hpc3"})
+                local.assert_not_called()
+                self.assertEqual(remote.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

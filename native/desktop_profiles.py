@@ -37,7 +37,10 @@ def normalize_profile(profile: dict[str, Any]) -> dict[str, Any]:
         values[key] = value.strip() or default
     if not re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_.@:-]*", values["host"]):
         raise ValueError("请选择 SSH Host 别名或填写 user@host")
-    config = Path(values["config"]).expanduser()
+    config_raw = values["config"]
+    if len(config_raw) >= 2 and config_raw[0] == config_raw[-1] and config_raw[0] in ("'", '"'):
+        config_raw = config_raw[1:-1].strip() or "~/.ssh/config"
+    config = Path(config_raw).expanduser()
     if not config.is_absolute():
         raise ValueError("SSH 配置文件须使用绝对路径")
     if values["python"].startswith("-"):
@@ -92,6 +95,12 @@ class ViewerPreferences(LocalSettingsFile):
     """Remember UI choices independently of server profiles and per-launch ports."""
 
     def read(self) -> dict[str, Any]:
+        if sys.platform == "win32":
+            with self.locked():
+                return self.read_unlocked()
+        return self.read_unlocked()
+
+    def read_unlocked(self) -> dict[str, Any]:
         try:
             if self.path.is_symlink() or not self.path.is_file() or self.path.stat().st_size > 4096:
                 return {}
@@ -115,7 +124,7 @@ class ViewerPreferences(LocalSettingsFile):
         if self.validated(changes) != changes:
             raise ValueError("请求无效")
         with self.locked():
-            values = {**self.read(), **changes}
+            values = {**self.read_unlocked(), **changes}
             self.write(values)
         return values
 

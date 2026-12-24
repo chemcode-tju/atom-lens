@@ -905,10 +905,11 @@ $("open-path").onclick=async()=>{
 };
 $("path-close").onclick=()=>$("path-dialog").close();
 $("path-load").onclick=async()=>{
-  const path=$("structure-path").value.trim();if(!path)return;
+  const stripQuotes=text=>text.trim().replace(/^(["'])(.+)\1$/,'$2').trim();
+  const path=stripQuotes($("structure-path").value);if(!path)return;
   $("path-load").disabled=true;$("path-error").textContent='';
   try {
-    const args={path,companions:$("companion-paths").value.split(/\r?\n/).map(line=>line.trim()).filter(Boolean)};
+    const args={path,companions:$("companion-paths").value.split(/\r?\n/).map(stripQuotes).filter(Boolean)};
     const result=desktopTabs?await request('atomlens/open-path',args):await request('tools/call',{name:'open_structure_path',arguments:args});
     if(result.isError)throw Error(result.content?.find(c=>c.text)?.text||'打开失败');
     if(!result.structuredContent?.file && !result.structuredContent?.choices)throw Error('未返回结构文件');

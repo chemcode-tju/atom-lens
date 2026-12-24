@@ -163,9 +163,19 @@ def main() -> None:
             if manifest["version"] != release_version or not (app / "AtomLens.exe").is_file():
                 raise ValueError("Windows app is missing or has the wrong version.")
             electron_env = {**os.environ, "ELECTRON_RUN_AS_NODE": "1"}
-            for script in ("main.cjs", "preload.cjs", "structure-save.cjs"):
+            for script in ("main.cjs", "preload.cjs", "structure-save.cjs", "window-helpers.cjs"):
                 subprocess.run([str(app / "AtomLens.exe"), "--check", str(shell / script)],
                                env=electron_env, check=True)
+            exe_path = str(app / "AtomLens.exe")
+            version_info = subprocess.check_output(
+                ["powershell", "-NoProfile", "-Command",
+                 "$v = (Get-Item -LiteralPath $env:ATOM_LENS_EXE).VersionInfo; "
+                 "Write-Output \"$($v.ProductName)|$($v.FileDescription)\""],
+                env={**os.environ, "ATOM_LENS_EXE": exe_path},
+                text=True, timeout=30,
+            ).strip()
+            if version_info != "Atom Lens|Atom Lens":
+                raise ValueError(f"Expected AtomLens.exe VersionInfo 'Atom Lens|Atom Lens', got {version_info!r}")
             detected_arch = subprocess.check_output(
                 [str(app / "AtomLens.exe"), "-p", "process.arch"],
                 env=electron_env, text=True, timeout=30,

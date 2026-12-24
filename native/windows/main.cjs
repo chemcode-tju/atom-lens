@@ -1,27 +1,29 @@
 'use strict';
 
-const {app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme} = require('electron');
+const {app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, screen} = require('electron');
 const {spawn} = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const readline = require('node:readline');
 const {StructureSaves, validName} = require('./structure-save.cjs');
+const {isValidUpdateInstallerPath, safeSaveDirectory, readInitialThemeMode, computeWindowBounds} = require('./window-helpers.cjs');
 const structureSaves = new StructureSaves();
 
 const resourceRoot = path.join(process.resourcesPath, 'atom-lens');
+const appInstallDir = path.dirname(process.execPath);
 const python = path.join(resourceRoot, process.platform === 'win32' ? 'python/python.exe' : 'python/bin/python3');
 let backend, baseURL, window, ready = false, stopping = false;
 let language = 'en';
 let pendingPaths = [];
 let updateInProgress = false;
+let lastSaveDir = '';
+let startMaximized = false;
+let windowStateTimer = null;
 
 async function cleanupUpdateInstaller(installer) {
-  if (!installer || !path.isAbsolute(installer)) return;
+  if (!isValidUpdateInstallerPath(installer)) return;
   const folder = path.dirname(installer);
-  if (path.basename(installer) !== 'AtomLens-Update.exe' ||
-      !/^atomlens-update-[a-z0-9_]{8}$/.test(path.basename(folder)) ||
-      path.relative(os.tmpdir(), path.dirname(folder))) return;
   // The setup process may still be unwinding as it launches the updated app.
   for (let attempt = 0; attempt < 12; attempt += 1) {
     try {
@@ -76,7 +78,35 @@ let waitingForDocument = false, presented = false;
 function presentWorkspace() {
   if (presented || !window || window.isDestroyed() || stopping) return;
   presented = true;
+  if (startMaximized) window.maximize();
   window.show();
+}
+
+function rememberSaveDirectory(candidate) {
+  const safe = safeSaveDirectory(candidate, {documentsDir: app.getPath('documents'), appDir: appInstallDir});
+  if (safe && candidate && path.resolve(safe).toLowerCase() === path.resolve(candidate).toLowerCase()) {
+    lastSaveDir = safe;
+  }
+}
+
+function readWindowState(statePath) {
+  try {
+    return JSON.parse(fs.readFileSync(statePath, 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function writeWindowState(statePath) {
+  if (!window || window.isDestroyed() || window.isMinimized()) return;
+  try {
+    const bounds = window.getNormalBounds();
+    const payload = {...bounds, maximized: window.isMaximized()};
+    fs.mkdirSync(path.dirname(statePath), {recursive: true});
+    fs.writeFileSync(statePath, JSON.stringify(payload), 'utf8');
+  } catch {
+    // Ignore transient preference write errors during shutdown.
+  }
 }
 
 function deliverPaths(paths) {
@@ -96,9 +126,14 @@ async function choosePaths(action, directory) {
     openFolder: text('打开结构目录', 'Open Structure Folder'),
     chooseDirectory: text('选择保存目录', 'Choose Export Folder'),
   };
-  const defaultPath = typeof directory === 'string' && path.isAbsolute(directory) ? directory : app.getPath('documents');
+  const defaultPath = safeSaveDirectory(directory || lastSaveDir, {
+    documentsDir: app.getPath('documents'), appDir: appInstallDir,
+  });
   const {canceled, filePaths} = await dialog.showOpenDialog(window, {title: titles[action], properties, defaultPath});
   const paths = canceled ? [] : filePaths;
+  if (paths.length) {
+    rememberSaveDirectory(action === 'openFiles' ? path.dirname(paths[0]) : paths[0]);
+  }
   return action === 'chooseDirectory' ? {path: paths[0] || ''} : {paths};
 }
 
@@ -127,12 +162,16 @@ function registerBridge(preferences) {
       case 'structureBegin': {
         if (!validName(params.name, params.size)) throw Error('Invalid structure filename.');
         const extension = path.extname(params.name).slice(1);
+        const dir = safeSaveDirectory(params.directory || lastSaveDir, {
+          documentsDir: app.getPath('documents'), appDir: appInstallDir,
+        });
         const choice = await dialog.showSaveDialog(window, {
-          defaultPath: params.name,
+          defaultPath: path.join(dir, params.name),
           ...(extension ? {filters: [{name: 'Structure', extensions: [extension]}]} : {}),
         });
         if (choice.canceled || !choice.filePath || contents.isDestroyed() || event.senderFrame !== contents.mainFrame)
           return {cancelled: true};
+        rememberSaveDirectory(path.dirname(choice.filePath));
         return structureSaves.begin(choice.filePath, params);
       }
       case 'structureAppend':
@@ -143,12 +182,16 @@ function registerBridge(preferences) {
         const text = params.text;
         if (typeof text !== 'string' || text.length > 1048576 ||
             !text.startsWith('# Atom Lens | 3D paths in angstrom | frames ')) throw new Error('Invalid path data');
+        const dir = safeSaveDirectory(lastSaveDir, {
+          documentsDir: app.getPath('documents'), appDir: appInstallDir,
+        });
         const choice = await dialog.showSaveDialog(window, {
-          defaultPath: 'Atom Lens Paths.obj', filters: [{name: 'Wavefront OBJ', extensions: ['obj']}],
+          defaultPath: path.join(dir, 'Atom Lens Paths.obj'), filters: [{name: 'Wavefront OBJ', extensions: ['obj']}],
         });
         if (choice.canceled || !choice.filePath) return {saved: false};
         if (path.extname(choice.filePath).toLowerCase() !== '.obj') throw new Error('Use the .obj extension');
         await fs.promises.writeFile(choice.filePath, text, 'utf8');
+        rememberSaveDirectory(path.dirname(choice.filePath));
         return {saved: true};
       }
       case 'readLanguage':
@@ -190,16 +233,32 @@ async function createWindow() {
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  nativeTheme.themeSource = readInitialThemeMode(path.join(localAppData, 'Atom Lens', 'viewer.json'));
+  const windowStatePath = path.join(app.getPath('userData'), 'window-state.json');
+  const {maximized, ...windowBounds} = computeWindowBounds(readWindowState(windowStatePath), screen.getAllDisplays());
+  startMaximized = maximized;
   baseURL = await startBackend();
   Menu.setApplicationMenu(null);
   window = new BrowserWindow({
-    title: 'Atom Lens', width: 1160, height: 780, minWidth: 850, minHeight: 600,
+    title: 'Atom Lens', ...windowBounds, minWidth: 640, minHeight: 480,
     icon: path.join(resourceRoot, 'AtomLens.ico'), show: false,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#151517' : '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true,
       nodeIntegration: false, partition: 'atom-lens',
     },
+  });
+  const scheduleWindowState = () => {
+    clearTimeout(windowStateTimer);
+    windowStateTimer = setTimeout(() => writeWindowState(windowStatePath), 250);
+  };
+  for (const eventName of ['resize', 'move', 'maximize', 'unmaximize']) {
+    window.on(eventName, scheduleWindowState);
+  }
+  window.on('close', () => {
+    clearTimeout(windowStateTimer);
+    writeWindowState(windowStatePath);
   });
   registerBridge(preferences);
   const contents = window.webContents;

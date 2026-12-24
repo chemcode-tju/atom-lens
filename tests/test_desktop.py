@@ -258,6 +258,19 @@ class DesktopHTTPTests(unittest.TestCase):
                 thread.join(timeout=5)
             self.assertFalse(list(folder.iterdir()))
 
+    def test_windows_ssh_falls_back_to_system32_openssh(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            system_root = Path(folder) / "Windows"
+            fallback = system_root / "System32/OpenSSH/ssh.exe"
+            fallback.parent.mkdir(parents=True)
+            fallback.write_bytes(b"")
+            with patch("desktop_backend.sys.platform", "win32"), \
+                 patch("desktop_backend.shutil.which", return_value=None), \
+                 patch.dict(os.environ, {"SystemRoot": str(system_root)}, clear=False):
+                cmd = ssh_command({"host": "nd2"})
+                self.assertEqual(cmd[0], str(fallback))
+                self.assertEqual(cmd[-1], "nd2")
+
     def test_private_host_rejects_missing_secret_and_foreign_origin(self) -> None:
         host = DesktopHost()
         thread = threading.Thread(target=host.serve_forever, daemon=True)

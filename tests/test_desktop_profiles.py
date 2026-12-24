@@ -15,7 +15,7 @@ from unittest.mock import patch
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "native"))
-from desktop_profiles import ProfileStore, ViewerPreferences, valid_directory
+from desktop_profiles import ProfileStore, ViewerPreferences, normalize_profile, valid_directory
 from desktop_host import DesktopHost
 from desktop_backend import RPCClient
 
@@ -249,6 +249,36 @@ class ProfileTests(unittest.TestCase):
             host.shutdown()
             host.server_close()
             thread.join(timeout=5)
+
+    def test_normalize_profile_strips_surrounding_quotes_on_config(self) -> None:
+        config_file = self.path.parent / "ssh config"
+        quoted = f'"{config_file}"'
+        normalized = normalize_profile({"host": "nd2", "config": quoted})
+        self.assertEqual(normalized["config"], str(config_file))
+        single_quoted = f"'{config_file}'"
+        self.assertEqual(normalize_profile({"host": "nd2", "config": single_quoted})["config"], str(config_file))
+
+    def test_viewer_preferences_win32_read_and_update_do_not_recurse_lock(self) -> None:
+        from contextlib import contextmanager
+        settings = ViewerPreferences(self.path.with_name("viewer.json"))
+        settings.path.parent.mkdir(parents=True, exist_ok=True)
+        lock_depth = 0
+
+        @contextmanager
+        def non_reentrant_lock():
+            nonlocal lock_depth
+            self.assertEqual(lock_depth, 0, "ViewerPreferences must not acquire its lock recursively on win32")
+            lock_depth += 1
+            try:
+                yield
+            finally:
+                lock_depth -= 1
+
+        with patch("desktop_profiles.sys.platform", "win32"), patch.object(settings, "locked", non_reentrant_lock):
+            self.assertEqual(settings.read(), {})
+            updated = settings.update(mode="dark", fontSize=16)
+            self.assertEqual(updated, {"mode": "dark", "fontSize": 16})
+            self.assertEqual(settings.read(), {"mode": "dark", "fontSize": 16})
 
 
 if __name__ == "__main__":

@@ -5,6 +5,9 @@ from __future__ import annotations
 electron_version = "45.4.1"
 python_build = "20261026"
 python_version = "3.11.18"
+rcedit_version = "2.0.0"
+rcedit_url = f"https://github.com/electron/rcedit/releases/download/v{rcedit_version}/rcedit-x64.exe"
+rcedit_sha256 = "3e7801db1a5edbec91b49a24a094aad776cb4515488ea5a4ca2289c400eade2a"
 architectures = {
     "x64": {
         "electron_arch": "x64",
@@ -87,7 +90,7 @@ def populate_application(root: Path, app: Path, python_archive: Path, arch: str)
 
     shell = resources / "app"
     shell.mkdir()
-    for filename in ("main.cjs", "preload.cjs", "structure-save.cjs"):
+    for filename in ("main.cjs", "preload.cjs", "structure-save.cjs", "window-helpers.cjs"):
         shutil.copy2(root / "native/windows" / filename, shell)
     shutil.copy2(root / "native/windows/AtomLens.ico", viewer)
     manifest = {"name": "atom-lens", "productName": "Atom Lens", "version": release_version, "main": "main.cjs"}
@@ -140,10 +143,24 @@ def main() -> None:
         (app / "electron.exe").rename(app / "AtomLens.exe")
         (app / "resources/default_app.asar").unlink()
         populate_application(root, app, python, arch)
+        icon = app / "resources/atom-lens/AtomLens.ico"
+        if sys.platform == "win32":
+            rcedit = download(cache / f"rcedit-{rcedit_version}-x64.exe", rcedit_url, rcedit_sha256)
+            subprocess.run([
+                str(rcedit), str(app / "AtomLens.exe"),
+                "--set-icon", str(icon),
+                "--set-file-version", f"{release_version}.0",
+                "--set-product-version", release_version,
+                "--set-version-string", "ProductName", "Atom Lens",
+                "--set-version-string", "FileDescription", "Atom Lens",
+                "--set-version-string", "InternalName", "AtomLens",
+                "--set-version-string", "OriginalFilename", "AtomLens.exe",
+                "--set-version-string", "CompanyName", "Atom Lens",
+                "--set-version-string", "LegalCopyright", "Atom Lens contributors (MIT)",
+            ], check=True)
         switch = "/" if sys.platform == "win32" else "-"
         installer = staging / name
         # NSIS on Windows needs native separators in recursive wildcards.
-        icon = app / "resources/atom-lens/AtomLens.ico"
         subprocess.run([compiler, f"{switch}INPUTCHARSET", "UTF8",
                         f"{switch}DTARGET_ARCH={arch}",
                         f"{switch}DAPP_FILES={app / '*'}", f"{switch}DAPP_ICON={icon}",

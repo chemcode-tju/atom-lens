@@ -20,17 +20,26 @@ from remote_bootstrap import runtime_digest, sync_local
 
 def installed_release(resources: Path) -> str:
     """Do not deploy from disk images, preview builds, test hosts or the source tree."""
-    if sys.platform != "darwin":
-        return ""
-    app = resources.resolve().parents[1]
-    if (app.parent not in (Path("/Applications"), Path.home() / "Applications")
-            or app.suffix != ".app" or not (app / "Contents/MacOS/AtomLens").is_file()):
+    if sys.platform == "darwin":
+        app = resources.resolve().parents[1]
+        if (app.parent not in (Path("/Applications"), Path.home() / "Applications")
+                or app.suffix != ".app" or not (app / "Contents/MacOS/AtomLens").is_file()):
+            return ""
+        target_prefix = "macOS-"
+    elif sys.platform == "win32":
+        install = resources.resolve().parents[2]
+        if (not (install / "Uninstall.exe").is_file()
+                or not (install / "app/AtomLens.exe").is_file()):
+            return ""
+        target_prefix = "Windows-"
+    else:
         return ""
     try:
-        release = json.loads((resources / "desktop-release.json").read_text())
+        release = json.loads((resources / "desktop-release.json").read_text(encoding="utf-8"))
         build = release.get("build")
         if (not version_key(release.get("version")) or release.get("preview") is not None
-                or type(build) is not int or build < 0 or not release.get("target", "").startswith("macOS-")):
+                or type(build) is not int or build < 0
+                or not release.get("target", "").startswith(target_prefix)):
             return ""
         return f"{release['version']}+{build}/{runtime_digest(resources)}"
     except (OSError, ValueError, AttributeError):
@@ -40,7 +49,7 @@ def installed_release(resources: Path) -> str:
 def target_profiles(store: ProfileStore) -> dict[str, dict | None]:
     """Only contact hosts with a recorded deployment or an existing restore preference."""
     saved = store.read()
-    targets: dict[str, dict | None] = {"local": None}
+    targets: dict[str, dict | None] = {"local": None} if sys.platform == "darwin" else {}
     seen = set()
     for profile in saved["profiles"]:
         if not (profile.get("backendInstalled") or profile.get("codexInstalled")
@@ -75,7 +84,15 @@ class UpdateSync:
 
     def status(self) -> dict:
         with self.lock:
+            has_targets = bool(self.results)
+        if not has_targets and self.release:
+            try:
+                has_targets = bool(target_profiles(self.profiles))
+            except (OSError, ValueError):
+                has_targets = False
+        with self.lock:
             return {"supported": bool(self.release), "running": bool(self.jobs),
+                    "hasTargets": has_targets,
                     "targets": [dict(row) for row in self.results.values()]}
 
     def completed(self) -> set[str]:
