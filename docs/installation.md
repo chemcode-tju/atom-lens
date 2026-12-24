@@ -28,8 +28,8 @@
 | --- | --- |
 | 安装器管理的插件注册目录 | `~/.codex/structure-viewer-source` |
 | Codex 运行缓存 | 由 `codex plugin add` 管理 |
-| 保存助手（可选） | `~/Applications/Structure Snapshot Saver.app` |
-| 助手登录项（可选） | `~/Library/LaunchAgents/org.structure-viewer.snapshot-saver.plist` |
+| 保存助手（可选） | `~/Applications/Atom Lens Helper.app` |
+| 助手登录项（可选） | `~/Library/LaunchAgents/org.atom-lens.helper.plist` |
 | 助手独立连接设置（可选） | `~/Library/Application Support/Structure Viewer/connection.json` |
 
 设置了 `CODEX_HOME` 时，插件注册目录位于该目录内。插件仍以 `structure-viewer@atomic-structure-tools` 标识，展示名为 Atom Lens，旧安装可直接更新。

@@ -145,10 +145,10 @@ main>header { position:relative; display:grid; grid-template-columns:minmax(0,1f
 }
 .desktop-viewer #workspace-actions { width:min(235px,calc(100vw - 16px)); }
 #workspace-actions { width:min(250px,100%); }
-#workspace-actions .installation-status { margin-inline-start:auto; color:var(--muted); font-size:12px; }
-#workspace-actions .update-badge { margin-inline-start:auto; display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; color:#e5484d; }
-#workspace-actions .update-badge::before { content:""; width:6px; height:6px; border-radius:50%; background:#e5484d; flex:none; }
-#workspace-actions .update-badge[hidden] { display:none; }
+.card-actions .installation-status { margin-inline-start:auto; color:var(--muted); font-size:12px; }
+.card-actions .update-badge { margin-inline-start:auto; display:inline-flex; align-items:center; gap:5px; font-size:12px; font-weight:500; color:#e5484d; }
+.card-actions .update-badge::before { content:""; width:6px; height:6px; border-radius:50%; background:#e5484d; flex:none; }
+.card-actions .update-badge[hidden] { display:none; }
 .header-menu { position:static; }
 .header-menu>summary { display:grid; place-items:center; width:32px; height:32px; padding:0; border:0; border-radius:var(--radius-control); cursor:pointer; list-style:none; color:var(--text); background:transparent; }
 .header-menu>summary::-webkit-details-marker { display:none; }

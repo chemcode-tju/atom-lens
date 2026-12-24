@@ -86,7 +86,7 @@ The highlights use O–H geometry. Adsorbed OH can also match. At an interface, 
 
 ## Quick start
 
-Both installers include the runtime for basic viewing. Open [water.xyz](examples/water.xyz) or drop a calculation folder into the app. Replay the tour from **Open & Connect → Getting Started**.
+Both installers include the runtime for basic viewing. Open [water.xyz](examples/water.xyz) or drop a calculation folder into the app. Replay the tour from **Settings → Getting Started**.
 
 | Platform | Installation |
 | --- | --- |
@@ -95,7 +95,7 @@ Both installers include the runtime for basic viewing. Open [water.xyz](examples
 
 **Updating**
 
-Choose **Open & Connect → Check for Updates… → Update Now** (a red dot notifies you when a new release is out). If an older build only offers a browser download, install v0.0.5 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
+Choose **Settings → Check for Updates… → Update Now** (a red dot notifies you when a new release is out). If an older build only offers a browser download, install v0.0.5 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
 <summary><strong>Connect a Linux server</strong></summary>
@@ -107,7 +107,7 @@ Use an existing OpenSSH host alias or enter `user@host`. The server needs Python
 <details>
 <summary><strong>Use the same viewer in Codex</strong></summary>
 
-On Mac, choose **Open & Connect → Codex Plugin… → Install in Codex** and reopen the chat. Try asking “Open the POSCAR in this directory with Atom Lens.” If an older installation shows **Reinstall to sync**, do that once. The local sidebar then loads the viewer from the app in Applications.
+On Mac, choose **Settings → Codex Plugin… → Install in Codex** and reopen the chat. Try asking “Open the POSCAR in this directory with Atom Lens.” If an older installation shows **Reinstall to sync**, do that once. The local sidebar then loads the viewer from the app in Applications.
 
 For remote Codex, select **Add the Codex plugin if missing** on first install. When you first open an updated Mac app in Applications, it updates the managed local plugin and saved server backends and plugins. Check **Check for Updates → Plugins and backends** to retry individual hosts. Atom Lens reloads between requests. Older connections may need a reconnect in Codex. Reopen structures after a reload.
 

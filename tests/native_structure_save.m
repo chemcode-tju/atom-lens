@@ -8,11 +8,13 @@ static void exercise(NSURL *directory) {
     NSString *name = @"水.lammpstrj.gz";
     NSURL *target = [directory URLByAppendingPathComponent:name];
     NSFileManager *manager = NSFileManager.defaultManager;
-    for (NSString *bad in @[@".profile", @"../unsafe.xyz", @"document.command", @"x.zip", @"file.gz"])
+    for (NSString *bad in @[@".profile", @"../unsafe.xyz", @"document.command", @"POSCAR.command", @"x.zip", @"file.gz"])
         assert(![AtomLensStructureSaves validName:bad byteCount:@4]);
     assert(![AtomLensStructureSaves validName:name byteCount:@YES]);
     assert([AtomLensStructureSaves validName:name byteCount:@4]);
     assert([AtomLensStructureSaves validName:@"POSCAR" byteCount:@42]);
+    assert([AtomLensStructureSaves validName:@"POSCAR_2" byteCount:@42]);
+    assert([AtomLensStructureSaves validName:@"CONTCAR-opt" byteCount:@42]);
     assert([saves begin:target name:@"x.vasp" byteCount:@4][@"error"]);
     NSString *handle = [saves begin:target name:name byteCount:@4][@"handle"];
     assert(handle);

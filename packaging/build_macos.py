@@ -158,6 +158,95 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path, arch: str)
     run(["codesign", "--verify", "--deep", "--strict", str(app)])
 
 
+def create_styled_dmg(root: Path, app: Path, staging: Path, dmg: Path) -> None:
+    """Build a Retina-styled UDZO DMG using hdiutil + ds_store/mac_alias (CI-safe, no Finder AppleScript)."""
+    try:
+        from ds_store import DSStore
+        from mac_alias import Alias
+    except ImportError as error:
+        raise SystemExit(
+            "Install DMG layout packages first: python3 -m pip install ds-store mac-alias"
+        ) from error
+
+    bg_1x = root / "design/dmg-background.png"
+    bg_2x = root / "design/dmg-background@2x.png"
+    if not bg_1x.is_file() or not bg_2x.is_file():
+        raise FileNotFoundError("Missing design/dmg-background.png or design/dmg-background@2x.png")
+
+    image_root = staging / "image"
+    image_root.mkdir()
+    run(["/usr/bin/ditto", str(app), str(image_root / app.name)])
+    (image_root / "Applications").symlink_to("/Applications")
+
+    rw_dmg = staging / "rw.dmg"
+    # Give HFS+ plenty of free headroom for .DS_Store, HiDPI .background.tiff, and .VolumeIcon.icns.
+    size_mb = max(160, sum(p.stat().st_size for p in image_root.rglob("*") if p.is_file() and not p.is_symlink()) // 1048576 + 64)
+    run(["/usr/bin/hdiutil", "create", "-volname", "Atom Lens", "-srcfolder", str(image_root),
+         "-fs", "HFS+", "-format", "UDRW", "-size", f"{size_mb}m", "-ov", str(rw_dmg)])
+
+    mount = staging / "mount"
+    mount.mkdir()
+    run(["/usr/bin/hdiutil", "attach", "-readwrite", "-noverify", "-noautoopen", "-nobrowse",
+         "-mountpoint", str(mount), str(rw_dmg)])
+    try:
+        bg_target = mount / ".background.tiff"
+        run(["/usr/bin/tiffutil", "-cathidpicheck", str(bg_1x), str(bg_2x), "-out", str(bg_target)])
+
+        vol_icon = mount / ".VolumeIcon.icns"
+        shutil.copyfile(app / "Contents/Resources/AtomLens.icns", vol_icon)
+        setfile = shutil.which("SetFile") or "/usr/bin/SetFile"
+        if Path(setfile).is_file():
+            run([setfile, "-a", "C", str(mount)])
+
+        alias = Alias.for_file(str(bg_target))
+        bwsp = {
+            "ShowStatusBar": False,
+            "WindowBounds": "{{200, 140}, {660, 388}}",
+            "ContainerShowSidebar": False,
+            "PreviewPaneVisibility": False,
+            "SidebarWidth": 180,
+            "ShowTabView": False,
+            "ShowToolbar": False,
+            "ShowPathbar": False,
+            "ShowSidebar": False,
+        }
+        icvp = {
+            "viewOptionsVersion": 1,
+            "backgroundType": 2,
+            "backgroundColorRed": 0.96,
+            "backgroundColorGreen": 0.97,
+            "backgroundColorBlue": 0.985,
+            "backgroundImageAlias": alias.to_bytes(),
+            "gridOffsetX": 0.0,
+            "gridOffsetY": 0.0,
+            "gridSpacing": 100.0,
+            "arrangeBy": "none",
+            "showIconPreview": False,
+            "showItemInfo": False,
+            "labelOnBottom": True,
+            "textSize": 13.0,
+            "iconSize": 112.0,
+            "scrollPositionX": 0.0,
+            "scrollPositionY": 0.0,
+        }
+        with DSStore.open(str(mount / ".DS_Store"), "w+") as store:
+            store["."]["vSrn"] = ("long", 1)
+            store["."]["bwsp"] = bwsp
+            store["."]["icvp"] = icvp
+            store["."]["icvl"] = (b"type", b"icnv")
+            store[app.name]["Iloc"] = (176, 234)
+            store["Applications"]["Iloc"] = (484, 234)
+
+        shutil.rmtree(mount / ".Trashes", ignore_errors=True)
+        shutil.rmtree(mount / ".fseventsd", ignore_errors=True)
+        run(["/bin/sync"])
+    finally:
+        run(["/usr/bin/hdiutil", "detach", str(mount)])
+
+    run(["/usr/bin/hdiutil", "convert", str(rw_dmg), "-format", "UDZO",
+         "-imagekey", "zlib-level=9", "-ov", "-o", str(dmg)])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build the standalone macOS Atom Lens DMG.")
     parser.add_argument("--arch", choices=sorted(architectures), default=platform.machine(),
@@ -174,23 +263,12 @@ def main() -> None:
     archive = runtime_archive(cache, arch)
     with tempfile.TemporaryDirectory(prefix="atomlens-build-", dir=output) as temporary:
         staging = Path(temporary)
-        image_root = staging / "image"
-        image_root.mkdir()
-        app = image_root / "Atom Lens.app"
+        app = staging / "Atom Lens.app"
         populate_app(root, app, archive, staging, arch)
-        (image_root / "Applications").symlink_to("/Applications")
-        (image_root / "安装说明.txt").write_text(
-            "1. 将 Atom Lens 拖到 Applications。\n2. 从 Applications 打开 Atom Lens。\n"
-            "3. 在查看器顶部的服务器图标中打开本地文件或连接服务器。\n"
-            "可选：从同一菜单打开“Codex 插件”；服务器面板可勾选远程 Codex 插件。\n\n"
-            "独立查看无需 Codex。请保留应用，它包含运行环境。\n"
-            "此安装包使用 ad-hoc 签名，尚未经过 Apple 公证。\n",
-            encoding="utf-8")
         edition = f"-preview-{preview_revision}" if preview_revision is not None else ""
         dmg_name = f"Atom-Lens-{release_version}-macOS-{arch}{edition}.dmg"
         dmg = staging / dmg_name
-        run(["hdiutil", "create", "-volname", "Atom Lens", "-srcfolder", str(image_root),
-             "-format", "UDZO", "-ov", str(dmg)])
+        create_styled_dmg(root, app, staging, dmg)
         # Replace only these generated artifacts, never the working repository or user installations.
         destination = output / app.name
         if destination.exists():

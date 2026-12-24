@@ -1,4 +1,4 @@
-"""Local SSH profile discovery and installation for Structure Snapshot Saver."""
+"""Local SSH profile discovery and installation for Atom Lens Helper."""
 from __future__ import annotations
 
 # Configuration

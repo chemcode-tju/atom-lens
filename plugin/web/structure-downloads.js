@@ -15,7 +15,7 @@
     let name=input.replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g,'_').replace(/^[. ]+|[. ]+$/g,'')||'structure';
     // A custom dump name can end in an executable suffix. Save its bytes
     // as plain text, preserving known structure names and compound suffixes.
-    if(!/^(POSCAR|CONTCAR|XDATCAR|CHG|CHGCAR|CHGDIFF|AECCAR[012]|PARCHG|LOCPOT|ELFCAR|dump|data)$|\.(?:(?:ext)?xyz|dump|lammpstrj)(?:\.gz)?$|\.(?:vasp|traj|gro|data|lmp|lammps|trr|xtc|pdb|cif|mmcif|chg|chgcar|chgdiff|parchg|locpot|elfcar|txt)$/i.test(name))
+    if(!/^(?:POSCAR|CONTCAR|XDATCAR|CHG|CHGCAR|CHGDIFF|AECCAR[012]|PARCHG|LOCPOT|ELFCAR|dump|data)(?:[_ -][A-Za-z0-9_+-]+)*$|\.(?:(?:ext)?xyz|dump|lammpstrj)(?:\.gz)?$|\.(?:vasp|traj|gro|data|lmp|lammps|trr|xtc|pdb|cif|mmcif|chg|chgcar|chgdiff|parchg|locpot|elfcar|txt)$/i.test(name))
       name+='.txt';
     if(/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name))name='_'+name;
     const encoder=new TextEncoder();

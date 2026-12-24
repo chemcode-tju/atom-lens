@@ -247,7 +247,7 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
             "_meta": {"ui": {"visibility": ["app"]}},
         }, *viewer_schema.tools, desktop_link.list_tool, viewer_schema.sync_tool]}
     if method == "resources/list":
-        return {"resources": [{"uri": resource_uri, "name": "Atomic structure viewer",
+        return {"resources": [{"uri": resource_uri, "name": "Atom Lens",
                                "mimeType": "text/html;profile=mcp-app"}]}
     if method == "resources/templates/list":
         return {"resourceTemplates": []}

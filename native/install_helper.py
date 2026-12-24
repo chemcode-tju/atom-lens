@@ -1,6 +1,9 @@
 """Build/register the Mac helper and install its user-approved login agent."""
 # Configuration
-application_name = "Structure Snapshot Saver.app"
+application_name = "Atom Lens Helper.app"
+legacy_application_name = "Structure Snapshot Saver.app"
+helper_label = "org.atom-lens.helper"
+legacy_helper_label = "org.structure-viewer.snapshot-saver"
 
 from pathlib import Path
 import os
@@ -23,14 +26,16 @@ def main() -> None:
             raise SystemExit("源码安装保存助手需要 Apple Command Line Tools。请先运行 xcode-select --install，\n"
                              "或使用内置保存助手的 Mac 图形安装包。")
     app = Path.home() / "Applications" / application_name
-    label = "org.structure-viewer.snapshot-saver"
+    legacy_app = Path.home() / "Applications" / legacy_application_name
+    label = helper_label
     domain = f"gui/{os.getuid()}"
     agent = Path.home() / "Library/LaunchAgents" / f"{label}.plist"
+    legacy_agent = Path.home() / "Library/LaunchAgents" / f"{legacy_helper_label}.plist"
     app.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=app.parent) as staging:
         staged = Path(staging) / application_name
         contents = staged / "Contents"
-        executable = contents / "MacOS/SnapshotSaver"
+        executable = contents / "MacOS/AtomLensHelper"
         executable.parent.mkdir(parents=True)
         resources = contents / "Resources"
         resources.mkdir()
@@ -43,16 +48,18 @@ def main() -> None:
             shutil.copy2(prebuilt, executable)
         else:
             subprocess.run(["/usr/bin/xcrun", "clang", "-fobjc-arc", "-fblocks", str(root / "SnapshotSaver.m"), "-o", str(executable), "-framework", "Cocoa", "-framework", "UniformTypeIdentifiers"], check=True)
-        info = {"CFBundleName": "Structure Snapshot Saver", "CFBundleIdentifier": label,
-                "CFBundleExecutable": executable.name, "CFBundlePackageType": "APPL", "CFBundleVersion": "9", "LSUIElement": True}
+        info = {"CFBundleName": "Atom Lens Helper", "CFBundleDisplayName": "Atom Lens Helper",
+                "CFBundleIdentifier": label, "CFBundleExecutable": executable.name,
+                "CFBundlePackageType": "APPL", "CFBundleVersion": "10", "LSUIElement": True}
         (contents / "Info.plist").write_bytes(plistlib.dumps(info))
         subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(staged)], check=True)
         agent.parent.mkdir(parents=True, exist_ok=True)
-        program = app / "Contents/MacOS/SnapshotSaver"
+        program = app / "Contents/MacOS/AtomLensHelper"
         new_agent = plistlib.dumps({"Label": label, "ProgramArguments": [str(program)],
                                    "RunAtLoad": True, "LimitLoadToSessionType": "Aqua"})
         backup = Path(staging) / "previous.app"
         old_agent = agent.read_bytes() if agent.exists() else None
+        subprocess.run(["launchctl", "bootout", f"{domain}/{legacy_helper_label}"], capture_output=True, check=False)
         subprocess.run(["launchctl", "bootout", f"{domain}/{label}"], capture_output=True, check=False)
         if app.exists():
             app.rename(backup)
@@ -71,7 +78,13 @@ def main() -> None:
             else:
                 agent.write_bytes(old_agent)
                 subprocess.run(["launchctl", "bootstrap", domain, str(agent)], check=False)
+            if legacy_agent.exists():
+                subprocess.run(["launchctl", "bootstrap", domain, str(legacy_agent)], check=False)
             raise
+        if legacy_agent.is_file() and not legacy_agent.is_symlink():
+            legacy_agent.unlink(missing_ok=True)
+        if legacy_app.is_dir() and not legacy_app.is_symlink():
+            shutil.rmtree(legacy_app, ignore_errors=True)
     print(f"Installed helper: {app}\nLogin agent: {agent}\n菜单栏相机图标 → 远程保存")
 
 

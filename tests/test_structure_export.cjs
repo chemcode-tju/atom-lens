@@ -49,6 +49,50 @@ assert.deepEqual(plain.atoms.map(a=>a.elem),['Cu','O','H']);
 const poscar=read(serialize(data,{format:'vasp'}),'frame.vasp');
 assert.deepEqual(poscar.cell,source.cell);
 assert.deepEqual(poscar.atoms.map(a=>[a.elem,a.x]),[['Cu',4.5],['Cu',2.5],['O',1.5],['H',3.5]]);
+assert.equal(poscar.selective,false);
+
+// POSCAR Selective dynamics constraints survive parsing, species regrouping,
+// partial selection, extxyz round-trip, and ASE 1-column move_mask conversion.
+const selectivePoscar=[
+  'CuO slab',
+  '1.0',
+  '5 0 0',
+  '0 5 0',
+  '0 0 12',
+  'Cu O Cu',
+  '1 1 1',
+  'Selective dynamics',
+  'Cartesian',
+  '0 0 0 F F F',
+  '2.5 2.5 4 T T F',
+  '1 1 6 T F T',
+].join('\n')+'\n';
+const selFrame=read(selectivePoscar,'POSCAR');
+assert.equal(selFrame.selective,true);
+assert.deepEqual([...selFrame.fields.get('move_mask').data],[0,0,0,1,1,0,1,0,1]);
+const selExportText=serialize(capture(selFrame),{format:'vasp'});
+assert.ok(selExportText.includes('\nSelective dynamics\nCartesian\n'));
+const selRoundTrip=read(selExportText,'out.vasp');
+// Species regrouped to Cu(2), O(1): Cu #0 (F F F), Cu #2 (T F T), O #1 (T T F).
+assert.deepEqual(selRoundTrip.atoms.map(a=>[a.elem,a.z]),[['Cu',0],['Cu',6],['O',4]]);
+assert.deepEqual([...selRoundTrip.fields.get('move_mask').data],[0,0,0,1,0,1,1,1,0]);
+const selPartial=read(serialize(capture(selFrame,{selected:[2,1]}),{format:'vasp',scope:'selected'}),'sub.vasp');
+assert.deepEqual(selPartial.atoms.map(a=>a.elem),['O','Cu']);
+assert.deepEqual([...selPartial.fields.get('move_mask').data],[1,1,0,1,0,1]);
+const selExt=read(serialize(capture(selFrame),{format:'extxyz'}));
+assert.deepEqual([...selExt.fields.get('move_mask').data],[0,0,0,1,1,0,1,0,1]);
+const aseMaskFrame=read('2\nLattice="5 0 0 0 5 0 0 0 5" Properties=species:S:1:pos:R:3:move_mask:L:1 pbc="T T T"\nCu 0 0 0 F\nO 1 1 1 T\n');
+const aseMaskPoscar=read(serialize(capture(aseMaskFrame),{format:'vasp'}),'ase.vasp');
+assert.equal(aseMaskPoscar.selective,true);
+assert.deepEqual([...aseMaskPoscar.fields.get('move_mask').data],[0,0,0,1,1,1]);
+
+// Missing integer and logical auxiliary values round-trip cleanly in extxyz.
+const missingCols=read('2\nProperties=species:S:1:pos:R:3:tag:I:1:flag:L:1\nCu 0 0 0 1 T\nO 1 1 1 ? NA\n');
+const missingRoundTrip=read(serialize(capture(missingCols),{format:'extxyz'}));
+assert.equal(missingRoundTrip.fields.get('tag').data[0],1);
+assert.ok(Number.isNaN(missingRoundTrip.fields.get('tag').data[1]));
+assert.equal(missingRoundTrip.fields.get('flag').data[0],1);
+assert.ok(Number.isNaN(missingRoundTrip.fields.get('flag').data[1]));
 const molecule=read('1\nplain\nC 1 2 3\n');
 assert.equal(read(serialize(capture(molecule))).cell,null);
 assert.throws(()=>serialize(capture(molecule),{format:'vasp'}),/POSCAR/);

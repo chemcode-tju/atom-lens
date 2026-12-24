@@ -476,6 +476,7 @@ async function loadFullFile(file) {
     if (text === undefined && content.blob) text = new TextDecoder().decode(Uint8Array.from(atob(content.blob), c => c.charCodeAt(0)));
     if (typeof text !== "string") throw Error("文件超过宿主读取限制或不是文本文件");
     if(!file.token&&content.blob)originalPick=new File([Uint8Array.from(atob(content.blob),c=>c.charCodeAt(0))],file.name);
+    else if(!file.token&&typeof text==='string')originalPick=new File([text],file.name);
     await showDocument(await StructureTrajectory.local(new Blob([text]),file.name),generation);
     if(!file.token)request("resources/subscribe", { uri: file.resourceUri }).catch(() => {});
   } catch (error) { if (generation === readGeneration) status(`完整读取失败：${error.message}`, true); }

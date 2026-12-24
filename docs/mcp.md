@@ -12,7 +12,7 @@
 
 | 场景 | 操作 |
 | --- | --- |
-| 在 Codex 侧栏打开文件 | Mac 版 **打开与连接 → Codex 插件… → 安装到 Codex**，重新打开聊天。从源码安装见 [README](../README.zh-CN.md#快速安装)。远程聊天在相应服务器上安装或更新插件。 |
+| 在 Codex 侧栏打开文件 | Mac 版 **设置 → Codex 插件… → 安装到 Codex**，重新打开聊天。从源码安装见 [README](../README.zh-CN.md#快速安装)。远程聊天在相应服务器上安装或更新插件。 |
 | 继续分析桌面已打开的标签页 | 在当前标签页点 **显示 → 共享给 Codex…** 并确认。让同机、同一用户下的本地插件调用 `list_shared_structures`，再使用返回的 `session`。点 **Codex ×**、关闭标签页或关闭应用即可撤销。 |
 | 只要数值结果 | 给 `inspect_structure` 或 `analyze_structure` 提供插件所在机器上的文件绝对路径。直接模式需要 Node.js 18.13+，可用 `STRUCTURE_VIEWER_NODE` 指定可执行文件。有界面的会话直接在查看器里计算。 |
 

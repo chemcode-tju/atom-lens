@@ -24,7 +24,7 @@ Agent 使用 `open_structure_path` 直接打开原文件，不需要生成中间
 | 文件 | 按路径打开、本地文件、格式识别、当前帧源码 |
 | 显示 | 原子样式、配色、半径、光影、晶胞边框与重复显示、水层、序号、氢键、Wrap、元素与选中原子显隐、质心漂移校正 |
 | 导出 | 快照、导出动画、[下载源文件与导出结构](desktop.md#下载源文件与导出结构) |
-| 界面设置 | 主题、字号、语言 |
+| 设置 | 主题、字号、语言（桌面版另含 Codex 插件、检查更新与使用教程） |
 
 可直接按路径打开 `.xyz.gz`、`.extxyz.gz`、`.dump.gz`、`.lammpstrj.gz`。远程使用时需要更新对应服务器的后端。Codex 侧栏下载取决于宿主能否接收文件，超过 64 MiB 的文件请通过桌面版保存。
 
@@ -162,8 +162,8 @@ GROMACS 的 nm 自动转换为 Å。按路径打开 TOP 时，本地 ITP 引用�
 
 | 本地组件 | 位置 |
 | --- | --- |
-| 保存助手 | `~/Applications/Structure Snapshot Saver.app` |
-| 登录启动项 | `~/Library/LaunchAgents/org.structure-viewer.snapshot-saver.plist` |
+| 保存助手 | `~/Applications/Atom Lens Helper.app` |
+| 登录启动项 | `~/Library/LaunchAgents/org.atom-lens.helper.plist` |
 | 可选独立连接设置 | `~/Library/Application Support/Structure Viewer/connection.json` |
 | 本机随机标识，请勿复制到另一台 Mac | `~/Library/Application Support/Structure Viewer/save-device-id` |
 

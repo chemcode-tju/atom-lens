@@ -75,6 +75,53 @@ def analysis_columns(stream: BinaryIO, data: dict[str, Any], count: int) -> tupl
     return properties, attributes, columns
 
 
+def constraint_mask(data: dict[str, Any], header_data: dict[str, Any], count: int) -> list[list[bool]] | None:
+    """Decode plain-JSON ASE fixed-atom constraints into per-axis move flags (True=movable)."""
+    raw = data.get("constraints") if "constraints" in data else header_data.get("constraints")
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            return None
+    if not isinstance(raw, list) or not raw:
+        return None
+    mask = [[True, True, True] for _ in range(count)]
+    found = False
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        kwargs = item.get("kwargs")
+        if not isinstance(kwargs, dict):
+            continue
+        if name == "FixAtoms":
+            indices = kwargs.get("indices")
+            atom_mask = kwargs.get("mask")
+            if isinstance(indices, list):
+                for idx in indices:
+                    if type(idx) is int and 0 <= idx < count:
+                        mask[idx] = [False, False, False]
+                        found = True
+            elif isinstance(atom_mask, list) and len(atom_mask) == count:
+                for idx, fixed in enumerate(atom_mask):
+                    if fixed:
+                        mask[idx] = [False, False, False]
+                        found = True
+        elif name in {"FixScaled", "FixCartesian"}:
+            axes = kwargs.get("mask")
+            targets = kwargs.get("a")
+            if isinstance(targets, int) and type(targets) is int:
+                targets = [targets]
+            if isinstance(targets, list) and isinstance(axes, list) and len(axes) == 3:
+                for idx in targets:
+                    if type(idx) is int and 0 <= idx < count:
+                        for axis in range(3):
+                            if axes[axis]:
+                                mask[idx][axis] = False
+                        found = True
+    return mask if found else None
+
+
 def read_batch(stream: BinaryIO, start: int, limit: int, index_only: bool = False) -> dict[str, Any]:
     """Use ULM's offset table to load just the requested frames."""
     header = read_at(stream, 0, 48)
@@ -108,6 +155,9 @@ def read_batch(stream: BinaryIO, start: int, limit: int, index_only: bool = Fals
         periodic = " ".join("T" if value else "F" for value in pbc)
         properties = "species:S:1:pos:R:3" + (":mass:R:1" if masses is not None else "")
         extra, attributes, columns = analysis_columns(stream, data, len(numbers))
+        move_mask = constraint_mask(data, header_data, len(numbers))
+        if move_mask is not None:
+            extra += ":move_mask:L:3"
         rows = [str(len(numbers)), f'Lattice="{lattice}" Properties={properties}{extra} pbc="{periodic}"{attributes}']
         for atom_index, (number, position) in enumerate(zip(numbers, positions)):
             if type(number) is not int or not 1 <= number < len(symbols) or len(position) != 3 or not all(math.isfinite(v) for v in position):
@@ -118,6 +168,8 @@ def read_batch(stream: BinaryIO, start: int, limit: int, index_only: bool = Fals
             for column in columns:
                 value = column[atom_index]
                 row.extend(value if isinstance(value, list) else [value])
+            if move_mask is not None:
+                row.extend("T" if flag else "F" for flag in move_mask[atom_index])
             rows.append(" ".join(str(v) for v in row))
         block = "\n".join(rows) + "\n"
         blocks.append(block)

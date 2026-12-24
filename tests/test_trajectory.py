@@ -76,6 +76,47 @@ class TrajectoryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "改变"):
             self.read(offset=0, version=first["version"], frameLimit=1)
 
+    def test_ase_traj_preserves_constraints(self) -> None:
+        import io
+        import json
+        import struct
+        from ase_trajectory import read_batch
+
+        numbers = struct.pack("<3q", 29, 29, 8)
+        positions = struct.pack("<9d", 0, 0, 0, 1, 1, 1, 0, 0, 2)
+        meta0 = {
+            "numbers.": {"ndarray": [[3], "int64", 64]},
+            "positions.": {"ndarray": [[3, 3], "float64", 88]},
+            "cell": [[5.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 10.0]],
+            "pbc": [True, True, True],
+            "constraints": json.dumps([
+                {"name": "FixAtoms", "kwargs": {"indices": [0]}},
+                {"name": "FixScaled", "kwargs": {"a": [1], "mask": [False, False, True]}},
+            ]),
+        }
+        first = json.dumps(meta0).encode("utf-8")
+        meta1 = {k: v for k, v in meta0.items() if k not in {"numbers.", "pbc", "constraints"}}
+        second = json.dumps(meta1).encode("utf-8")
+        offset = 160
+        binary = b"".join([
+            b"- of UlmASE-Trajectory  ",
+            struct.pack("<3q", 3, 2, 48),
+            struct.pack("<2q", offset, offset + 8 + len(first)),
+            numbers,
+            positions,
+            struct.pack("<q", len(first)),
+            first,
+            struct.pack("<q", len(second)),
+            second,
+        ])
+        batch = read_batch(io.BytesIO(binary), 0, 2)
+        self.assertEqual(batch["frameCount"], 2)
+        self.assertIn(":move_mask:L:3", batch["text"])
+        self.assertIn("Cu 0.0 0.0 0.0 F F F", batch["text"])
+        self.assertIn("Cu 1.0 1.0 1.0 T T F", batch["text"])
+        self.assertIn("O 0.0 0.0 2.0 T T T", batch["text"])
+        self.assertEqual(batch["text"].count("Cu 0.0 0.0 0.0 F F F"), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

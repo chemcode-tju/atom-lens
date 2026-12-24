@@ -70,6 +70,7 @@ jobs:
           "$RUNNER_TEMP/verify-save"
       - name: Package, mount and verify the macOS ${{ matrix.arch }} DMG
         run: |
+          python3 -m pip install --disable-pip-version-check --quiet ds-store mac-alias
           python3 -B packaging/build_macos.py --arch "${{ matrix.arch }}"
           python3 -B packaging/verify_desktop.py --arch "${{ matrix.arch }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

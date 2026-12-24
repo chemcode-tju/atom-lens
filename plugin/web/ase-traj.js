@@ -21,6 +21,31 @@ const ASETrajectory = (() => {
       if(shape.length!==2)throw Error('无效 ASE 数组维数');
       return Array.from({length:shape[0]},(_,i)=>values.slice(i*shape[1],(i+1)*shape[1]));
     }
+    function constraintMask(data,header,count){
+      let raw='constraints' in data?data.constraints:header.constraints;
+      if(typeof raw==='string'){try{raw=JSON.parse(raw);}catch{return null;}}
+      if(!Array.isArray(raw)||!raw.length)return null;
+      const mask=Array.from({length:count},()=>[true,true,true]);
+      let found=false;
+      for(const item of raw){
+        const kwargs=item?.kwargs;if(!kwargs||typeof kwargs!=='object')continue;
+        if(item.name==='FixAtoms'){
+          if(Array.isArray(kwargs.indices)){
+            for(const idx of kwargs.indices)if(Number.isInteger(idx)&&idx>=0&&idx<count){mask[idx]=[false,false,false];found=true;}
+          }else if(Array.isArray(kwargs.mask)&&kwargs.mask.length===count){
+            for(let idx=0;idx<count;idx++)if(kwargs.mask[idx]){mask[idx]=[false,false,false];found=true;}
+          }
+        }else if(item.name==='FixScaled'||item.name==='FixCartesian'){
+          const targets=Number.isInteger(kwargs.a)?[kwargs.a]:Array.isArray(kwargs.a)?kwargs.a:null;
+          const axes=Array.isArray(kwargs.mask)&&kwargs.mask.length===3?kwargs.mask:null;
+          if(targets&&axes)for(const idx of targets)if(Number.isInteger(idx)&&idx>=0&&idx<count){
+            for(let k=0;k<3;k++)if(axes[k])mask[idx][k]=false;
+            found=true;
+          }
+        }
+      }
+      return found?mask:null;
+    }
     const first=await meta(0);
     return {count, async frameText(index){
       const data=await meta(index),header=data['numbers.']?data:first;
@@ -46,12 +71,15 @@ const ASETrajectory = (() => {
       for(const [src,key] of [[calc,'energy'],[calc,'free_energy'],[info,'time'],[info,'step']])
         if(Number.isFinite(src[key]))attributes.push(' '+key+'='+src[key]+(src===calc?' '+key+'_unit=eV':''));
       if(['fs','ps','ns','μs','ms','s'].includes(info.time_unit))attributes.push(' time_unit='+info.time_unit);
+      const moveMask=constraintMask(data,header,numbers.length);
+      if(moveMask)properties.push(':move_mask:L:3');
       const rows=[numbers.length,`Lattice="${cell.flat().join(' ')}" Properties=species:S:1:pos:R:3${masses?':mass:R:1':''}${properties.join('')} pbc="${pbc.map(v=>v?'T':'F').join(' ')}"${attributes.join('')}`];
       numbers.forEach((z,i)=>{
         if(!Number.isInteger(z)||z<1||!elements[z]||positions[i].length!==3||positions[i].some(v=>!Number.isFinite(v)))throw Error('ASE 元素或坐标无效');
         const parts=[elements[z],...positions[i]];
         if(masses)parts.push(masses[i]);
         for(const field of extra)parts.push(Array.isArray(field[i])?field[i].join(' '):field[i]);
+        if(moveMask)parts.push(...moveMask[i].map(flag=>flag?'T':'F'));
         rows.push(parts.join(' '));
       });
       return rows.join('\n')+'\n';

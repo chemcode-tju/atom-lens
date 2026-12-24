@@ -48,7 +48,7 @@ static BOOL ValidNumber(NSNumber *number) {
         [name rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location != NSNotFound ||
         [name rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@"<>:\"/\\|?*"]].location != NSNotFound)
         return NO;
-    NSString *pattern = @"(?i)^(?:POSCAR|CONTCAR|XDATCAR|CHG|CHGCAR|CHGDIFF|AECCAR[012]|PARCHG|LOCPOT|ELFCAR|dump|data)$"
+    NSString *pattern = @"(?i)^(?:POSCAR|CONTCAR|XDATCAR|CHG|CHGCAR|CHGDIFF|AECCAR[012]|PARCHG|LOCPOT|ELFCAR|dump|data)(?:[_ -][A-Za-z0-9_+-]+)*$"
                          "|\\.(?:(?:ext)?xyz|dump|lammpstrj)(?:\\.gz)?$"
                          "|\\.(?:vasp|traj|gro|data|lmp|lammps|trr|xtc|pdb|cif|mmcif|chg|chgcar|chgdiff|parchg|locpot|elfcar|txt)$";
     return [name rangeOfString:pattern options:NSRegularExpressionSearch].location != NSNotFound;

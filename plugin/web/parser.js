@@ -168,7 +168,8 @@
     const symbols = species.flatMap((s, i) => Array(counts[i]).fill(s));
     if (!symbols.length || symbols.length > 1000000) throw Error("原子数无效或过大");
     let cursor = 7;
-    if (/^s/i.test(lines[cursor].trim())) cursor++;
+    const selective = cursor < lines.length && /^s/i.test(lines[cursor].trim());
+    if (selective) cursor++;
     const frames = [];
     do {
       while (cursor < lines.length && !lines[cursor].trim()) cursor++;
@@ -181,7 +182,7 @@
       cursor += symbols.length;
     } while (trajectory);
     if (!frames.length) throw Error("没有有效结构帧");
-    return { frames, cell, symbols, scale };
+    return { frames, cell, symbols, scale, selective };
   }
   class StructureDocument {
     constructor(name, text) {
@@ -199,14 +200,22 @@
       const frame = this.frames[index];
       if (!frame) throw Error("帧号超出范围");
       if (this.xyz) return parseXYZ(this.lines, frame);
-      const { cell, symbols, scale } = this.vasp;
+      const { cell, symbols, scale, selective } = this.vasp;
+      const moveMask = selective ? new Float64Array(symbols.length * 3) : null;
       const atoms = symbols.map((elem, i) => {
-        let coords = vector(this.lines[frame.start + i]);
-        if (coords.length !== 3) throw Error("坐标不完整");
+        const parts = tokens(this.lines[frame.start + i]);
+        if (parts.length < 3) throw Error("坐标不完整");
+        let coords = parts.slice(0, 3).map(number);
         coords = frame.direct ? cartesian(coords, cell) : coords.map((x, j) => x * scale[j]);
+        if (moveMask) {
+          const hasFlags = parts.length >= 6 && /^[tf]/i.test(parts[3]) && /^[tf]/i.test(parts[4]) && /^[tf]/i.test(parts[5]);
+          for (let k = 0; k < 3; k++) moveMask[i * 3 + k] = hasFlags ? (/^t/i.test(parts[3 + k]) ? 1 : 0) : 1;
+        }
         const [x, y, z] = coords; return { elem, x, y, z, serial: i + 1 };
       });
-      return { atoms, cell, pbc: [true, true, true], info: { comment: this.lines[0] }, header: this.lines[0] };
+      const fields = new Map();
+      if (moveMask) fields.set("move_mask", { name: "move_mask", type: "L", width: 3, data: moveMask });
+      return { atoms, cell, pbc: [true, true, true], info: { comment: this.lines[0] }, header: this.lines[0], fields, selective: !!selective, direct: !!frame.direct };
     }
     frameText(index) {
       if (!this.xyz) return this.serialize();

@@ -6,14 +6,13 @@
   <header><h1 id="filename" data-empty-title>结构与轨迹</h1>
     <nav class="header-tools" aria-label="查看器工具">
       <div id="desktop-tools" hidden>
-        <details id="workspace-menu" class="header-menu"><summary role="button" title="打开与连接" aria-label="打开与连接" aria-controls="workspace-actions"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg></summary>
-          <section class="tool-card card-actions" id="workspace-actions" aria-label="打开与连接">
-            <button data-close-menu id="local-open">打开本地…</button>
-            <button data-close-menu id="browse" hidden>浏览服务器目录</button>
-            <button data-close-menu id="servers">服务器…</button>
-            <button data-close-menu id="show-guide">使用教程</button>
-            <button data-close-menu id="check-updates"><span>检查更新…</span><span class="update-badge" id="update-badge" hidden data-no-i18n></span></button>
-            <button data-close-menu id="codex"><span>Codex 插件…</span><span class="installation-status" id="codex-status"></span></button>
+        <details id="workspace-menu" class="header-menu"><summary role="button" title="服务器" aria-label="服务器" aria-controls="workspace-actions"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg></summary>
+          <section class="tool-card" id="workspace-actions" aria-label="服务器"><h2>服务器</h2>
+            <div class="card-actions">
+              <button data-close-menu id="local-open">打开本地…</button>
+              <button data-close-menu id="browse" hidden>浏览服务器目录</button>
+              <button data-close-menu id="servers">服务器…</button>
+            </div>
           </section>
         </details>
       </div>
@@ -144,11 +143,16 @@
           <p class="empty-export">请先打开结构</p>
         </section>
       </details>
-      <details id="interface-settings" class="header-menu"><summary role="button" title="界面设置" aria-label="界面设置" aria-controls="settings-card"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></summary>
-        <section id="settings-card" class="tool-card" aria-label="界面设置"><h2>界面设置</h2>
+      <details id="interface-settings" class="header-menu"><summary role="button" title="设置" aria-label="设置" aria-controls="settings-card"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg></summary>
+        <section id="settings-card" class="tool-card" aria-label="设置"><h2>设置</h2>
           <label class="card-field">主题 <select id="theme-mode"><option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
           <label class="card-field">界面字号 <select id="theme-size"><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option></select></label>
           <label class="card-field language-control" data-no-i18n>Language <select id="language" aria-label="Language"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label>
+          <div id="desktop-settings" class="card-actions card-divider" hidden>
+            <button data-close-menu id="codex"><span>Codex 插件…</span><span class="installation-status" id="codex-status"></span></button>
+            <button data-close-menu id="check-updates"><span>检查更新…</span><span class="update-badge" id="update-badge" hidden data-no-i18n></span></button>
+            <button data-close-menu id="show-guide">使用教程</button>
+          </div>
         </section>
       </details>
     </nav>

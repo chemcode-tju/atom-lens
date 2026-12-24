@@ -115,10 +115,19 @@
       // spaces so a label cannot shift an adjacent scientific property.
       return text&&!/[\s"'\\]/.test(text)?text:JSON.stringify(text).replace(/\s/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
     }
-    if(Number.isNaN(value)&&type==='R')return 'NaN';
+    if(Number.isNaN(value)&&(type==='R'||type==='I'||type==='L'))return 'NaN';
     if(type==='L'&&(value===0||value===1))return value?'T':'F';
     if((type==='I'&&Number.isSafeInteger(value))||(type==='R'&&Number.isFinite(value)))return String(value);
     throw Error('原子属性值无效，无法安全导出。');
+  }
+
+  function selectiveMask(frame) {
+    const fields=frame.fields;
+    if(!fields?.size)return null;
+    const field=fields.get('move_mask')||fields.get('selective_dynamics');
+    if(!field||field.type!=='L'||(field.width!==3&&field.width!==1))return null;
+    if(field.data?.length!==field.width*frame.atoms.length)return null;
+    return field;
   }
 
   // Stable species grouping for VASP in two linear passes, with no atom copies.
@@ -135,9 +144,12 @@
     let start=0;
     for(const group of groups.values()){group.next=start;start+=group.count;}
     for(let i=0;i<flags.length;i++)if(flags[i]&mask)order[groups.get(source.atoms[i].elem).next++]=i;
-    const header=['Atom Lens frame '+number,'1.0',...source.cell.map(v=>v.join(' ')),
-      [...groups.keys()].join(' '),[...groups.values()].map(g=>g.count).join(' '),'Cartesian'].join('\n');
-    return {header,order};
+    const selective=selectiveMask(source);
+    const lines=['Atom Lens frame '+number,'1.0',...source.cell.map(v=>v.join(' ')),
+      [...groups.keys()].join(' '),[...groups.values()].map(g=>g.count).join(' ')];
+    if(selective)lines.push('Selective dynamics');
+    lines.push('Cartesian');
+    return {header:lines.join('\n'),order,selective};
   }
 
   // Yield bounded blocks to keep the controls responsive during large exports.
@@ -168,6 +180,20 @@
       const x=point.x+ox,y=point.y+oy,z=point.z+oz;
       if(!Number.isFinite(x)||!Number.isFinite(y)||!Number.isFinite(z))throw Error('原子坐标无效，无法导出。');
       let row=(vasp?'':atom.elem+' ')+x+' '+y+' '+z;
+      if(vasp?.selective){
+        const {width,data:maskData}=vasp.selective;
+        if(width===3){
+          for(let k=0;k<3;k++){
+            const value=maskData[i*3+k];
+            if(value!==0&&value!==1)throw Error('原子属性值无效，无法安全导出。');
+            row+=value?' T':' F';
+          }
+        }else{
+          const value=maskData[i];
+          if(value!==0&&value!==1)throw Error('原子属性值无效，无法安全导出。');
+          row+=value?' T T T':' F F F';
+        }
+      }
       for(const f of fields)for(let k=0;k<f.width;k++){
         const value=f.rowNumber?i+1:f.key?atom[f.key]:f.data[i*f.width+k];
         row+=' '+propertyValue(value,f.type);
@@ -210,7 +236,9 @@
     get('extension').textContent=name.value.toLowerCase().endsWith(suffix)?'':suffix;
     const notes=[];
     if(format.value==='xyz')notes.push('仅保存元素和坐标，不含晶胞或原子属性。');
-    else if(format.value==='vasp')notes.push('按元素分组，写入三维周期晶胞和笛卡尔坐标，不含约束或原子属性。');
+    else if(format.value==='vasp')notes.push(selectiveMask(source)
+      ?'按元素分组，保留 Selective dynamics 原子固定约束，写入三维周期晶胞和笛卡尔坐标。'
+      :'按元素分组，写入三维周期晶胞和笛卡尔坐标，不含其他原子属性。');
     else notes.push(source.cell?'保留晶胞、周期边界和已有的原子属性。':'保留已有的原子属性。');
     if(!hasVolume(source.cell))notes.push('POSCAR 需要三维晶胞。');
     if(source.origin?.some(v=>v!==0)&&format.value!=='xyz')
