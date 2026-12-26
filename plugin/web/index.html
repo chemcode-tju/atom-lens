@@ -149,9 +149,9 @@
           <label class="card-field">界面字号 <select id="theme-size"><option value="14">14</option><option value="16">16</option><option value="18">18</option><option value="20">20</option></select></label>
           <label class="card-field language-control" data-no-i18n>Language <select id="language" aria-label="Language"><option value="zh-CN">简体中文</option><option value="en">English</option></select></label>
           <div id="desktop-settings" class="card-actions card-divider" hidden>
-            <button data-close-menu id="codex"><span>Codex 插件…</span><span class="installation-status" id="codex-status"></span></button>
-            <button data-close-menu id="check-updates"><span>检查更新…</span><span class="update-badge" id="update-badge" hidden data-no-i18n></span></button>
+            <button data-close-menu id="manage-plugins">插件管理…</button>
             <button data-close-menu id="show-guide">使用教程</button>
+            <button data-close-menu id="show-about"><span>关于 Atom Lens</span><span class="update-badge" id="update-badge" hidden data-no-i18n></span></button>
           </div>
         </section>
       </details>
@@ -209,6 +209,9 @@
             <g transform="rotate(34 10 10)"><path class="pin-head" d="M6 2.75h8l-1.2 1.8v4.1l2.5 2.45v1.15H4.7V11.1l2.5-2.45v-4.1z"/><path d="M10 12.25v5.25"/></g>
           </svg>
         </button>
+        <button id="tail-indicator" hidden type="button" aria-label="查看轨迹读取提示" aria-controls="source-panel" aria-describedby="trajectory-warning">
+          <svg class="icon" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8.6 3.6a1.6 1.6 0 0 1 2.8 0l6.1 11.1A1.6 1.6 0 0 1 16.1 17H3.9a1.6 1.6 0 0 1-1.4-2.3z"/><path d="M10 7.3v3.9m0 2.6v.1"/></svg>
+        </button>
       </div>
       <div id="trajectory-tools">
         <div class="playback" role="group" aria-label="轨迹播放"><button type="button" id="first" aria-label="第一帧" title="第一帧"><svg class="icon" aria-hidden="true"><use href="#i-first"/></svg></button>
@@ -220,7 +223,7 @@
         <div id="timeline-panel">
           <label class="frame-tools">
             <input id="frame-number" type="number" inputmode="numeric" min="1" step="1" value="1" title="帧号" aria-label="帧号">
-            <span aria-hidden="true">/</span><span id="frame-total" data-no-i18n>—</span>
+            <span aria-hidden="true">/</span><span id="frame-total">—</span>
           </label>
           <div class="ruler">
             <div id="ticks" aria-hidden="true"></div>
@@ -256,7 +259,14 @@
     </div>
   </div>
 
-  <section id="source-panel" hidden><div class="section-head"><strong id="source-title">当前帧源码</strong></div><p id="import-note"></p><textarea id="source" readonly spellcheck="false" aria-label="当前结构源码"></textarea></section>
+  <section id="source-panel" hidden aria-labelledby="source-title">
+    <div class="section-head"><strong id="source-title">当前帧源码</strong>
+      <p id="import-note"></p>
+      <button id="source-close" type="button" aria-label="关闭源码" title="关闭源码"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+    </div>
+    <p id="trajectory-warning" role="status" hidden></p>
+    <textarea id="source" readonly spellcheck="false" aria-label="当前结构源码"></textarea>
+  </section>
   <footer id="viewer-footer">
     <section id="structure-inspector" hidden aria-label="结构信息">
       <div class="inspector-heading"><div role="tablist" aria-label="结构信息分类">

@@ -1,15 +1,40 @@
 """Check byte-identical random access across batch boundaries and paired remote reads."""
 from pathlib import Path
+from io import BytesIO
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"plugin"))
-from trajectory import read_frames, file_version
+from trajectory import read_frames, file_version, xyz_index
 from cp2k_cell import attach_cell
 
 
 class IndexTests(unittest.TestCase):
+    def test_small_requests_do_not_split_the_whole_window(self) -> None:
+        frame = b"1\n\nH 0 0 0\n"
+        raw = frame * 800000
+        for limit in (1, 16, 4096):
+            stream = BytesIO(raw)
+            batch = xyz_index(stream, 0, len(raw), limit, frozen=True)
+            self.assertEqual(batch["frameCount"], limit)
+            self.assertEqual(batch["nextOffset"], len(frame) * limit)
+            self.assertLessEqual(stream.tell(), 65536)
+            self.assertFalse(batch["eof"])
+
+    def test_variable_frame_sizes_can_grow_past_the_sample(self) -> None:
+        small = b"\n1\n\nH 0 0 0\n"
+        large = b"1\n" + b"x" * 700000 + b"\nCu 1 2 3\n"
+        raw = small + large + small
+        stream = BytesIO(raw)
+        first = xyz_index(stream, 0, len(raw), 4096, frozen=True)
+        self.assertEqual(first["offsets"], [0])
+        self.assertEqual(first["nextOffset"], len(small))
+        rest = xyz_index(stream, first["nextOffset"], len(raw), 4096, frozen=True)
+        self.assertEqual(rest["offsets"], [len(small), len(small) + len(large)])
+        self.assertTrue(rest["eof"])
+        self.assertFalse(rest["incompleteTail"])
+
     def test_boundary_and_partial_tail(self) -> None:
         frame = b"2\r\n\r\nC " + b"0 " * 16000 + b"\r\nH 1 2 3\r\n"
         with tempfile.TemporaryDirectory() as directory:

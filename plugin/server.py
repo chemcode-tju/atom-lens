@@ -1,4 +1,4 @@
-"""Dependency-free MCP server for the native Codex file-editor entrypoint."""
+"""Shared MCP server for Atom Lens, Codex and Antigravity."""
 
 # Configuration
 resource_uri = "ui://structure-viewer/editor.html"
@@ -6,6 +6,7 @@ resource_uri = "ui://structure-viewer/editor.html"
 from pathlib import Path
 from typing import Any
 import json
+import os
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,7 +30,15 @@ selected_paths = StructurePaths()
 viewer_sessions = ViewerSessions(selected_paths)
 
 plugin_root = Path(__file__).resolve().parent
-plugin_version = json.loads((plugin_root / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+manifest = plugin_root / ".codex-plugin/plugin.json"
+if not manifest.is_file():
+    manifest = plugin_root.parent / "plugin.json"
+plugin_version = json.loads(manifest.read_text(encoding="utf-8"))["version"]
+antigravity_client = (os.environ.get("ATOM_LENS_CLIENT") == "antigravity"
+                      or (plugin_root.parent / ".atom-lens-antigravity").is_file())
+antigravity_ui = "com.google.antigravity/ui"
+path_only = (os.environ.get("ATOM_LENS_CLIENT") == "deepseek"
+             or (plugin_root.parent / ".atom-lens-deepseek").is_file())
 receiver_fields = {"receiver": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
                    "session": {"type": "string", "pattern": "^[0-9a-f]{32}$"}}
 
@@ -133,6 +142,10 @@ def tool_descriptor() -> dict[str, Any]:
         "annotations": {"readOnlyHint": True, "openWorldHint": False},
         "_meta": {
             "ui": {"resourceUri": resource_uri, "visibility": ["app"]},
+            antigravity_ui: {"entrypoints": [{"type": "file", "title": "Atom Lens", "extensions": [
+                ".extxyz", ".xyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".lmp", ".lammps",
+                ".pdb", ".cif", ".mmcif", ".chg", ".chgcar", ".chgdiff", ".parchg", ".locpot", ".elfcar",
+                *gzip_extensions]}]},
             "openai/ui": {"entrypoints": [{"type": "file", "extensions": [
                 ".extxyz", ".xyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".data", ".lmp", ".lammps", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc",
                 ".chg", ".chgcar", ".chgdiff", ".parchg", ".locpot", ".elfcar", *gzip_extensions]}]},
@@ -140,15 +153,37 @@ def tool_descriptor() -> dict[str, Any]:
     }
 
 
+def path_request(method: str, params: dict[str, Any]) -> dict[str, Any]:
+    """A client without MCP Apps gets direct queries only, including at the dispatch boundary."""
+    if method == "initialize":
+        return {"protocolVersion": params.get("protocolVersion", "2025-06-18"),
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "atom_lens", "version": plugin_version},
+                "instructions": "Use absolute file paths on this computer. Atom and frame indices start at 1."}
+    if method == "ping":
+        return {}
+    if method == "tools/list":
+        return {"tools": viewer_schema.path_tools()}
+    if method == "tools/call" and params.get("name") in {"inspect_structure", "analyze_structure"}:
+        args = params.get("arguments")
+        if (not isinstance(args, dict) or not isinstance(args.get("path"), str)
+                or not Path(args["path"]).is_absolute() or {"session", "show", "expectedRevision"}.intersection(args)):
+            raise ValueError("Supply an absolute path on the host running DeepSeek Harness.")
+        return viewer_sessions.call(params["name"], args)
+    raise ValueError("Only direct structure inspection and analysis are available in DeepSeek Harness.")
+
+
 def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
     """Serve the UI, bounded structure reads, and explicit snapshot exports."""
+    if path_only:
+        return path_request(method, params)
     if method == "initialize":
         return {"protocolVersion": params.get("protocolVersion", "2025-11-25"),
                 "capabilities": {"tools": {}, "resources": {}},
                 "serverInfo": {"name": "structure-viewer", "version": plugin_version},
                 "instructions": (
                     "For numeric results use inspect_structure or analyze_structure with an absolute path. "
-                    "For interactive work use the session from open_structure_path or list_shared_structures. "
+                    "For interactive work use the session from open_structure_path. "
                     "Inspect field names and units before mapping. Atom and frame numbers start at 1. "
                     "Use control_structure for scene edits and render_structure for a PNG. "
                     "Poll get_structure_state with session and ticket until applied or failed. "
@@ -179,6 +214,9 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
                                            "scene": viewer_schema.scene}},
             "annotations": {"readOnlyHint": True, "openWorldHint": False},
             "_meta": {"ui": {"resourceUri": resource_uri, "visibility": ["app", "model"]},
+                      antigravity_ui: {"entrypoints": [
+                          {"type": "aux_pane", "title": "Atom Lens", "tabKey": "resourceUri"},
+                          {"type": "global", "title": "Atom Lens"}]},
                       "openai/ui": {"entrypoints": [{"type": "thread"}]}},
         }, {
             "name": "create_lammps_link", "title": "Create a clickable LAMMPS trajectory link",
@@ -245,7 +283,7 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
                 "token": {"type": "string"}, "destination": {"type": "string", "enum": ["native", "server"]}, "directory": {"type": "string"}, "name": {"type": "string"}, "data": {"type": "string"}}, "required": ["name", "data"]},
             "annotations": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
             "_meta": {"ui": {"visibility": ["app"]}},
-        }, *viewer_schema.tools, desktop_link.list_tool, viewer_schema.sync_tool]}
+        }, *viewer_schema.tools, *([] if antigravity_client else [desktop_link.list_tool]), viewer_schema.sync_tool]}
     if method == "resources/list":
         return {"resources": [{"uri": resource_uri, "name": "Atom Lens",
                                "mimeType": "text/html;profile=mcp-app"}]}
@@ -256,7 +294,7 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
                               "text": widget_html(), "_meta": {"ui": {
                                   "prefersBorder": False,
                                   "csp": {"connectDomains": [], "resourceDomains": []}}}}]}
-    if method == "tools/call" and params.get("name") == "list_shared_structures":
+    if not antigravity_client and method == "tools/call" and params.get("name") == "list_shared_structures":
         result = desktop_link.shared_list(params.get("arguments", {}))
         # A read-only health check must report the code executing inside this conversation.
         result["structuredContent"]["runtimeVersion"] = plugin_version
@@ -264,6 +302,8 @@ def dispatch(method: str, params: dict[str, Any]) -> dict[str, Any]:
     if method == "tools/call" and (params.get("name") in viewer_schema.by_name or params.get("name") == "structure_session_sync"):
         args = params.get("arguments", {})
         if isinstance(args, dict) and str(args.get("session", "")).startswith(desktop_link.prefix):
+            if antigravity_client:
+                raise ValueError("This tab was shared with Codex only.")
             return desktop_link.exchange(desktop_link.directory(), params["name"], args)
         return viewer_sessions.call(params["name"], args)
     if method == "tools/call" and params.get("name") == "open_structure":
@@ -334,13 +374,23 @@ def main() -> None:
     """MCP STDIO uses one UTF-8 JSON-RPC message per line; stdout is protocol only."""
     from live_runtime import managed_lines
 
+    interactive = True
     for line in managed_lines(plugin_root.parent, lambda: bool(media_exports.jobs)):
         request: dict[str, Any] = {}
         try:
             request = json.loads(line)
             if "id" not in request:
                 continue
-            result = dispatch(request["method"], request.get("params", {}))
+            method = request["method"]
+            params = request.get("params") or {}
+            if method == "initialize" and antigravity_client:
+                extensions = (params.get("capabilities") or {}).get("extensions") or {}
+                interactive = "io.modelcontextprotocol/ui" in extensions or antigravity_ui in extensions
+            result = dispatch(method, params)
+            if not interactive and method == "tools/list":
+                # The CLI does not honor app-only visibility. Hide IPC and host-only file tools.
+                result["tools"] = [item for item in result["tools"]
+                                   if "model" in item.get("_meta", {}).get("ui", {}).get("visibility", ["model"])]
             response = {"jsonrpc": "2.0", "id": request["id"], "result": result}
         except Exception as error:
             response = {"jsonrpc": "2.0", "id": request.get("id"),

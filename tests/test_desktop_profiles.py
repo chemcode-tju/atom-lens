@@ -106,17 +106,16 @@ class ProfileTests(unittest.TestCase):
             self.store.record(profile, connected=True)
         waiting, release = threading.Event(), threading.Event()
 
-        def bootstrap(profile: dict, **_options: object) -> dict:
+        def connect_worker(profile: dict, **_options: object) -> RPCClient:
             if profile["id"] == slow["id"]:
                 waiting.set()
                 release.wait(timeout=5)
                 raise RuntimeError("offline")
-            return {"version": "test", "python": "python3"}
+            return RPCClient(command)
 
         command = [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
         with DesktopHost(self.path) as host, \
-             patch("desktop_backend.bootstrap", side_effect=bootstrap), \
-             patch("desktop_backend.RPCClient", side_effect=lambda _: RPCClient(command)):
+             patch("desktop_backend.open_remote", side_effect=connect_worker):
             local = host.sessions.identifier
             self.assertEqual([item["id"] for item in host.startup_state()["restoreProfiles"]], [slow["id"], fast["id"]])
             self.assertEqual(host.startup_state(), {}, "Reloading the UI must not start a second restore")
@@ -137,13 +136,12 @@ class ProfileTests(unittest.TestCase):
         profile = self.store.save({"host": "nd3"})
         self.store.record(profile, connected=True)
 
-        def bootstrap(_profile: dict, **_options: object) -> dict:
+        def connect_worker(_profile: dict, **_options: object) -> RPCClient:
             self.store.forget_connection(profile["id"])
-            return {"version": "test", "python": "python3"}
+            return RPCClient(command)
 
         command = [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
-        with DesktopHost(self.path) as host, patch("desktop_backend.bootstrap", side_effect=bootstrap), \
-             patch("desktop_backend.RPCClient", side_effect=lambda _: RPCClient(command)):
+        with DesktopHost(self.path) as host, patch("desktop_backend.open_remote", side_effect=connect_worker):
             self.assertEqual(host.restore(profile["id"]), {})
             self.assertEqual(len(host.sessions.state()["connections"]), 1)
 

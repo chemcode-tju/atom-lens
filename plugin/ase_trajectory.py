@@ -1,4 +1,7 @@
 """Read modern ASE ULM trajectories without importing ASE or executing pickle data."""
+
+from __future__ import annotations
+
 from typing import Any, BinaryIO
 import json
 import math

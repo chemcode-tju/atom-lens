@@ -6,6 +6,7 @@ codex_executable = ""
 
 from pathlib import Path
 import json
+import math
 import os
 import platform
 import shutil
@@ -79,21 +80,70 @@ def prepare_package(source: Path, staged: Path, python: Path, *, shared_runtime:
     (staged / ".structure-viewer-managed").write_text("1\n", encoding="utf-8")
 
 
-def check_server(package: Path, python: Path) -> None:
-    """Check MCP discovery and the complete UI before changing an existing installation."""
+def prepare_runtime(source: Path, destination: Path, manifest: dict) -> None:
+    """Ship the same parsers, analysis code and version to every standalone client."""
+    version = json.loads((source / "plugin/.codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+    shutil.copytree(source / "plugin", destination / "plugin",
+                    ignore=shutil.ignore_patterns("archive", "__pycache__", "*.pyc", ".DS_Store",
+                                                  ".codex-plugin", ".mcp.json", "antigravity"))
+    shutil.copy2(source / "LICENSE", destination / "LICENSE")
+    (destination / "plugin.json").write_text(json.dumps({**manifest, "version": version}, indent=2) + "\n", encoding="utf-8")
+
+
+def prepare_antigravity(source: Path, destination: Path, python: Path | None = None) -> None:
+    """Build a standalone Antigravity plugin from the same Python and web sources as Codex."""
+    template = source / "plugin/antigravity"
+    prepare_runtime(source, destination, json.loads((template / "plugin.json").read_text(encoding="utf-8")))
+    config = json.loads((template / "mcp_config.json").read_text(encoding="utf-8"))
+    if python:
+        config["mcpServers"]["viewer"]["command"] = str(python)
+    shutil.copy2(template / "atom-lens.svg", destination / "atom-lens.svg")
+    (destination / "mcp_config.json").write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
+    (destination / ".atom-lens-antigravity").write_text("1\n", encoding="utf-8")
+
+
+def water_check_passed(replies: list[dict]) -> bool:
+    """Verify both read-only tools against the two O–H distances in examples/water.xyz."""
+    if [reply.get("id") for reply in replies] != [1, 2, 3, 4] or any("error" in item for item in replies):
+        return False
+    tools = replies[1].get("result", {}).get("tools", [])
+    preview = replies[2].get("result", {}).get("structuredContent", {})
+    series = replies[3].get("result", {}).get("structuredContent", {})
+    values = series.get("values", [])
+    expected = (math.hypot(.7586, .5043), math.hypot(.78, .52))
+    return (len(tools) == 2 and {tool["name"] for tool in tools} == {"inspect_structure", "analyze_structure"}
+            and preview.get("elements") == {"O": 1, "H": 2} and preview.get("totalFrames") == 2
+            and series.get("frames") == [1, 2] and series.get("unit") == "Å"
+            and isinstance(values, list) and len(values) == 2
+            and all(type(x) in (int, float) and math.isclose(x, y, abs_tol=1e-8) for x, y in zip(values, expected)))
+
+
+def check_server(package: Path, python: Path, *, sample: Path | None = None, env: dict | None = None) -> None:
+    """Check MCP discovery and either the complete UI or the read-only analysis pipeline."""
     requests = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}},
         {"jsonrpc": "2.0", "id": 3, "method": "resources/read",
          "params": {"uri": "ui://structure-viewer/editor.html"}},
     ]
-    environment = {**os.environ, "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
+    if sample:
+        path = str(sample.resolve())
+        requests[2] = {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                       "params": {"name": "inspect_structure", "arguments": {"path": path}}}
+        requests.append({"jsonrpc": "2.0", "id": 4, "method": "tools/call",
+                         "params": {"name": "analyze_structure", "arguments": {
+                             "path": path, "selection": {"indices": [1, 2]}, "analysis": {"kind": "geometry"}}}})
+    environment = {**os.environ, **(env or {}), "PYTHONUTF8": "1", "PYTHONDONTWRITEBYTECODE": "1"}
     result = subprocess.run([str(python), "-B", str(package / "plugin/server.py")], env=environment,
                             input="".join(json.dumps(item) + "\n" for item in requests),
                             text=True, encoding="utf-8", capture_output=True, timeout=45)
     if result.returncode:
         raise RuntimeError(f"插件自检失败：{result.stderr.strip()}")
     replies = [json.loads(line) for line in result.stdout.splitlines()]
+    if sample:
+        if not water_check_passed(replies):
+            raise RuntimeError("DeepSeek 工具自检失败，请检查 Node.js 18.13+ 和 Python 路径")
+        return
     if len(replies) != 3 or any("error" in item for item in replies):
         raise RuntimeError("插件自检失败：MCP 服务或界面资源未能完整加载。")
     if "open_structure_path" not in {item["name"] for item in replies[1]["result"]["tools"]}:

@@ -201,7 +201,7 @@
       this.motion.clear();
       this.cancel(false);this.first=this.surface=this.trail=this.result=this.hover=this.points=this.schema=this.plotContext=null;
       this.clearCategories();
-      this.overlays=[];this.warning='';this.fallback=null;this.classScales=new Map();this.countSource=null;
+      this.overlays=[];this.error('');this.bins=null;this.fallback=null;this.classScales=new Map();this.countSource=null;
       el('legend').hidden=$('plot-selection').hidden=true;
       el('layers').replaceChildren();
       if(this.sliceTick)cancelAnimationFrame(this.sliceTick);this.sliceTick=0;
@@ -657,7 +657,11 @@
       if(this.page==='plot')this.drawCurve();
       if(this.page==='slice')this.points=StructureLabCharts.section(views.scene.frame,this.data?.section,views,selection);
       if(this.page!=='map')return;
+      // ResizeObserver can run between replacing a file and the first draw.
+      // Do not query an empty column or retain the previous file's histogram.
+      if(!val('distribution'))this.ensure(frame);
       const key=val('distribution');
+      if(!key){this.bins=null;StructureLabCharts.histogram(null);return;}
       const m=this.mapping(),context={cutoff:m.cutoff,neighbor:m.neighbor,reference:this.overlays[0]?.frame||this.first,
         displacement:this.data?.displacement};
       try{

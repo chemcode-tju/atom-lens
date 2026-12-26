@@ -69,8 +69,9 @@ class UpdateSyncTests(unittest.TestCase):
                 self.assertFalse(installed_release(resources))
 
     def test_partial_failure_retries_only_incomplete_targets_and_never_installs_others(self) -> None:
-        def deploy(profile: dict, *, install: bool, managed_only: bool) -> dict:
+        def deploy(profile: dict, *, install: bool, managed_only: bool, integration: str = "") -> dict:
             self.assertTrue(install and managed_only)
+            self.assertEqual(integration, "codex" if profile["host"] == "hpc2" else "")
             if profile["host"] == "hpc2":
                 raise RuntimeError("SSH: synthetic error")
             return {**self.result, "backendChanged": True, "codexLive": {"legacy": 1, "needsReconnect": True}}

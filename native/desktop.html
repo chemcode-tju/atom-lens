@@ -5,7 +5,9 @@
 :root{font:13px var(--font-ui);background:var(--surface);color:var(--text)}
 body{height:100vh;display:flex;flex-direction:column;overflow:hidden;font-size:13px;line-height:1.4}
 button{padding:6px 10px;background:var(--control-fill)}
-button:hover:not(:disabled){background:var(--hover)}
+/* The label and fill invert together. Fading only the fill briefly hides the label. */
+:root button.primary{transition-property:border-color}
+button:where(:not(.primary)):hover:not(:disabled){background:var(--hover)}
 button:disabled{cursor:default}
 .spacer{flex:1}.muted{color:var(--muted)}
 #notice{flex-shrink:0;max-height:100px;overflow:auto;margin:0;padding:8px 16px;border-bottom:1px solid var(--border);white-space:pre-wrap}
@@ -22,7 +24,116 @@ input[type=text],select{width:100%;padding:7px 10px;background:var(--control-fil
 .row{display:flex;align-items:center;gap:8px}.row input{flex:1}
 .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
 .status{white-space:pre-wrap;max-height:150px;overflow:auto;line-height:1.5}.hidden{display:none!important}
-#server-dialog{--rule:var(--border);width:720px;padding:0}
+#server-dialog{--rule:var(--border);width:744px;padding:0}
+#server-dialog .server-heading p{background:none;color:var(--muted);padding:0;font-size:12px}
+#server-dialog .server-directory{display:flex;flex-direction:column;min-width:0}
+#server-dialog #server-list{flex:1;min-height:168px;border:0;background:transparent;padding:0;box-shadow:none}
+#server-dialog #server-list option{padding:6px 8px;overflow:hidden;text-overflow:ellipsis}
+#server-dialog #server-list optgroup{color:var(--muted);font-size:12px}
+#server-dialog #server-list option{color:var(--text);font-size:13px}
+#server-dialog #server-list option:checked{font-weight:550;background:var(--selected)}
+#server-dialog .server-list-actions{gap:6px}
+#server-dialog .server-list-actions button{font-size:12px;min-height:28px;padding:4px 8px}
+.server-fields input[type=text]{width:100%;box-sizing:border-box}
+.server-fields .server-name-port{display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:12px}
+.server-fields details{border-top:1px solid var(--border);padding-top:10px}
+.server-fields summary{display:flex;align-items:center;justify-content:space-between;list-style:none}
+.server-fields summary::-webkit-details-marker{display:none}
+.server-fields summary::after{content:"";width:6px;height:6px;margin:0 6px;border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px)}
+.server-fields details[open] summary::after{transform:rotate(225deg) translate(-1px,-1px)}
+#plugins-dialog{--rule:var(--border);width:516px;padding:0;background:var(--glass-dialog);isolation:isolate}
+#plugins-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
+#plugins-dialog [hidden]{display:none!important}
+#plugins-dialog svg{width:16px;height:16px;flex:none}
+#plugins-dialog header{display:grid;grid-template-columns:30px minmax(0,1fr) 30px;align-items:center;gap:8px;padding:12px 14px 6px;flex:none}
+#plugins-dialog h2{text-align:center;margin:0;font-size:14px;line-height:1.4;letter-spacing:-.01em}
+#plugins-dialog header button{display:grid;place-items:center;width:28px;height:28px;min-height:0;padding:0;border:0;border-radius:50%;background:none;box-shadow:none}
+#plugins-dialog header button:hover{background:var(--hover)}
+#plugin-back{grid-column:1;grid-row:1}
+#plugins-title{grid-column:2;grid-row:1}
+#plugin-close{grid-column:3;grid-row:1}
+#plugin-body{overflow-y:auto;overscroll-behavior:contain;min-height:0}
+#plugins-dialog .server-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:15px;padding:6px 18px 12px}
+#plugins-dialog .server-fields>*{min-width:0;white-space:normal;overflow-wrap:anywhere}
+#plugins-dialog label{font-weight:500;margin:0 0 6px}
+#plugins-dialog .plugin-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--control-fill);border:1px solid var(--glass-edge);border-radius:var(--radius-inner);min-height:46px;padding:6px 9px 6px 13px}
+#plugins-dialog .plugin-choice label{display:flex;gap:8px;align-items:center;margin:0;flex:none}
+#plugins-dialog .plugin-choice select{width:auto;min-width:118px;max-width:68%;text-overflow:ellipsis;background-color:var(--control-inset);font-weight:500;min-height:30px;padding:4px 26px 4px 10px}
+#plugin-manual{margin-top:10px}
+#plugins-dialog #plugin-remember-field{display:flex;align-items:center;font-weight:400;gap:6px;color:var(--muted);margin:-3px 2px 0;font-size:12px}
+#plugin-copy-status{user-select:text;-webkit-user-select:text}
+#plugin-clients{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:5px;border-radius:var(--radius-inner);background:var(--control-inset);border:1px solid var(--border)}
+#plugin-clients button{display:flex;flex-direction:column;align-items:center;position:relative;border:1px solid transparent;background:transparent;border-radius:calc(var(--radius-inner) - 4px);box-shadow:none;min-width:0;padding:13px 3px 10px;gap:4px;font-size:13px;line-height:1.25;font-weight:550;transition:background .14s,box-shadow .14s}
+#plugin-clients img{display:block;width:32px;height:32px;margin-bottom:4px}
+#plugin-clients small{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;font-size:11.5px;font-weight:400;color:var(--muted)}
+#plugin-clients button[aria-pressed=false]:hover:not(:disabled){background:var(--hover)}
+#plugin-clients button[aria-pressed=true]{background:var(--raised);border-color:var(--glass-edge);box-shadow:0 1px 4px #0001,0 2px 8px #00000006}
+#plugin-clients button[aria-pressed=true]::after{position:absolute;content:"";width:5px;height:9px;top:10px;right:13px;border:solid currentColor;border-width:0 1.6px 1.6px 0;transform:rotate(45deg)}
+#plugins-dialog #plugin-hint{margin:9px 2px 0;line-height:1.55;color:var(--muted);font-size:12px}
+#plugins-dialog #plugin-heading-detail{display:flex;align-items:center;gap:8px}
+#plugins-dialog #plugin-advanced{padding:8px 2px 0}
+#plugins-dialog #plugin-advanced summary{padding:6px 0}
+#plugins-dialog .server-footer{padding:12px 18px 16px;border-top:1px solid var(--rule)}
+#plugins-dialog .actions button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px}
+#plugins-dialog #plugin-check{background:transparent;box-shadow:none;border-color:transparent;padding-left:6px}
+#plugins-dialog #plugin-check:hover{background:var(--hover)}
+#plugin-details{border:1px solid var(--glass-edge);background:var(--control-fill);margin:0 18px 14px;border-radius:var(--radius-inner);font-size:12px}
+#plugin-details summary{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;list-style:none}
+#plugin-details summary::-webkit-details-marker{display:none}
+#plugin-details summary svg:last-child{color:var(--muted);width:14px;height:14px}
+#plugin-details[open] summary svg:last-child{transform:rotate(90deg)}
+#plugin-summary{color:var(--muted);margin-left:auto;text-align:right;overflow-wrap:anywhere}
+#plugins-dialog #plugin-report{border-top:1px solid var(--rule);margin:0 12px;max-height:none;padding:2px 0}
+#plugins-dialog #plugin-report>div{grid-template-columns:minmax(126px,29%) minmax(0,1fr);gap:8px}
+#plugins-dialog #plugin-report>div+div{border-top:1px solid var(--border)}
+#plugins-dialog #plugin-report>div{padding:7px 0}
+#plugins-dialog #plugin-report code{white-space:normal}
+#plugin-assist-view{padding:8px 18px 18px}
+#plugin-destination{display:flex;align-items:center;gap:12px;margin:1px 4px 14px}
+#plugin-destination img{flex:none;width:32px;height:32px}
+#plugin-destination span{white-space:normal;overflow-wrap:anywhere}
+#plugin-destination small{font-size:12px;color:var(--muted);display:block;margin-top:2px}
+#plugin-assist-view .agent-list{border:1px solid var(--glass-edge);border-radius:var(--radius-inner);background:var(--control-fill);overflow:hidden}
+#plugin-assist-view .agent-list button{display:flex;align-items:center;gap:10px;background:transparent;border:0;border-radius:0;box-shadow:none;width:100%;text-align:left;min-height:47px;padding:10px 13px;font-weight:500;white-space:normal}
+#plugin-assist-view .agent-list button+button{border-top:1px solid var(--border)}
+#plugin-assist-view .agent-list button:hover:not(:disabled){background:var(--hover)}
+#plugin-assist-view .agent-list img{width:22px;height:22px}
+#plugin-assist-view .agent-list svg:first-child{margin:0 3px}
+#plugin-assist-view .agent-list img+svg{margin-left:auto;color:var(--muted);width:14px}
+#plugin-assist-view p{font-size:12px;line-height:1.55;color:var(--muted);margin:0 3px 12px}
+#plugin-assist-view #plugin-copy-status{margin:10px 3px 0}
+#plugin-copy-status:empty{display:none}
+#plugin-plan{line-height:1.5;overflow-wrap:anywhere;color:var(--muted);margin:0 0 8px;max-height:12vh;overflow:auto;user-select:text;-webkit-user-select:text;font-size:12px}
+#plugin-plan:empty{display:none}
+@media(max-width:500px){
+ #plugins-dialog .plugin-choice select{min-width:0;flex:1}
+ #plugins-dialog .server-fields{gap:10px;padding-right:12px;padding-left:12px}
+ #plugins-dialog .server-footer{padding:10px 12px}
+ #plugins-dialog .actions{gap:6px;justify-content:space-between}
+ #plugins-dialog #plugin-report>div{grid-template-columns:minmax(0,1fr);gap:2px}
+ #plugins-dialog .actions button{padding:5px 8px}
+ #plugins-dialog .actions button svg{display:none}
+ #plugin-clients button{font-size:12px}
+ #plugin-clients small{font-size:11px}
+ #plugin-clients img{width:27px;height:27px}
+}
+@media(prefers-reduced-motion:reduce){#plugin-clients button{transition:none}}
+.server-grid label.server-sftp{display:flex;align-items:center;gap:6px;font-weight:400;cursor:pointer}
+#sftp-fallback:not([hidden]){display:flex;align-items:center;justify-content:space-between;font-size:12px;gap:10px;margin:0 0 10px;flex-wrap:wrap}
+#sftp-fallback button{min-height:28px;padding:4px 8px}
+#sftp-note{font-size:12px;color:var(--muted);margin:0}
+#sftp-confirm{width:390px}
+#plugin-report{max-height:28vh}
+.server-fields .server-hint{margin:6px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+.server-fields .server-advanced{margin:10px 0 4px}
+.server-advanced .row{min-width:0}
+:is(#server-report,#plugin-report){margin:0;padding:10px 20px;border-top:1px solid var(--rule);max-height:24vh;overflow:auto;font-size:12px;flex-shrink:0;user-select:text;-webkit-user-select:text}
+:is(#server-report,#plugin-report)>div{display:grid;grid-template-columns:minmax(112px,24%) minmax(0,1fr);gap:5px;padding:4px 0}
+:is(#server-report,#plugin-report) dt{font-weight:550}:is(#server-report,#plugin-report) dd{margin:0;overflow-wrap:anywhere}
+:is(#server-report,#plugin-report) code{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;margin-top:2px}
+:is(#server-status,#plugin-status){user-select:text;-webkit-user-select:text}
+@media(max-height:590px){#server-dialog #server-list{min-height:110px}:is(#server-report,#plugin-report){max-height:19vh}}
+@media(max-width:550px){#server-dialog #server-list{min-height:98px;flex:auto}.server-fields .server-name-port{grid-template-columns:minmax(0,1fr) 80px}}
 #server-dialog[open]{display:flex;flex-direction:column;overflow:hidden}
 .server-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;flex-shrink:0;gap:8px;padding:16px 20px;border-bottom:1px solid var(--rule)}
 .server-heading h2{margin:0;font-size:16px}.server-heading p{margin:0;padding:4px 8px;background:var(--control-inset);border-radius:var(--radius-small);font-weight:500;overflow-wrap:anywhere}
@@ -32,10 +143,9 @@ input[type=text],select{width:100%;padding:7px 10px;background:var(--control-fil
 .server-list-actions{margin-top:8px;flex-wrap:wrap}#server-list{height:180px;padding:5px;border-color:var(--rule)}#server-list option{padding:5px;border-radius:var(--radius-small)}#server-list option:checked{background:var(--selected);color:var(--text)}#server-list optgroup{font-weight:600}#server-list option{font-weight:400}
 .server-fields{display:grid;align-content:start;gap:12px;padding:16px 20px;min-width:0}
 .server-fields summary{cursor:pointer;font-weight:500;padding:4px 0}.server-advanced{display:grid;gap:10px;margin-top:8px}
-.server-advanced button{flex-shrink:0}#server-dialog .server-checkbox{display:flex;align-items:center;gap:5px;margin:0}
-#remote-codex-status{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.45}
+.server-advanced button{flex-shrink:0}
 .server-footer{flex-shrink:0;padding:12px 20px;border-top:1px solid var(--rule)}.server-footer .actions{margin:0;flex-wrap:wrap;align-items:center}
-#server-status{margin:0 0 10px;padding:8px 10px;background:var(--control-inset);border-radius:var(--radius-small);overflow-wrap:anywhere}#server-status:empty{display:none}
+:is(#server-status,#plugin-status){margin:0 0 10px;padding:8px 10px;background:var(--control-inset);border-radius:var(--radius-small);overflow-wrap:anywhere}:is(#server-status,#plugin-status):empty{display:none}
 @media(max-width:550px){.server-grid{grid-template-columns:1fr}.server-directory{border-right:0;border-bottom:1px solid var(--rule)}#server-list{height:110px}.server-footer .spacer{display:none}}
 #browser-dialog{--file-border:var(--border);--file-hover:var(--hover);width:min(700px,94vw);padding:18px}
 #browser-dialog[open]{display:flex;flex-direction:column;gap:10px;overflow:hidden}
@@ -206,7 +316,7 @@ body:has(.structure-choices) :is(#browser-dialog,#primary-dialog),body:has(.stru
 #guide button{font-size:13px;min-height:32px;padding:5px 13px;border-radius:var(--radius-control);background:transparent;border-color:var(--border);white-space:nowrap}
 #guide button:not(.primary):hover{background:var(--hover)}
 #guide .primary,dialog button.primary{background:var(--primary);color:var(--on-primary);border-color:transparent}
-dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
+dialog button.primary:not(:disabled):hover,#guide button.primary:not(:disabled):hover{background:var(--dsw-alias-button-primary-hover)}
 #guide-steps{display:grid}
 #guide-steps article{grid-area:1/1}
 #guide-steps article[hidden]{display:block;visibility:hidden;pointer-events:none}
@@ -271,7 +381,7 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
     </svg>
    </div>
    <h2>从本地结构开始</h2>
-   <p>桌面版已内置运行环境。打开 XYZ 或 POSCAR 即可查看结构。服务器和 Codex 插件都可以稍后配置。</p>
+   <p>打开 XYZ 或 POSCAR 即可查看结构。服务器和智能体插件都可以稍后配置。</p>
    <p id="guide-install-mac">如果从磁盘映像启动，请先把 Atom Lens 拖入“应用程序”，再从那里打开。</p>
    <p id="guide-install-windows" hidden>运行安装程序后，从开始菜单打开 Atom Lens。远程连接需要 Windows OpenSSH 客户端。</p>
   </article>
@@ -418,7 +528,10 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
     <svg viewBox="0 0 420 146" fill="none" stroke="currentColor" stroke-width="1.5">
      <rect x="64" y="13" width="292" height="120" rx="15" fill="var(--glass-panel)" stroke="var(--glass-edge)"/>
      <path d="M212 14v118" stroke="var(--border)"/>
-     <g fill="currentColor" stroke="none"><text x="81" y="38" font-size="11" font-weight="600">Codex</text><text x="227" y="38" font-size="11" font-weight="600">Atom Lens</text></g>
+     <image href="brand:codex" x="82" y="23" width="20" height="20"/>
+     <image href="brand:antigravity" x="116" y="23" width="20" height="20"/>
+     <image href="brand:deepseek" x="150" y="23" width="20" height="20"/>
+     <text x="227" y="38" font-size="11" font-weight="600" fill="currentColor" stroke="none">Atom Lens</text>
      <rect x="102" y="49" width="95" height="24" rx="11" fill="currentColor" opacity=".08" stroke="none"/>
      <text x="117" y="65" fill="currentColor" stroke="none" font-size="11">POSCAR</text>
      <path d="m179 61 3 3 5-6M82 89h80m-80 10h57" opacity=".55"/>
@@ -428,11 +541,10 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
      <path d="M242 109v8l6-4z" fill="currentColor"/><path d="M257 113h68" opacity=".24" stroke-width="3"/><path d="M257 113h25" stroke-width="3"/>
     </svg>
    </div>
-   <h2>在 Codex 侧栏查看结构</h2>
-   <p>试着说“用 Atom Lens 打开这条轨迹，按电荷着色，画出前两个原子之间的距离曲线”。</p>
+   <h2>让智能体分析结构</h2>
+   <p>打开“设置 → 插件管理”，先选智能体运行的本机或 SSH 服务器，再选应用。可以一键安装，也可以交给本机智能体配置。</p>
+   <p>Codex、Antigravity 和 DeepSeek Harness 都可以分析结构。重新打开工作区后，试试“用 Atom Lens 计算这条轨迹中 1、2 号原子每一帧的距离”。</p>
    <p id="guide-codex-share">要分析已打开的标签页，请选「显示 → 共享给 Codex…」。只有这一个标签页会共享给本机插件，点击 Codex 旁的 × 即可停止。</p>
-   <p id="guide-codex-local">点下方按钮安装插件，然后重新打开聊天。以后更新这台 Mac 上的 Atom Lens，插件会一起更新。</p>
-   <p id="guide-codex-remote" hidden>首次使用时勾选“未安装时添加 Codex 插件”。以后点击“安装／更新”即可同步。</p>
   </article>
   <article hidden>
    <div class="guide-art" aria-hidden="true">
@@ -444,10 +556,10 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
     </svg>
    </div>
    <h2>连接服务器（可选）</h2>
-   <ol><li>先在终端确认可以用 SSH 密钥登录。服务器需要 Python 3.9 或更高版本。</li><li>打开“服务器”，选择 SSH 别名或填写 user@host，点击“检查环境”。</li><li>首次使用先点“安装／更新”，完成后点“连接”。已由 Atom Lens 管理的 Codex 插件会一并更新。</li></ol>
+   <ol><li>打开“服务器”，选择已有主机或粘贴 SSH 命令。查看结构无需安装智能体插件。</li><li>点击“连接并浏览”。首次连接会自动配置查看器，按提示核对主机指纹并登录。</li><li>服务器无法安装后端时，在高级设置启用“只读 SFTP”。选中的文件会临时下载到本机。</li></ol>
   </article>
  </div>
- <footer><button id="guide-path-example" hidden>打开合成示例</button><button id="guide-codex-install" hidden>安装到 Codex</button><button id="guide-servers" hidden>配置服务器</button><span class="spacer"></span><button id="guide-back">上一步</button><button id="guide-next" class="primary">下一步</button></footer>
+ <footer><button id="guide-path-example" hidden>打开合成示例</button><button id="guide-codex-install" hidden>插件管理…</button><button id="guide-servers" hidden>配置服务器</button><span class="spacer"></span><button id="guide-back">上一步</button><button id="guide-next" class="primary">下一步</button></footer>
 </dialog>
 <dialog id="update-dialog" aria-labelledby="update-title">
  <h2 id="update-title">检查更新</h2>
@@ -479,25 +591,103 @@ dialog button.primary:not(:disabled):hover{filter:brightness(1.25)}
 <select id="server-list" size="8"><option value="" disabled selected>选择服务器…</option></select>
 <div class="row server-list-actions"><button id="server-new">新增</button><button id="server-remove" disabled>移除配置</button></div></div>
 <div class="server-fields">
-<div><label for="ssh-host">SSH 主机</label><input id="ssh-host" type="text" placeholder="cluster 或 user@host"></div>
-<div><label for="server-name">显示名称</label><input id="server-name" type="text" maxlength="80" placeholder="可选"></div>
-<details id="server-advanced"><summary>高级设置</summary><div class="server-advanced">
-<div><label for="ssh-config">SSH 配置文件</label><div class="row"><input id="ssh-config" type="text" value="~/.ssh/config"><button id="refresh-hosts">读取主机</button></div></div>
-<div><label for="ssh-python">服务器 Python（3.9+）</label><input id="ssh-python" type="text" value="python3"></div>
-</div></details>
-<div><label class="server-checkbox"><input id="remote-codex" type="checkbox" aria-describedby="remote-codex-status"> 未安装时添加 Codex 插件</label>
-<p id="remote-codex-status">更新后端时会自动同步已由 Atom Lens 管理的插件。</p></div>
+ <div><label for="ssh-host">SSH 地址或命令</label>
+  <input id="ssh-host" type="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-describedby="server-hint" placeholder="ssh -p 2222 user@host">
+  <p class="server-hint" id="server-hint">选择主机或粘贴 SSH 命令。首次连接会自动配置查看器。</p>
+ </div>
+ <div class="server-name-port">
+  <div><label for="server-name">显示名称</label><input id="server-name" type="text" maxlength="80" placeholder="可选"></div>
+  <div><label for="ssh-port">端口</label><input id="ssh-port" type="text" inputmode="numeric" maxlength="5" placeholder="默认"></div>
+ </div>
+ <details id="server-advanced"><summary>高级设置</summary><div class="server-advanced">
+  <div><label for="ssh-identity">本机私钥路径</label><input id="ssh-identity" type="text" spellcheck="false" placeholder="~/.ssh/id_ed25519"></div>
+  <div><label for="ssh-jump">跳板机</label><input id="ssh-jump" type="text" spellcheck="false" placeholder="user@gateway:22"></div>
+  <div><label for="ssh-config">SSH 配置文件</label><div class="row"><input id="ssh-config" type="text" spellcheck="false" value="~/.ssh/config"><button id="refresh-hosts">读取主机</button></div></div>
+  <label class="server-sftp"><input type="checkbox" id="ssh-sftp"> 只读 SFTP（无需服务器 Python）</label>
+  <div id="server-python-field"><label for="ssh-python">服务器 Python（3.9+）</label><input id="ssh-python" type="text" spellcheck="false" placeholder="自动检测，或填写服务器上的绝对路径"></div>
+   </div></details>
 </div></div>
+<dl id="server-report" hidden aria-live="polite"></dl>
 <div class="server-footer"><p id="server-status" class="status" role="status"></p>
-<div class="actions"><button id="check">检查环境</button><button id="deploy">安装／更新</button><button id="disconnect" disabled title="断开所选服务器">断开</button><span class="spacer"></span><button id="server-save">保存配置</button><button id="server-close">关闭</button><button id="connect" class="primary">连接</button></div></div></dialog>
+<div id="sftp-fallback" hidden><span>可用只读 SFTP 临时下载选中的文件，无需安装后端。</span><button id="sftp-retry">改用 SFTP</button></div>
+<div class="actions"><button id="check">检查环境</button><button id="server-help" hidden>查看诊断</button><button id="disconnect" hidden disabled title="断开所选服务器">断开</button><span class="spacer"></span><button id="server-save">仅保存</button><button id="server-close">关闭</button><button id="connect" class="primary">连接并浏览</button></div></div></dialog>
+<dialog id="plugins-dialog" aria-labelledby="plugins-title">
+ <header>
+  <button id="plugin-back" hidden aria-label="返回"><svg aria-hidden="true"><use href="#i-previous"/></svg></button>
+  <h2 id="plugins-title">插件管理</h2>
+  <button id="plugin-close" aria-label="关闭"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+ </header>
+ <div id="plugin-body">
+  <div id="plugin-options" class="server-fields">
+   <div>
+    <div class="plugin-choice">
+     <label for="plugin-location"><svg aria-hidden="true"><use href="#i-servers"/></svg>运行位置</label>
+     <select id="plugin-location" aria-describedby="plugin-hint"><option value="local">本机</option></select>
+    </div>
+    <div id="plugin-manual" hidden><label for="plugin-address">SSH 地址或命令</label>
+     <input id="plugin-address" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ssh -p 2222 user@host">
+    </div>
+   </div>
+   <div>
+    <div id="plugin-clients" role="group" aria-label="选择应用">
+     <button id="plugin-codex" aria-pressed="true"><img alt="" src="brand:codex"><span>Codex</span><small id="plugin-badge-codex">对话与视图</small></button>
+     <button id="plugin-antigravity" aria-pressed="false"><img alt="" src="brand:antigravity"><span>Antigravity</span><small id="plugin-badge-antigravity">侧栏与工具</small></button>
+     <button id="plugin-deepseek" aria-pressed="false"><img alt="" src="brand:deepseek"><span>DeepSeek</span><small id="plugin-badge-deepseek">结构分析</small></button>
+    </div>
+    <p id="plugin-hint"></p>
+   </div>
+   <div class="plugin-choice" id="plugin-deepseek-profile" hidden>
+    <label for="plugin-profile"><svg aria-hidden="true"><use href="#i-environments"/></svg>运行配置</label>
+    <select id="plugin-profile">
+     <option value="">自动识别</option>
+    </select>
+   </div>
+   <label id="plugin-remember-field" hidden><input type="checkbox" id="plugin-remember" checked>记住此位置，不自动连接</label>
+   <details id="plugin-advanced"><summary><span id="plugin-heading-detail"><svg aria-hidden="true"><use href="#i-settings"/></svg>自定义路径</span></summary><div class="server-advanced">
+    <div id="plugin-python-field"><label for="plugin-python">服务器 Python（3.9+）</label><input id="plugin-python" type="text" spellcheck="false" placeholder="自动检测，或填写绝对路径"></div>
+    <div id="plugin-codex-field"><label for="plugin-cli">Codex CLI</label><input id="plugin-cli" type="text" spellcheck="false" placeholder="自动检测，或填写绝对路径"></div>
+    <div id="plugin-home-field"><label for="plugin-home">CODEX_HOME</label><input id="plugin-home" type="text" spellcheck="false" placeholder="~/.codex"></div>
+    <div id="plugin-agy-field" hidden><label for="plugin-agy">Antigravity CLI · agy</label><input id="plugin-agy" type="text" spellcheck="false" placeholder="自动检测，可选"></div>
+    <div id="plugin-dsh-field" hidden><label for="plugin-dsh">DeepSeek Harness · dsh</label><input id="plugin-dsh" type="text" spellcheck="false" placeholder="自动检测，可选"></div>
+    <div id="plugin-dsh-home-field" hidden><label for="plugin-dsh-home">DSH_HOME</label><input id="plugin-dsh-home" type="text" spellcheck="false" placeholder="~/.dsh"></div>
+   </div></details>
+  </div>
+  <details id="plugin-details" hidden>
+   <summary><svg aria-hidden="true"><use href="#i-document"/></svg>检查详情<span id="plugin-summary" aria-live="polite"></span><svg aria-hidden="true"><use href="#i-next"/></svg></summary>
+   <dl id="plugin-report" hidden></dl>
+  </details>
+  <div id="plugin-assist-view" hidden>
+   <div id="plugin-destination"><img id="plugin-destination-icon" alt=""><span><strong id="plugin-destination-name"></strong><small id="plugin-destination-host" data-no-i18n></small></span></div>
+   <p>选择本机智能体。它将根据版本和检查状态给出方案，Atom Lens 只在上方位置安装并验证。会使用模型额度。</p>
+   <div class="agent-list">
+    <button id="plugin-use-codex"><img alt="" src="brand:codex">交给 Codex 配置<svg aria-hidden="true"><use href="#i-next"/></svg></button>
+    <button id="plugin-use-agy"><img alt="" src="brand:antigravity">交给 Antigravity 配置<svg aria-hidden="true"><use href="#i-next"/></svg></button>
+    <button id="plugin-copy"><svg aria-hidden="true"><use href="#i-copy"/></svg>复制配置指令</button>
+   </div>
+   <p id="plugin-copy-status" role="status"></p>
+  </div>
+ </div>
+ <div class="server-footer" id="plugin-footer">
+  <div id="plugin-plan" data-no-i18n></div><p id="plugin-status" class="status" role="status"></p>
+  <div class="actions">
+   <button id="plugin-check"><svg aria-hidden="true"><use href="#i-refresh"/></svg>检查插件</button>
+   <button id="plugin-help" hidden>查看诊断</button><span class="spacer"></span>
+   <button id="plugin-assist"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" stroke-width="1.7"><path d="M10 3.5c.8 5.5 2.4 7.2 8 8-5.6.8-7.2 2.5-8 8-.8-5.5-2.5-7.2-8-8 5.5-.8 7.2-2.5 8-8Z"/><path stroke-linecap="round" d="M19 2v6m-3-3h6m-3 11v5m-2.5-2.5h5"/></svg>让智能体配置…</button>
+   <button id="plugin-install" class="primary"><svg aria-hidden="true"><use href="#i-download"/></svg><span id="plugin-action-label">一键安装</span></button>
+  </div>
+ </div>
+</dialog>
 <dialog id="open-location" class="floating-panel" aria-labelledby="location-title">
  <h2 id="location-title">打开位置</h2><div id="location-options"></div>
 </dialog>
 <dialog id="browser-dialog" aria-labelledby="browser-title">
 <header class="row"><h2 id="browser-title">浏览文件</h2><div id="browser-locations" role="group" aria-label="打开位置"></div></header>
+<p id="sftp-note" hidden>只读 SFTP · 文件将临时下载到本机，断开连接后清理。请同时选中所需的配套文件。</p>
 <div class="row file-browser-toolbar"><button id="up" title="上一级" aria-label="上一级"><svg class="file-browser-icon" aria-hidden="true"><use href="#i-previous"/></svg></button><input id="directory" aria-label="文件或目录的绝对路径" placeholder="文件或目录的绝对路径" type="text" value="~" spellcheck="false" autocomplete="off" autofocus><button id="go">前往</button></div>
 <div id="files" class="file-browser-tree"></div><p id="browser-status" class="status" role="status"></p>
 <div class="actions"><button id="browser-close">取消</button><span class="spacer"></span><button id="browser-folder" disabled>打开此目录</button><button id="browser-open" class="primary" disabled>打开文件</button></div></dialog>
+<dialog id="sftp-confirm" aria-labelledby="sftp-title"><h2 id="sftp-title">临时下载到本机</h2>
+<p id="sftp-size"></p><div class="actions"><button id="sftp-cancel">取消</button><button class="primary" id="sftp-agree">下载并打开</button></div></dialog>
 <dialog id="primary-dialog"><h2>打开多个文件</h2><label for="primary-path">作为一组打开时的主文件</label><select id="primary-path" aria-label="主结构文件"></select><p id="primary-error" class="status" role="status" hidden></p><div class="actions"><button id="primary-close">取消</button><button id="primary-open">作为一组打开</button><button id="separate-open" class="primary">分别打开标签页</button></div></dialog>
 <script src="i18n.js"></script>
 <script>
@@ -513,11 +703,10 @@ let checkingUpdate=false;
 let installingUpdate=false;
 let syncRunning=false;
 let availableUpdate=null,lastUpdateCheckAt=0,updatePollTimer=0,updatePollCycle=0;
-let localCodex=null;
 let directoryPage,directoryGeneration=0,browserSession,browserEditing=false,selected=new Set(),openCandidates;
 const lastDirectories=new Map();
 let pickerGeneration=0;
-let savedProfiles=[],sshHosts=[],selectedProfileId=null,serverSelection='',hostRequest=0,serverListKey='';
+let savedProfiles=[],sshHosts=[],codexHosts=[],selectedProfileId=null,serverSelection='',hostRequest=0,serverListKey='';
 let reconnectIds=new Set();
 const restoreErrors=new Map();
 const nativeCalls=new Map();
@@ -637,10 +826,8 @@ function showGuideStep(index){
  const water=steps[index].id==='guide-selection';
  $('guide-path-example').hidden=!water&&steps[index].id!=='guide-paths';
  $('guide-path-example').textContent=water?'打开水层示例':'打开合成示例';
- $('guide-codex-install').hidden=!!windowsBridge||steps[index].id!=='guide-codex';
+ $('guide-codex-install').hidden=steps[index].id!=='guide-codex';
  $('guide-codex-share').hidden=!!windowsBridge;
- $('guide-codex-local').hidden=!!windowsBridge;
- $('guide-codex-remote').hidden=!windowsBridge;
  $('guide-next').textContent=last?'完成':'下一步';
  $('guide-install-windows').hidden=!windowsBridge;
  $('guide-install-mac').hidden=!!windowsBridge;
@@ -657,7 +844,7 @@ $('guide-next').onclick=()=>{
 };
 $('guide-back').onclick=()=>showGuideStep(guideStep-1);
 $('guide-skip').onclick=()=>$('guide').close();
-$('guide-codex-install').onclick=()=>native('installCodex').catch(showError);
+$('guide-codex-install').onclick=()=>{$('guide').close();window.atomLensShowPlugins();};
 $('guide-servers').onclick=()=>{$('guide').close();window.atomLensShowServers();};
 $('guide-path-example').onclick=async()=>{
  $('guide').close();
@@ -672,10 +859,10 @@ function dataOption(label,value){const option=new Option(label,value);option.set
 function connectionLabel(connection=currentConnection()){
  if(!connection.remote)return translated(localLabel);
  const name=connection.profile?.name;
- return name&&name!==connection.host?`${name} (${connection.host})`:connection.host;
+ return (name&&name!==connection.host?`${name} (${connection.host})`:connection.host)+(connection.profile?.sftp?' · SFTP':'');
 }
 function locationName(connection){
- const name=item=>item.remote?item.profile?.name||item.host:translated(localLabel);
+ const name=item=>item.remote?(item.profile?.name||item.host)+(item.profile?.sftp?' · SFTP':''):translated(localLabel);
  return state.connections.some(item=>item!==connection&&name(item)===name(connection))?connectionLabel(connection):name(connection);
 }
 function syncViewerTools(context){
@@ -683,7 +870,6 @@ function syncViewerTools(context){
  if(!controls)return;
  const connection=connectionFor(context.session);
  controls.browse.hidden=!connection.remote;
- controls.codexStatus.textContent=localCodex?.needsLink?'重新安装以同步':localCodex?.installed===true?'已安装':localCodex?.installed===false?'未安装':'';
  if(controls.updateBadge){
   const next=availableUpdate?.update;
   controls.updateBadge.hidden=!next;
@@ -727,6 +913,7 @@ $('workspace-tools').onclick=event=>{
  if(!button)return;
  const viewer=activeViewer(),doc=viewer.frame.contentDocument,menu=doc.getElementById(button.dataset.menu);
  if(!menu||doc.querySelector('dialog:modal'))return;
+ if(button.dataset.menu==='workspace-menu'){closeTools(viewer);window.atomLensShowServers();return;}
  const open=!menu.open;
  closeTools(viewer);
  menu.open=open;
@@ -783,7 +970,7 @@ function installViewerTools(context){
  const get=id=>document.getElementById(id);
  const tools=get('desktop-tools'),browse=get('browse'),empty=get('open-empty');
  if(glassPlayback)installGlassSettings(context,get);
- context.controls={browse,codexStatus:get('codex-status'),updateBadge:get('update-badge')};
+ context.controls={browse,updateBadge:get('update-badge')};
  document.body.classList.add('desktop-viewer');
  for(const menu of document.querySelectorAll('.header-menu')){
   menu.querySelector('section').tabIndex=-1;
@@ -806,7 +993,7 @@ function installViewerTools(context){
  empty.onclick=()=>openPicker(context.session);
  browse.onclick=()=>showBrowser(context.session);
  get('servers').onclick=()=>{focusViewer(context);window.atomLensShowServers();};
- get('check-updates').onclick=()=>window.atomLensCheckUpdates();
+ get('show-about').onclick=()=>window.atomLensAbout();
  get('show-guide').onclick=()=>window.atomLensGuide();
  get('window-shot').hidden=!macBridge;
  get('window-shot').onclick=()=>requestAnimationFrame(()=>notifyNative('captureWindow'));
@@ -815,7 +1002,6 @@ function installViewerTools(context){
   const folder=document.createElement('button');
   folder.textContent='打开本地目录…';folder.setAttribute('data-close-menu','');
   folder.onclick=()=>openLocal('openFolder');get('open-file').after(folder);
-  get('codex').hidden=true;
   for(const option of get('orientation').options)if(option.dataset.shortcut?.startsWith('⌥'))option.dataset.shortcut=option.dataset.shortcut.replace('⌥','Alt+');
   get('orientation-key').textContent=get('orientation').selectedOptions[0].dataset.shortcut||'';
   document.addEventListener('drop',event=>{
@@ -825,21 +1011,15 @@ function installViewerTools(context){
    event.preventDefault();event.stopImmediatePropagation();
    void window.atomLensOpenPaths(paths);
   },true);
- }else{
-  get('codex').onclick=()=>native('installCodex').catch(showError);
-  get('interface-settings').addEventListener('toggle',event=>{if(event.target.open)refreshCodex();});
  }
+ get('manage-plugins').onclick=()=>window.atomLensShowPlugins();
  const desktopSettings=get('desktop-settings');
  if(desktopSettings)desktopSettings.hidden=false;
  document.addEventListener('pointerdown',()=>{if(shown.includes(context.id)){focusViewer(context);dismissTabMenu();}});
  document.addEventListener('focusin',()=>{if(shown.includes(context.id))focusViewer(context);});
  tools.hidden=false;syncViewerTools(context);syncWorkspace();
 }
-async function refreshCodex(){
- try{localCodex=await api('local-codex');for(const context of viewers.values())syncViewerTools(context);}
- catch{/* The viewer and its Codex installer remain accessible offline. */}
-}
-let syncTimer, syncCycle=0;
+let syncTimer, syncCycle=0, automaticUpdates=true;
 function liveStatus(live){
  const parts=[];
  for(const [key,label] of [['reloaded','已重载'],['legacy','旧连接需重连'],['pending','等待空闲后重载'],['closed','连接已关闭']]){
@@ -1510,7 +1690,13 @@ divider.onkeydown=event=>{
  event.preventDefault();resizeSplit(Number(divider.getAttribute('aria-valuenow'))+(event.key===before?-5:5));
 };
 async function rpc(method,params={},session=currentConnection().session){return api('rpc',{session,method,params});}
-function profile(){return {id:selectedProfileId,name:$('server-name').value.trim(),host:$('ssh-host').value.trim(),config:$('ssh-config').value.trim(),python:$('ssh-python').value.trim(),codex:$('remote-codex').checked};}
+const serverInputs={name:'server-name',host:'ssh-host',port:'ssh-port',identity:'ssh-identity',jump:'ssh-jump',
+ config:'ssh-config',python:'ssh-python'};
+function profile(){
+ const item={id:selectedProfileId,sftp:$('ssh-sftp').checked};
+ for(const [field,id] of Object.entries(serverInputs))item[field]=$(id).value.trim();
+ item.python||='python3';return item;
+}
 async function openPaths(paths,session){
  if(!paths?.length)return;
  if(paths.length>32)throw Error('一次最多打开 32 个主文件及配套文件');
@@ -1588,9 +1774,27 @@ function chooseDiscoveredFile(choices,directory,session){
   dialog.showModal();notifyNative('documentReady');
  });
 }
+function confirmTemporaryCopy(size){
+ const dialog=$('sftp-confirm');
+ return new Promise(resolve=>{
+  $('sftp-size').textContent=translated('所选文件较大，断开连接后将清理临时副本。')+' · '+formatBytes(size);
+  dialog.returnValue='';dialog.onclose=()=>resolve(dialog.returnValue==='download');
+  $('sftp-cancel').onclick=()=>dialog.close();$('sftp-agree').onclick=()=>dialog.close('download');
+  dialog.showModal();$('sftp-cancel').focus();
+ });
+}
 async function openFile(path,companions,session,stillWanted=()=>true,{example=null}={}){
  allowStartupFocus=false;
- const result=await rpc('tools/call',{name:'open_structure_path',arguments:{path,companions}},session);
+ const request={name:'open_structure_path',arguments:{path,companions}};
+ let result=await rpc('tools/call',request,session);
+ if(connectionFor(session)?.profile?.sftp&&result.structuredContent?.confirmBytes){
+  const size=result.structuredContent.confirmBytes;
+  if(!stillWanted()||!await confirmTemporaryCopy(size)||!stillWanted())throw Error('已取消临时下载');
+  request.arguments.confirmedSize=size;
+  if($('browser-dialog').open)$('browser-status').textContent=translated('正在临时下载…')+' '+formatBytes(size);
+  result=await rpc('tools/call',request,session);
+  if(result.structuredContent?.confirmBytes)throw Error('文件大小已变化，请重新选择');
+ }
  if(result.isError)throw Error(result.content?.find(item=>item.text)?.text||'打开失败');
  const {choices,directory}=result.structuredContent||{};
  let file=result.structuredContent?.file;
@@ -1772,14 +1976,15 @@ $('open-location').onkeydown=event=>{
  const index=buttons.indexOf(document.activeElement)+(event.key==='ArrowUp'?-1:1);
  buttons[(index+buttons.length)%buttons.length].focus();
 };
-function sameServer(left,right){return Boolean(left&&right&&left.host===right.host&&left.config===right.config);}
+function sameServer(left,right){
+ return Boolean(left&&right&&['host','config','port','identity','jump'].every(key=>(left[key]||'')===(right[key]||'')));
+}
 function renderServers(){
- const placeholder=new Option('选择服务器…','');placeholder.disabled=true;
- const options=[placeholder];
+ const options=[];
  if(savedProfiles.length){
   const group=document.createElement('optgroup');group.label='已保存';
   for(const item of savedProfiles){
-   const connected=state?.connections.find(connection=>sameServer(item,connection.profile)&&item.python===connection.profile.python);
+   const connected=state?.connections.find(connection=>sameServer(item,connection.profile)&&item.python===connection.profile.python&&!!item.sftp===!!connection.profile.sftp);
    const label=item.name===item.host?item.name:`${item.name} · ${item.host}`;
    const status=connected?(connected.session===currentConnection().session?'当前查看':'已连接')
        :restoreErrors.has(item.id)?'重连失败':reconnectIds.has(item.id)?'启动时重连':'';
@@ -1788,22 +1993,51 @@ function renderServers(){
    group.append(option);
   }options.push(group);
  }
- const aliases=sshHosts.filter(host=>!savedProfiles.some(item=>item.host===host&&item.config===$('ssh-config').value));
+ const config=$('ssh-config').value;
+ const codexGroup=document.createElement('optgroup');codexGroup.label='Codex';
+ codexHosts.forEach((item,index)=>{
+  if(savedProfiles.some(saved=>sameServer(saved,{...item,config})))return;
+  const label=item.name===item.host?item.name:item.name+' · '+item.host;
+  codexGroup.append(dataOption(label+(item.port?' · '+item.port:''),'codex:'+index));
+ });
+ if(codexGroup.children.length)options.push(codexGroup);
+ const aliases=sshHosts.filter(host=>!savedProfiles.some(item=>sameServer(item,{host,config}))&&
+  !codexHosts.some(item=>item.host===host&&!item.port&&!item.identity));
  if(aliases.length){const group=document.createElement('optgroup');group.label='SSH 配置中的主机';for(const host of aliases)group.append(dataOption(host,'ssh:'+host));options.push(group);}
- const listKey=JSON.stringify([savedProfiles,sshHosts,$('ssh-config').value,state?.connections,currentConnection()?.session,
+ if(!options.length){const empty=new Option(translated('暂无主机，请填写 SSH 地址'),'');empty.disabled=true;options.push(empty);}
+ const listKey=JSON.stringify([savedProfiles,sshHosts,codexHosts,$('ssh-config').value,state?.connections,currentConnection()?.session,
   [...reconnectIds],[...restoreErrors],StructureI18n.language]);
  if(listKey!==serverListKey){$('server-list').replaceChildren(...options);serverListKey=listKey;}
  $('server-list').value=serverSelection;
  if(state)$('connection-status').textContent='当前查看：'+connectionLabel();
  updateServerActions();
 }
-function fillProfile(item){$('server-name').value=item.name||'';$('ssh-host').value=item.host||'';$('ssh-config').value=item.config||'~/.ssh/config';$('ssh-python').value=item.python||'python3';$('remote-codex').checked=Boolean(item.codex);}
-function newProfile(){selectedProfileId=null;serverSelection='';fillProfile({config:$('ssh-config').value});$('server-status').textContent='';renderServers();$('ssh-host').focus();}
+function clearServerReport(){
+ $('server-help').hidden=$('sftp-fallback').hidden=true;
+ $('server-report').hidden=true;$('server-report').replaceChildren();$('server-status').textContent='';
+}
+function fillProfile(item){
+ clearServerReport();
+ for(const [field,id] of Object.entries(serverInputs))$(id).value=item[field]||'';
+ $('ssh-config').value=item.config||'~/.ssh/config';
+ $('ssh-sftp').checked=!!item.sftp;syncSFTPMode();
+ if(item.python==='python3')$('ssh-python').value='';
+}
+function syncSFTPMode(){
+ const sftp=$('ssh-sftp').checked;
+ $('server-python-field').hidden=sftp;
+ $('server-hint').textContent=sftp?'只读 SFTP · 无需安装。选中文件会临时下载到本机，断开连接后清理。':'选择主机或粘贴 SSH 命令。首次连接会自动配置查看器。';
+}
+$('ssh-sftp').onchange=()=>{syncSFTPMode();clearServerReport();updateServerActions();};
+$('sftp-retry').onclick=()=>{$('ssh-sftp').checked=true;syncSFTPMode();return serverAction('connect');};
+function newProfile(){
+ selectedProfileId=null;serverSelection='';fillProfile({config:$('ssh-config').value});renderServers();$('ssh-host').focus();
+}
 async function readHosts(){
  const request=++hostRequest,config=$('ssh-config').value;
  const result=await api('hosts',{config});
  if(request!==hostRequest||config!==$('ssh-config').value)return;
- $('ssh-config').value=result.config;sshHosts=result.hosts;renderServers();
+ $('ssh-config').value=result.config;sshHosts=result.hosts;codexHosts=result.codexHosts||[];renderServers();
 }
 function readProfiles({profiles,reconnectIds:ids=[]}){
  savedProfiles=profiles;reconnectIds=new Set(ids);
@@ -1818,13 +2052,16 @@ async function saveProfile(){
  readProfiles(result);selectedProfileId=result.saved.id;serverSelection='saved:'+selectedProfileId;
  fillProfile(result.saved);renderServers();return result.saved;
 }
-function selectedConnection(){const chosen=profile();return state?.connections.find(item=>sameServer(chosen,item.profile)&&chosen.python===item.profile.python);}
-const serverControls=['disconnect','check','deploy','connect','server-close','server-save','server-new','server-remove','server-list','server-name','ssh-host','ssh-config','ssh-python','remote-codex','refresh-hosts'];
+function selectedConnection(){const chosen=profile();return state?.connections.find(item=>sameServer(chosen,item.profile)&&chosen.python===item.profile.python&&!!chosen.sftp===!!item.profile.sftp);}
+const serverControls=['disconnect','check','connect','server-close','server-save','server-new','server-remove',
+ 'server-list','refresh-hosts','ssh-sftp','sftp-retry',...Object.values(serverInputs)];
 function updateServerActions(){
- for(const id of ['check','deploy','connect','server-save'])$(id).disabled=switching||!profile().host;
+ for(const id of ['check','connect','server-save'])$(id).disabled=switching||!profile().host;
  $('server-remove').disabled=switching||!selectedProfileId;
+ $('server-remove').hidden=!selectedProfileId;
  const connected=selectedConnection();
- $('disconnect').disabled=switching||(!connected&&!reconnectIds.has(selectedProfileId));
+ $('disconnect').hidden=!connected&&!reconnectIds.has(selectedProfileId);
+ $('disconnect').disabled=switching||$('disconnect').hidden;
  $('disconnect').textContent=connected?'断开':'取消自动重连';
 }
 function remotePluginStatus(result){
@@ -1839,11 +2076,323 @@ function remotePluginStatus(result){
  if(result.codexEnabled===false)parts.push('未启用');
  return parts.join(' · ');
 }
+function showEnvironment(result,id,client=''){
+ const report=$(id);report.replaceChildren();
+ const add=(label,value,path='')=>{
+  const row=document.createElement('div'),term=document.createElement('dt'),details=document.createElement('dd');
+  term.textContent=translated(label);details.textContent=value;
+  if(path){const code=document.createElement('code');code.setAttribute('data-no-i18n','');code.textContent=path;details.append(code);}
+  row.append(term,details);report.append(row);
+ };
+ if(result.sftp){
+  add('SFTP',translated('只读连接正常，无需安装'));report.hidden=false;return;
+ }
+ add('Python',[result.pythonVersion,result.system,result.architecture].filter(Boolean).join(' · '),result.python);
+ if(!client){
+  add('查看器后端',result.version?(result.version+(result.runtimeUpdateAvailable?' · '+translated('连接时自动更新'):'')):translated('首次连接时自动配置'));
+ }else if(client==='codex'){
+  const labels={'not-found':'未找到命令，可自定义路径','unsupported':'此版本不支持插件管理','unavailable':'已找到，但无法启动'};
+  const label=labels[result.codexCliStatus];
+  add('Codex CLI',[result.codexCliVersion,label?translated(label):''].filter(Boolean).join(' · ')||translated('已检测到'),result.codexCliPath||result.codex);
+  add('Codex 插件',result.codexInstalled==null?translated('无法核实，不影响查看结构'):remotePluginStatus(result),result.codexHome);
+ }else{
+  if(client==='deepseek'){
+   const profile=profileLabel(result.dshProfile)||(result.dshProfiles||[]).map(profileLabel).join(' · ')||translated('未检测到');
+   add('DeepSeek Harness',profile,result.dshPath||result.dshHome);
+   const status=result.runtimeUpdateAvailable||!result.registered?'待同步':result.pluginVerified?'工具自检通过':'配置已保存';
+   const label=result.pluginInstalled?(result.pluginVersion+' · '+translated(status)):translated(result.hint?'等待配置':'未安装');
+   add('Atom Lens',label,result.pluginPath);report.hidden=false;return;
+  }
+  const status=result.agyStatus==='unavailable'?'已找到，但无法启动':'未检测到 CLI，仍可安装';
+  add('Antigravity CLI',result.agyStatus==='ready'?result.agyVersion:translated(status),result.agyPath);
+  const labels=[result.pluginVersion||translated(result.pluginInstalled?'已安装':'未安装')];
+  if(result.pluginInstalled){
+   if(!result.pluginManaged||result.external)labels.push(translated('其他来源，未修改'));
+   else if(result.pluginVerified)labels.push(translated('启动验证通过'));
+   if(result.pluginEnabled===false)labels.push(translated('未启用'));
+   else labels.push(translated(result.registered?'已注册':'待应用确认'));
+  }
+  add('Atom Lens',labels.join(' · '),result.pluginPath);
+ }
+ report.hidden=false;
+}
+function showServerReport(result){showEnvironment(result,'server-report');}
+
+let pluginClient='codex',pluginBusy=false,pluginTargets=new Map(),localPluginOptions={};
+const pluginLabels={codex:'Codex',antigravity:'Antigravity',deepseek:'DeepSeek Harness'};
+const pluginBadges={codex:'对话与视图',antigravity:'侧栏与工具',deepseek:'结构分析'};
+const pluginKeys={codex:'codexPython',antigravity:'agyPython',deepseek:'dshPython'};
+const pluginInputs=['plugin-cli','plugin-home','plugin-python','plugin-agy','plugin-address','plugin-dsh','plugin-dsh-home','plugin-profile','plugin-remember'];
+// Keep unsaved settings local to this dialog, one draft per host and assistant.
+const pluginReports=new Map(),pluginDrafts=new Map(),harnessProfiles=new Map();
+function forgetPluginLocation(place){
+ harnessProfiles.delete(place);
+ for(const client of Object.keys(pluginLabels)){
+  const key=place+':'+client;
+  pluginDrafts.delete(key);pluginReports.delete(key);
+ }
+}
+function profileLabel(value){
+ if(typeof value!=='string'||!/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/.test(value))return '';
+ const labels={desktop:'Desktop',acp:'ACP',web:'Web',headless:'Headless',tui:'TUI'};
+ return Object.prototype.hasOwnProperty.call(labels,value)?labels[value]:value;
+}
+function showHarnessProfiles(selected='',result){
+ const profiles=Array.isArray(result?.dshProfiles)?result.dshProfiles.filter(profileLabel):[];
+ const names=new Set(profiles.length?profiles:['desktop','acp','web','headless']);
+ if(selected&&profileLabel(selected))names.add(selected);
+ const menu=$('plugin-profile');
+ const automatic=translated('自动识别')+(result?.dshProfile&&!selected?' · '+profileLabel(result.dshProfile):'');
+ menu.replaceChildren(new Option(automatic,''),...[...names].map(name=>dataOption(profileLabel(name),name)));
+ menu.value=selected;
+}
+function clearPluginReport(){
+ $('plugin-details').hidden=true;$('plugin-details').open=false;
+ $('plugin-report').hidden=true;$('plugin-report').replaceChildren();
+ $('plugin-status').textContent='';$('plugin-plan').textContent='';
+ $('plugin-help').hidden=true;$('plugin-action-label').textContent='一键安装';
+}
+function pluginButtons(){
+ const invalid=$('plugin-location').value==='manual'&&!$('plugin-address').value.trim();
+ for(const id of ['plugin-check','plugin-install','plugin-assist'])$(id).disabled=pluginBusy||invalid;
+}
+function setPluginBusy(busy){
+ pluginBusy=busy;
+ for(const id of ['plugin-location','plugin-close','plugin-back',...Object.keys(pluginLabels).map(name=>'plugin-'+name),...pluginInputs])$(id).disabled=busy;
+ $('plugins-dialog').setAttribute('aria-busy',String(busy));pluginButtons();
+}
+function pluginTarget(){
+ const location=$('plugin-location').value;
+ if(location==='manual'){
+  const host=$('plugin-address').value.trim();
+  if(pluginTargets.get(location)?.host!==host)pluginTargets.set(location,{host});
+ }
+ return location==='local'?localPluginOptions:pluginTargets.get(location)||{host:$('plugin-address').value.trim()};
+}
+function pluginCaption(client,result){
+ if(!result)return pluginBadges[client];
+ if(result.plan?.operation==='manual'||result.hint||result.external)return '需要检查';
+ if((client==='codex'?result.codexEnabled:result.pluginEnabled)===false)return '未启用';
+ if(result.runtimeUpdateAvailable)return '待同步';
+ if(client==='codex'){
+  if(result.codexInstalled==null)return '状态未知';
+  if(result.codexNeedsLink)return '待同步';
+  return result.codexInstalled?'已安装':'未安装';
+ }
+ return result.pluginVerified?'自检通过':result.pluginInstalled?'已安装':'未安装';
+}
+function updatePluginBadges(){
+ for(const client of Object.keys(pluginLabels)){
+  const result=pluginReports.get($('plugin-location').value+':'+client);
+  $('plugin-badge-'+client).textContent=pluginCaption(client,result);
+ }
+}
+function renderPluginResult(result){
+ showEnvironment(result,'plugin-report',pluginClient);
+ $('plugin-details').hidden=false;
+ $('plugin-summary').textContent=[profileLabel(result.dshProfile),result.codexVersion||result.pluginVersion,translated(pluginCaption(pluginClient,result))].filter(Boolean).join(' · ');
+ $('plugin-details').open=!!result.hint||!!result.external||(pluginClient==='codex'&&result.codexInstalled==null);
+ const codex=pluginClient==='codex',enabled=codex?result.codexEnabled:result.pluginEnabled;
+ $('plugin-action-label').textContent=(codex?result.codexInstalled:result.pluginInstalled)?'更新插件':'一键安装';
+ $('plugin-help').hidden=!(result.hint||result.plan?.operation==='manual'||result.external||
+   (codex?result.codexInstalled==null:result.agyStatus==='unavailable'));
+ if(result.plan)$('plugin-plan').textContent=result.plan.reason;
+ if(result.hint)$('plugin-status').textContent=result.hint;
+ else if(result.plan?.operation==='keep')$('plugin-status').textContent='插件已是当前版本。';
+ else if(result.pluginVerified||result.codexVerified){
+  if(enabled===false)$('plugin-status').textContent='插件已更新，请在对应应用中启用。';
+  else if(pluginClient==='deepseek'){
+   const message=result.dshProfile==='acp'?'已验证两帧水分子的读取与测距。请重新连接 ACP，或在任务结束后重启 Papilot 等客户端。':
+    result.dshProfile==='desktop'?'已验证两帧水分子的读取与测距。请退出并重开 DeepSeek 桌面版，再用文件的绝对路径提问。':
+    '已验证两帧水分子的读取与测距。请重新启动对应的 DeepSeek 配置。';
+   $('plugin-status').textContent=message;
+  }
+  else if(pluginClient==='antigravity')$('plugin-status').textContent='重新打开工作区，在 Antigravity 侧栏选择 Atom Lens，或在对话中请求分析结构。';
+  else $('plugin-status').textContent='安装完成。打开新对话，试试“用 Atom Lens 打开当前目录的结构”。';
+ }
+}
+function showPluginOptions(client){
+ pluginClient=client;clearPluginReport();
+ const location=$('plugin-location').value,remote=location!=='local',codex=client==='codex',deepseek=client==='deepseek';
+ const item={...pluginTarget(),...pluginDrafts.get(location+':'+client)};
+ for(const key of Object.keys(pluginLabels))$('plugin-'+key).setAttribute('aria-pressed',String(key===client));
+ $('plugin-manual').hidden=location!=='manual';
+ $('plugin-remember-field').hidden=!remote||!!item.id;
+ $('plugin-codex-field').hidden=$('plugin-home-field').hidden=!codex;
+ $('plugin-agy-field').hidden=client!=='antigravity';
+ for(const id of ['plugin-deepseek-profile','plugin-dsh-field','plugin-dsh-home-field'])$(id).hidden=!deepseek;
+ $('plugin-python-field').hidden=!remote;
+ $('plugin-cli').value=item.codexPath||'';
+ $('plugin-home').value=item.codexHome||'';
+ $('plugin-agy').value=item.agyPath||'';
+ $('plugin-dsh').value=item.dshPath||'';
+ $('plugin-dsh-home').value=item.dshHome||'';
+ if(deepseek)showHarnessProfiles(item.dshProfile,pluginReports.get(location+':deepseek')||harnessProfiles.get(location));
+ $('plugin-python').value=item[pluginKeys[client]]||'';
+ $('plugin-python').placeholder=item.python&&item.python!=='python3'?item.python:translated('自动检测，或填写绝对路径');
+ const hints=remote?{
+  codex:'在所选服务器运行的 Codex 对话中打开和分析结构。',
+  antigravity:'安装到该 SSH 账户，供远程 Antigravity 工作区调用。',
+  deepseek:'选择服务器上 DeepSeek Harness 实际使用的配置。仅提供结构读取和分析工具。'
+ }:{
+  codex:'在本机 Codex 对话中打开三维视图、查看轨迹或分析结构。',
+  antigravity:'在本机 Antigravity 侧栏查看结构，或让智能体直接调用分析工具。',
+  deepseek:'桌面版选 Desktop，Papilot 等客户端选 ACP。两处都用时请分别安装。'
+ };
+ $('plugin-hint').textContent=hints[client];
+ const result=pluginReports.get(location+':'+client);
+ if(result)renderPluginResult(result);
+ updatePluginBadges();pluginButtons();
+}
+function listPluginTargets(saved,discovered){
+ pluginTargets=new Map();localPluginOptions=saved.localPlugins||{};
+ const options=[new Option(translated('本机'),'local')];
+ const add=(item,id)=>{
+  if([...pluginTargets.values()].some(existing=>sameServer(existing,item)))return;
+  pluginTargets.set(id,item);
+  const title=item.name&&item.name!==item.host?item.name+' · '+item.host:item.host;
+  options.push(dataOption('SSH · '+title+(item.port?' : '+item.port:''),id));
+ };
+ for(const item of saved.profiles)add(item,'saved:'+item.id);
+ for(const [index,item] of (discovered.codexHosts||[]).entries())add({...item,config:discovered.config},'codex:'+index);
+ for(const alias of discovered.hosts||[])add({host:alias,config:discovered.config},'ssh:'+alias);
+ const current=currentConnection()?.profile;
+ if(current?.host)add(current,'active');
+ options.push(new Option(translated('其他 SSH 地址…'),'manual'));
+ $('plugin-location').replaceChildren(...options);
+ $('plugin-location').value=current?[...pluginTargets].find(([,item])=>sameServer(item,current))?.[0]||'local':'local';
+}
+function pluginAssistant(open){
+ $('plugin-back').hidden=$('plugin-assist-view').hidden=!open;
+ $('plugin-options').hidden=$('plugin-footer').hidden=open;
+ $('plugin-details').hidden=open||!$('plugin-report').children.length;
+ $('plugins-title').textContent=open?'让智能体配置':'插件管理';
+ $('plugin-body').scrollTop=0;
+ if(!open)return;
+ const item=pluginTarget(),profile=$('plugin-profile').value;
+ $('plugin-destination-icon').src=$('plugin-'+pluginClient).querySelector('img')?.src||'';
+ $('plugin-destination-name').textContent=pluginLabels[pluginClient]+(pluginClient==='deepseek'?' · '+(profileLabel(profile)||translated('自动识别')):'');
+ $('plugin-destination-host').textContent=$('plugin-location').value==='local'?translated('本机'):
+  (/^ssh(\.exe)?\s/i.test(item.host)?'':'SSH · ')+item.host+(item.port?' : '+item.port:'');
+ $('plugin-copy-status').textContent='';$('plugin-use-codex').focus();
+}
+async function copyPluginPrompt(){
+ const english=StructureI18n.language==='en',remote=$('plugin-location').value!=='local';
+ const target=pluginLabels[pluginClient]+(pluginClient==='deepseek'&&$('plugin-profile').value?' ('+$('plugin-profile').value+')':'');
+ const ask=english?
+  'Help me set up the Atom Lens plugin for '+target+(remote?' on the SSH host that I confirm. Ask me for its alias first.':' on this computer.')+
+  ' Use the installed Atom Lens app or https://github.com/chemcode-tju/atom-lens and its plugin guide. Check Python 3.9+, the client and registration first. Preserve all unrelated plugins and running sessions. Ask before making changes. Verify with tools/list and examples/water.xyz. Never request passwords or keys.':
+  '请帮我在'+(remote?'我指定的 SSH 服务器上（先问我服务器别名）':'本机')+'为 '+target+' 配置 Atom Lens 插件。使用已安装的 Atom Lens 或 https://github.com/chemcode-tju/atom-lens 中的插件说明。先检查 Python 3.9+、客户端和已有注册，保留其他插件及正在运行的会话，改动前先确认。用 tools/list 和 examples/water.xyz 验证。不要索取密码或密钥。';
+ try{
+  if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(ask);
+  else{
+   const input=document.createElement('textarea');input.value=ask;input.readOnly=true;
+   $('plugin-assist-view').append(input);input.select();
+   try{if(!document.execCommand('copy'))throw Error();}finally{input.remove();}
+  }
+  $('plugin-copy-status').textContent='配置指令已复制，可粘贴到任意智能体对话中。';
+ }catch{$('plugin-copy-status').textContent=ask;}
+}
+window.atomLensShowPlugins=async()=>{
+ if(!state||$('plugins-dialog').open)return;
+ closeTools();$('plugin-address').value='';$('plugin-advanced').open=false;$('plugin-remember').checked=true;
+ pluginReports.clear();pluginDrafts.clear();harnessProfiles.clear();
+ clearPluginReport();pluginAssistant(false);$('plugins-dialog').showModal();setPluginBusy(true);
+ try{
+  const [saved,detected]=await Promise.all([api('profiles'),api('hosts',{}).catch(()=>({}))]);
+  listPluginTargets(saved,detected);showPluginOptions(pluginClient);
+ }catch(error){$('plugin-status').textContent=error.message;}
+ finally{setPluginBusy(false);}
+};
+function readPluginOptions(){
+ const options=pluginClient==='codex'?{codexPath:$('plugin-cli').value.trim(),codexHome:$('plugin-home').value.trim()}:
+   pluginClient==='antigravity'?{agyPath:$('plugin-agy').value.trim()}:
+   {dshPath:$('plugin-dsh').value.trim(),dshHome:$('plugin-dsh-home').value.trim(),dshProfile:$('plugin-profile').value};
+ if($('plugin-location').value!=='local')options[pluginKeys[pluginClient]]=$('plugin-python').value.trim();
+ return options;
+}
+async function pluginAction(install,assistant=''){
+ if(pluginBusy)return;
+ const location=$('plugin-location').value,local=location==='local';
+ const target=pluginTarget(),options=readPluginOptions();
+ if(!local&&!target.host)return;
+ const body={integration:pluginClient,install,location:local?'local':'ssh'};
+ if(local)body.options=options;
+ else{
+  body.profile={...target,...options};
+  if(!target.id&&install&&$('plugin-remember').checked)body.remember=true;
+ }
+ if(assistant)Object.assign(body,{assistant,confirmed:true,language:StructureI18n.language});
+ pluginAssistant(false);clearPluginReport();setPluginBusy(true);
+ $('plugin-status').textContent=assistant?'智能体正在检查配置，随后将按方案安装并验证…':install?'正在安装并验证插件…':'正在检查插件环境…';
+ const key=location+':'+pluginClient;pluginReports.delete(key);
+ try{
+  const result=await api('integration',body);
+  pluginDrafts.delete(key);
+  Object.assign(target,options);
+  if(result.saved){
+   const id='saved:'+result.saved.id,known=pluginTargets.has(id);
+   pluginTargets.set(id,{...result.saved,...options});
+   pluginTargets.delete(location);
+   forgetPluginLocation(location);
+   pluginDrafts.delete(id+':'+pluginClient);
+   const label='SSH · '+result.saved.name+(result.saved.port?' : '+result.saved.port:'');
+   if(location==='manual'){
+    if(!known)$('plugin-location').add(dataOption(label,id),$('plugin-location').selectedIndex);
+    $('plugin-address').value='';
+   }else if(known)$('plugin-location').selectedOptions[0].remove();
+   else $('plugin-location').selectedOptions[0].value=id;
+   $('plugin-location').value=id;
+  }
+  if(pluginClient==='deepseek'&&result.dshProfiles)
+   harnessProfiles.set($('plugin-location').value,{dshProfiles:result.dshProfiles});
+  pluginReports.set($('plugin-location').value+':'+pluginClient,result);
+  showPluginOptions(pluginClient);
+  if(result.chooseProfile)$('plugin-profile').scrollIntoView({block:'nearest'});
+  else if($('plugin-details').open)$('plugin-body').scrollTop=$('plugin-body').scrollHeight;
+ }catch(error){$('plugin-status').textContent=error.message;$('plugin-help').hidden=false;updatePluginBadges();}
+ finally{
+  setPluginBusy(false);
+  if(pluginReports.get(key)?.chooseProfile)$('plugin-profile').focus();
+ }
+}
+for(const id of pluginInputs)$(id).addEventListener('input',()=>{
+ if(id==='plugin-remember')return;
+ const place=$('plugin-location').value;
+ if(id==='plugin-address'){
+  forgetPluginLocation('manual');pluginTargets.delete('manual');showPluginOptions(pluginClient);return;
+ }
+ if(id==='plugin-dsh-home'){harnessProfiles.delete(place);showHarnessProfiles();}
+ const key=place+':'+pluginClient;
+ pluginDrafts.set(key,readPluginOptions());pluginReports.delete(key);
+ clearPluginReport();updatePluginBadges();pluginButtons();
+});
+for(const app of Object.keys(pluginLabels))$('plugin-'+app).onclick=()=>{if(app!==pluginClient)showPluginOptions(app);};
+$('plugin-location').onchange=()=>{$('plugin-remember').checked=true;showPluginOptions(pluginClient);};
+$('plugin-check').onclick=()=>pluginAction(false);
+$('plugin-install').onclick=()=>pluginAction(true);
+$('plugin-assist').onclick=()=>pluginAssistant(true);
+$('plugin-back').onclick=()=>{pluginAssistant(false);$('plugin-assist').focus();};
+$('plugin-use-codex').onclick=()=>pluginAction(true,'codex');
+$('plugin-use-agy').onclick=()=>pluginAction(true,'antigravity');
+$('plugin-copy').onclick=copyPluginPrompt;
+$('plugin-close').onclick=()=>$('plugins-dialog').close();
+$('plugins-dialog').addEventListener('cancel',event=>{
+ if(pluginBusy)event.preventDefault();
+ else if(!$('plugin-assist-view').hidden){event.preventDefault();$('plugin-back').onclick();}
+});
 function setServerBusy(busy){switching=busy;for(const id of serverControls)$(id).disabled=busy;updateServerActions();}
-function serverError(error){$('server-status').textContent=error.message;}
+function serverError(error){
+ $('server-status').textContent=error.message;$('server-help').hidden=false;
+ $('sftp-fallback').hidden=$('ssh-sftp').checked||!/Python|服务器后端|Permission denied:|Read-only file system|disk quota|no space left|sftp only|sftp connections only|非本应用|登录脚本/i.test(error.message);
+}
 $('server-list').onchange=()=>{
  if(switching)return;serverSelection=$('server-list').value;$('server-status').textContent='';
  if(serverSelection.startsWith('saved:')){selectedProfileId=serverSelection.slice(6);const item=savedProfiles.find(item=>item.id===selectedProfileId);if(!item)return;fillProfile(item);$('server-status').textContent=restoreErrors.get(item.id)||'';readHosts().catch(serverError);}
+ else if(serverSelection.startsWith('codex:')){
+  selectedProfileId=null;const item=codexHosts[Number(serverSelection.slice(6))];
+  if(item)fillProfile({...item,config:$('ssh-config').value});
+ }
  else if(serverSelection.startsWith('ssh:')){selectedProfileId=null;const host=serverSelection.slice(4);fillProfile({name:host,host,config:$('ssh-config').value});}
  renderServers();
 };
@@ -1858,7 +2407,22 @@ $('disconnect').onclick=async()=>{
   $('server-status').textContent=connection?'已断开 '+connection.host+'，配置仍保留。':'已取消自动重连';
  }catch(error){serverError(error);}finally{setServerBusy(false);}
 };
-for(const id of ['ssh-host','ssh-config','ssh-python'])$(id).addEventListener('input',updateServerActions);
+for(const id of Object.values(serverInputs))$(id).addEventListener('input',()=>{
+ clearServerReport();
+ if(id==='ssh-host'&&serverSelection){
+  selectedProfileId=null;serverSelection='';$('server-list').value='';
+  fillProfile({host:$('ssh-host').value,config:$('ssh-config').value});
+ }
+ if(id==='ssh-config'){++hostRequest;sshHosts=[];codexHosts=[];renderServers();}
+ updateServerActions();
+});
+$('ssh-host').addEventListener('keydown',event=>{
+ if(event.key==='Enter'&&!event.isComposing){event.preventDefault();serverAction('connect');}
+});
+$('server-list').addEventListener('dblclick',()=>{if(serverSelection)serverAction('connect');});
+$('server-list').addEventListener('keydown',event=>{
+ if(event.key==='Enter'&&serverSelection){event.preventDefault();serverAction('connect');}
+});
 $('server-new').onclick=newProfile;
 $('server-save').onclick=async()=>{if(switching)return;setServerBusy(true);try{const saved=await saveProfile();$('server-status').textContent='已保存 '+saved.name+'。';}catch(error){serverError(error);}finally{setServerBusy(false);}};
 $('server-remove').onclick=async()=>{if(switching||!selectedProfileId)return;setServerBusy(true);try{readProfiles(await api('profiles',{action:'remove',id:selectedProfileId}));restoreErrors.delete(selectedProfileId);newProfile();$('server-status').textContent='已从本机列表移除配置。';}catch(error){serverError(error);}finally{setServerBusy(false);}};
@@ -1866,35 +2430,33 @@ $('refresh-hosts').onclick=()=>readHosts().catch(serverError);
 window.atomLensShowServers=()=>{
  if(!state||$('server-dialog').open)return;
  if($('open-location').open)$('open-location').close();
- allowStartupFocus=false;$('server-dialog').showModal();loadServers().catch(serverError);
+ allowStartupFocus=false;$('server-dialog').showModal();$('ssh-host').focus();loadServers().catch(serverError);
 };
 $('server-close').onclick=()=>$('server-dialog').close();
 async function serverAction(action){
  if(switching)return;
  if(!profile().host){$('server-status').textContent='请选择或填写服务器';return;}
- setServerBusy(true);
- $('server-status').textContent=action==='install'?'正在更新后端并核对 Codex 插件…':'正在连接并检查…';
+ clearServerReport();setServerBusy(true);
+ $('server-status').textContent=action==='check'?'正在检测服务器环境…':'正在连接并准备查看器…';
  try{
-  const chosen=action==='check'?profile():await saveProfile();
+  const chosen=profile();
   if(action==='connect'){
-   state=await api('connect',{profile:chosen});restoreErrors.delete(chosen.id);reconnectIds.add(chosen.id);
-   const browsing=!!activeViewer()?.label||$('browser-dialog').open;
-   resetViewer(browsing);$('server-status').textContent='';$('server-dialog').close();
-   $('notice').textContent='';
-   if(browsing)openPicker(state.session);
+   state=await api('connect',{profile:chosen,remember:true});
+   const saved=state.profile;
+   selectedProfileId=saved.id;serverSelection='saved:'+saved.id;fillProfile(saved);
+   savedProfiles=[...savedProfiles.filter(item=>item.id!==saved.id),saved];
+   restoreErrors.delete(saved.id);reconnectIds.add(saved.id);
+   resetViewer(!!activeViewer()?.label);$('server-dialog').close();
+   $('notice').textContent='';openPicker(state.session);
   }else{
-   if(action==='install'){for(const item of state.connections){if(sameServer(chosen,item.profile))state=await api('disconnect',{session:item.session,updating:true});}resetViewer(true);}
-   const result=await api('bootstrap',{profile:chosen,install:action==='install',codex:chosen.codex});
-   readProfiles(await api('profiles'));renderServers();
-   const version=result.version ? result.version+(result.runtimeUpdateAvailable?' · 查看器后端可更新':'') : '未安装';
-   const installed=remotePluginStatus(result);
-   $('server-status').textContent=`${result.system} ${result.architecture} · Python ${result.pythonVersion}\n后端：${version}\nCodex：${installed}`;
+   const result=await api('bootstrap',{profile:chosen});
+   $('server-status').textContent='';showServerReport(result);
   }
- }catch(error){$('server-status').textContent=error.message;}
+ }catch(error){serverError(error);}
  finally{setServerBusy(false);}
 }
 $('server-dialog').addEventListener('cancel',event=>{if(switching)event.preventDefault();});
-$('check').onclick=()=>serverAction('check');$('deploy').onclick=()=>serverAction('install');$('connect').onclick=()=>serverAction('connect');
+$('check').onclick=()=>serverAction('check');$('connect').onclick=()=>serverAction('connect');
 function fileIcon(name){
  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
  const use=document.createElementNS(svg.namespaceURI,'use');
@@ -2021,6 +2583,8 @@ async function showBrowser(session){
  const generation=++directoryGeneration;
  // Paths, selections and in-flight reads belong to one SSH worker only.
  browserSession=session;selected.clear();directoryPage=null;browserEditing=false;
+ $('browser-folder').hidden=!!connectionFor(session).profile?.sftp;
+ $('sftp-note').hidden=!$('browser-folder').hidden;
  $('files').replaceChildren();$('browser-status').textContent='';
  const remembered=lastDirectories.get(session);
  $('directory').value=remembered||'~';setBrowserBusy(true);
@@ -2128,6 +2692,7 @@ async function restoreServers(){
 Promise.all([api('state'),nativeLanguage]).then(([initial])=>{
  state=initial;
  playerPinned=initial.preferences?.playerPinned===true;
+ automaticUpdates=initial.preferences?.automaticUpdates!==false;
  if(initial.preferences?.mode)chemistryTheme.save(initial.preferences);
  resetViewer();
  $('notice').textContent='';
@@ -2136,9 +2701,11 @@ Promise.all([api('state'),nativeLanguage]).then(([initial])=>{
   api('guide').then(({seen})=>{
    if(!seen&&allowStartupFocus&&!document.querySelector('dialog[open]'))window.atomLensGuide();
   }).catch(showError);
-  setTimeout(()=>checkUpdate({silent:true}),2500);
-  setInterval(()=>checkUpdate({silent:true}),6*3600*1000);
+  setTimeout(()=>automaticUpdates&&checkUpdate({silent:true}),2500);
+  setInterval(()=>automaticUpdates&&checkUpdate({silent:true}),6*3600*1000);
  }
  restoreServers().catch(error=>{if(allowStartupFocus)showError(error);});
 }).catch(showError);
-</script></body></html>
+</script>
+<!--about-->
+</body></html>

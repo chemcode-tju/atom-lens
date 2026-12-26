@@ -15,9 +15,7 @@ import io
 import json
 import os
 import queue
-import re
 import shlex
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,40 +28,10 @@ hidden_console = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 sys.path.insert(0, str(root / "plugin"))
 from snapshot import save_file
 from trajectory import is_trajectory_index
-from desktop_profiles import maximum_remote_connections, normalize_profile
-from remote_bootstrap import runtime_digest, runtime_files
-
-
-def ssh_command(profile: dict[str, Any]) -> list[str]:
-    host = str(profile.get("host", "")).strip()
-    if not re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_.@:-]*", host):
-        raise ValueError("请选择 SSH Host 别名或填写 user@host")
-    config = Path(profile.get("config") or "~/.ssh/config").expanduser()
-    if not config.is_absolute():
-        raise ValueError("SSH 配置文件须使用绝对路径")
-    if not config.is_file() and config != Path.home() / ".ssh/config":
-        raise ValueError("找不到所选 SSH 配置文件")
-    if sys.platform == "win32":
-        ssh = shutil.which("ssh.exe")
-        if not ssh:
-            fallback = Path(os.environ.get("SystemRoot") or r"C:\Windows") / "System32/OpenSSH/ssh.exe"
-            if fallback.is_file():
-                ssh = str(fallback)
-        if not ssh:
-            raise ValueError("未找到 Windows OpenSSH 客户端")
-        options = ["-F", str(config)] if config.is_file() else []
-    else:
-        ssh = "/usr/bin/ssh"
-        options = ["-F", str(config) if config.is_file() else "/dev/null"]
-    return [ssh, *options, "-o", "BatchMode=yes", "-o", "ConnectTimeout=12", "-o", "ServerAliveInterval=15",
-            "-o", "ServerAliveCountMax=2", "-o", "ClearAllForwardings=yes", "--", host]
-
-
-def remote_python(profile: dict[str, Any]) -> str:
-    value = str(profile.get("python") or "python3").strip()
-    if not value or value.startswith("-") or any(ord(char) < 32 for char in value):
-        raise ValueError("无效的 Python 路径")
-    return value
+from desktop_profiles import connection_key, endpoint_fields, maximum_remote_connections, normalize_profile, local_plugins, plugin_fields, plugin_python
+from remote_bootstrap import runtime_digest, runtime_files, standalone_digest
+from sftp_viewer import ReadOnlySFTP, SFTPViewer
+from ssh_transport import bootstrap_command, bootstrap_program, connection_error, ssh_command, ssh_environment
 
 
 def runtime_bundle(source: Path = root) -> bytes:
@@ -75,46 +43,82 @@ def runtime_bundle(source: Path = root) -> bytes:
     return output.getvalue()
 
 
+def release_info() -> dict[str, Any]:
+    release = root / "desktop-release.json"
+    if not release.is_file():
+        return {}
+    metadata = json.loads(release.read_text(encoding="utf-8"))
+    return {"version": metadata.get("version"), "build": metadata.get("build")}
+
+
+def installation_payload() -> dict[str, Any]:
+    payload = runtime_bundle()
+    return {"bundle": base64.b64encode(payload).decode("ascii"), "sha256": hashlib.sha256(payload).hexdigest(),
+            "release": release_info()}
+
+
 def bootstrap(profile: dict[str, Any], install: bool = False, codex: bool = False,
-              *, timeout: int = rpc_timeout_seconds, inspect_codex: bool = True,
-              managed_only: bool = False) -> dict[str, Any]:
-    request: dict[str, Any] = {"action": "install" if install else "check", "codex": codex,
-                               "inspectCodex": inspect_codex}
-    if install:
-        request.update(refresh=True, managedOnly=managed_only)
-        release = root / "desktop-release.json"
-        if release.is_file():
-            metadata = json.loads(release.read_text(encoding="utf-8"))
-            request["release"] = {"version": metadata.get("version"), "build": metadata.get("build")}
-        payload = runtime_bundle()
-        request.update(bundle=base64.b64encode(payload).decode("ascii"), sha256=hashlib.sha256(payload).hexdigest())
-    program = (root / "native/remote_bootstrap.py").read_text(encoding="utf-8")
-    command = shlex.join([remote_python(profile), "-X", "utf8", "-B", "-c", program])
+              *, timeout: int = rpc_timeout_seconds, inspect_codex: bool = False,
+              managed_only: bool = False, interactive: bool = False, integration: str = "",
+              local: bool = False) -> dict[str, Any]:
+    """Only a deliberate plugin action may inspect an assistant runtime or change its files."""
+    if codex or inspect_codex:
+        integration = "codex"
+    if (local or integration) and integration not in plugin_fields:
+        raise ValueError("未知的插件")
+    profile = local_plugins(profile) if local else normalize_profile(profile)
+    if profile.get("sftp") and not integration:
+        if install:
+            return {"skipped": True}
+        source = ReadOnlySFTP(profile, interactive=interactive, timeout=timeout)
+        source.close()
+        return {"sftp": True}
+    request: dict[str, Any] = {"action": "install" if install else "check", "viewerOnly": not integration,
+                               "integration": integration, "local": local,
+                               "codex": integration == "codex" and install and not managed_only}
+    for key in plugin_fields.get(integration, ()):
+        request[key] = profile.get(key, "")
+    if install and not local:
+        request.update(refresh=True, managedOnly=managed_only, **installation_payload())
+    line = json.dumps(request) + "\n"
+    if local:
+        command = [sys.executable, "-X", "utf8", "-B", str(root / "native/remote_bootstrap.py")]
+        environment = os.environ.copy()
+    else:
+        if integration:
+            profile["python"] = profile.get(plugin_python[integration]) or profile["python"]
+        command = [*ssh_command(profile, interactive=interactive), bootstrap_command(profile)]
+        line = bootstrap_program() + line
+        environment = ssh_environment(interactive)
     try:
-        result = subprocess.run([*ssh_command(profile), command], input=json.dumps(request),
-                                encoding="utf-8", errors="replace", capture_output=True, timeout=timeout,
-                                creationflags=hidden_console)
+        result = subprocess.run(command, input=line, env=environment, encoding="utf-8", errors="replace",
+                                capture_output=True, timeout=timeout, creationflags=hidden_console)
     except subprocess.TimeoutExpired as error:
-        raise RuntimeError("服务器连接超时") from error
+        raise RuntimeError("本机插件检查超时" if local else "服务器连接超时") from error
     if result.returncode:
-        if "ATOM_LENS_ERROR: " in result.stderr:
-            raise RuntimeError(result.stderr.rsplit("ATOM_LENS_ERROR: ", 1)[-1].strip()[-4000:])
-        message = result.stderr.strip()[-4000:] or "SSH 操作未完成"
-        raise RuntimeError(f"{message}\n请确认此主机已能通过 SSH 密钥或 SSH agent 登录；首次连接需先确认主机指纹。")
+        raise RuntimeError(connection_error(result.stderr) if not local else
+                           result.stderr.rsplit("ATOM_LENS_ERROR: ", 1)[-1].strip()[-4000:])
     try:
         state = json.loads(result.stdout.strip().splitlines()[-1])
-        if inspect_codex:
-            state["runtimeUpdateAvailable"] = bool(state["version"] and state.get("runtimeHash") != runtime_digest(root))
+        if "runtimeHash" in state:
+            state["runtimeUpdateAvailable"] = bool(state.get("version") and state["runtimeHash"] != runtime_digest(root))
+        if "standaloneHash" in state:
+            fingerprint = state.pop("standaloneHash")
+            state["runtimeUpdateAvailable"] = (not fingerprint or fingerprint != standalone_digest(root)
+                                               or state.get("launchNeedsUpdate") is True
+                                               or state.get("registered") is False)
         return state
     except (ValueError, IndexError) as error:
-        raise RuntimeError("服务器没有返回有效检查结果，请检查登录脚本是否改写了标准输出") from error
+        raise RuntimeError("未收到有效的检查结果，请检查环境设置") from error
 
 
 class RPCClient:
     """Keep one foreground request and one background index in flight per worker."""
 
-    def __init__(self, command: list[str]) -> None:
-        environment = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "PYTHONUTF8": "1"}
+    def __init__(self, command: list[str], *, ssh: bool = False, interactive: bool = False) -> None:
+        self.ssh = ssh
+        environment = ssh_environment(interactive) if ssh else dict(os.environ)
+        environment.update(PYTHONDONTWRITEBYTECODE="1", PYTHONUTF8="1")
         environment.pop("PYTHONHOME", None)
         environment.pop("PYTHONPATH", None)
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -127,14 +131,27 @@ class RPCClient:
         self.send_lock = threading.Lock()
         self.disconnected = threading.Event()
         self.sequence = 0
+        self.error_reader = threading.Thread(target=self.read_errors, daemon=True)
+        self.error_reader.start()
         threading.Thread(target=self.read_replies, daemon=True).start()
-        threading.Thread(target=self.read_errors, daemon=True).start()
+
+    def send_bootstrap(self) -> None:
+        """Supply only the loader first. Transfer the runtime after a digest mismatch."""
+        self.process.stdin.write(bootstrap_program())
+        self.process.stdin.flush()
 
     def read_replies(self) -> None:
         try:
+            waiting_for_ssh = self.ssh
             while line := self.process.stdout.readline(64 * 1048576):
                 if not line.endswith("\n"):
                     raise ValueError("后端返回的数据过大")
+                if waiting_for_ssh:
+                    # Ignore login banners until the bootstrap acknowledges this channel.
+                    if "ATOM_LENS_READY" not in line:
+                        continue
+                    waiting_for_ssh = False
+                    continue
                 response = json.loads(line)
                 with self.send_lock:
                     reply = self.replies.get(response.get("id"))
@@ -143,6 +160,8 @@ class RPCClient:
         except Exception as error:
             self.errors.append(str(error))
         finally:
+            if self.ssh and self.process.poll() is not None:
+                self.error_reader.join(timeout=0.3)
             with self.send_lock:
                 self.disconnected.set()
                 for reply in self.replies.values():
@@ -202,8 +221,42 @@ def local_worker_command() -> list[str]:
 
 
 def remote_worker_command(profile: dict[str, Any], python: str) -> list[str]:
-    program = "from pathlib import Path; import runpy; runpy.run_path(str(Path.home()/'.local/share/atom-lens/backend/native/desktop_worker.py'), run_name='__main__')"
+    program = "from pathlib import Path; import runpy; runpy.run_path(str(Path.home()/'.local/share/atom-lens/viewer/native/desktop_worker.py'), run_name='__main__')"
     return [*ssh_command(profile), shlex.join([python, "-X", "utf8", "-B", "-u", "-c", program])]
+
+
+def open_remote(profile: dict[str, Any], *, restore: bool) -> RPCClient | SFTPViewer:
+    """Reuse one login for the version check, optional deployment and all later requests."""
+    timeout = reconnect_timeout_seconds if restore else rpc_timeout_seconds
+    if profile.get("sftp"):
+        source = ReadOnlySFTP(profile, interactive=not restore, timeout=timeout)
+        worker = None
+        try:
+            worker = RPCClient(local_worker_command())
+            return SFTPViewer(source, worker)
+        except BaseException:
+            source.close()
+            if worker:
+                worker.close()
+            raise
+    command = [*ssh_command(profile, interactive=not restore), bootstrap_command(profile)]
+    client = RPCClient(command, ssh=True, interactive=not restore)
+    try:
+        client.send_bootstrap()
+        manifest = root / "plugin/.codex-plugin/plugin.json"
+        options = {"restore": restore, "version": json.loads(manifest.read_text(encoding="utf-8"))["version"],
+                   "release": release_info(), "runtimeHash": "" if restore else runtime_digest(root)}
+        response = client.call("atomlens/prepare", options, timeout=timeout)
+        if response.get("upload"):
+            if restore:
+                raise RuntimeError("请重新点击连接以配置服务器")
+            client.call("atomlens/install-viewer", installation_payload())
+        return client
+    except BaseException as error:
+        client.close()
+        if isinstance(error, (RuntimeError, OSError)) and client.errors:
+            raise RuntimeError(connection_error("\n".join(client.errors))) from error
+        raise
 
 
 class DesktopSessions:
@@ -218,11 +271,9 @@ class DesktopSessions:
     def client(self) -> RPCClient:
         return self.connections[self.identifier]["client"]
 
-    @staticmethod
-    def connection_key(profile: dict[str, Any]) -> tuple[str, str, str]:
-        return (profile.get("host", ""), profile.get("config", ""), profile.get("python", ""))
+    connection_key = staticmethod(connection_key)
 
-    def connection_slot(self, key: tuple[str, str, str]) -> str | None:
+    def connection_slot(self, key: tuple[str, ...]) -> str | None:
         if self.closed:
             raise ValueError("连接已关闭，请重新连接服务器")
         existing = next((identifier for identifier, item in self.connections.items() if item["key"] == key), None)
@@ -251,14 +302,7 @@ class DesktopSessions:
             reused = self.reuse(self.connection_slot(key), profile, not reconnect)
             if reused:
                 return reused
-        if remote:
-            result = bootstrap(profile, timeout=reconnect_timeout_seconds, inspect_codex=False) if reconnect else bootstrap(profile)
-            if not result["version"]:
-                raise ValueError("服务器尚未安装 Atom Lens 后端，请先点击“安装／更新”")
-            command = remote_worker_command(profile, result["python"])
-        else:
-            command = local_worker_command()
-        candidate: RPCClient | None = RPCClient(command)
+        candidate = open_remote(profile, restore=reconnect) if remote else RPCClient(local_worker_command())
         try:
             capabilities = candidate.call("initialize", timeout=reconnect_timeout_seconds if reconnect else rpc_timeout_seconds)
             with self.lock:
@@ -279,8 +323,6 @@ class DesktopSessions:
                     "remote": remote, "profile": dict(profile) if remote else None,
                     "concurrentIndex": capabilities.get("atomLensConcurrentIndex") is True,
                 }
-                if remote and type(result.get("codexInstalled")) is bool:
-                    self.connections[identifier]["codexInstalled"] = result["codexInstalled"]
                 candidate = None
                 return self.state(identifier)
         finally:
@@ -293,6 +335,15 @@ class DesktopSessions:
                      for item in self.connections.values()]
             active = next(item for item in items if item["session"] == (identifier or self.identifier))
             return {**active, "connections": items}
+
+    def remember(self, identifier: str, saved: dict[str, Any]) -> dict[str, Any]:
+        """Attach the saved ID only after the SSH handshake has succeeded."""
+        with self.lock:
+            item = self.connections.get(identifier)
+            if not item or item["key"] != connection_key(saved):
+                raise ValueError("连接已关闭，请重新连接服务器")
+            item["profile"] = dict(saved)
+            return self.state(identifier)
 
     def activate(self, identifier: str) -> dict[str, Any]:
         with self.lock:
@@ -341,8 +392,7 @@ class DesktopSessions:
         profile = normalize_profile(profile)
         with self.lock:
             identifiers = [key for key, item in self.connections.items() if item["remote"]
-                           and item["profile"]["host"] == profile["host"]
-                           and item["profile"]["config"] == profile["config"]]
+                           and all(item["profile"][field] == profile[field] for field in endpoint_fields)]
         for identifier in identifiers:
             self.disconnect(identifier)
 
@@ -383,7 +433,7 @@ class DesktopSessions:
         result = client.call(method, params)
         if method == "tools/call" and params.get("name") == "snapshot_context":
             result["structuredContent"]["desktopPicker"] = True
-            result["structuredContent"]["desktopLocal"] = not connection["remote"]
+            result["structuredContent"]["desktopLocal"] = not connection["remote"] or isinstance(client, SFTPViewer)
         return result
 
     def save_to_desktop(self, arguments: dict[str, Any], client: RPCClient) -> dict[str, Any]:

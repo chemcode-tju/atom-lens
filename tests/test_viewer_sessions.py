@@ -181,6 +181,42 @@ class DirectQueryTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "category"):
             self.query(analysis={"kind": "property", "field": "layer", "op": "max", "category": "upper"})
 
+    def test_cross_face_water_and_contacts_follow_periodic_option(self) -> None:
+        """Two covalent neighbors on a slab become one when images are disabled."""
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "edge.extxyz"
+            atoms = "O 0.2 0 0\nH 9.2 0 0\nH 0.2 1 0\n"
+            path.write_text('3\nLattice="10 0 0 1 9 0 0 0 25" pbc="T T F"\n' + atoms)
+            options = {"path": str(path), "selection": {"indices": [1]}}
+            for override, enabled in (({}, True), ({"periodic": True}, True), ({"periodic": False}, False)):
+                with self.subTest(override=override):
+                    ions = self.query(**options, analysis={"kind": "water", **override})
+                    self.assertEqual(ions["periodic"], enabled)
+                    self.assertEqual(ions["counts"]["minus"], int(not enabled))
+                    self.assertEqual(ions["ignored"], int(not enabled))
+                    contacts = self.query(**options, analysis={"kind": "contacts", "cutoff": 1.3, **override})
+                    self.assertEqual(contacts["periodic"], enabled)
+                    self.assertEqual(sorted(contacts["items"]), [1, 2, 3] if enabled else [1, 3])
+            for header in ("no lattice", 'Lattice="0 0 0 0 0 0 0 0 0"', 'Lattice="1 0 0 0 1 0 0 0 1" pbc="F F F"'):
+                path.write_text(f"3\n{header}\n" + atoms)
+                for kind in ("contacts", "water"):
+                    with self.subTest(header=header, kind=kind):
+                        with self.assertRaisesRegex(ValueError, "periodic"):
+                            self.query(**options, analysis={"kind": kind, "periodic": True})
+                        self.assertFalse(self.query(**options, analysis={"kind": kind})["periodic"])
+
+    def test_frame_properties_do_not_silently_ignore_atom_reductions(self) -> None:
+        spec = {"kind": "property", "field": "@frame/energy", "last": 2}
+        result = self.query(analysis=spec)
+        self.assertEqual(result["values"][0], self.query(fields=["@frame/energy"], limit=1)["atoms"][0]["values"][0])
+        for extra in ({"op": "count"}, {"filter": {"field": "charge", "min": 0}}, {"scope": "heavy"}):
+            with self.assertRaisesRegex(ValueError, "per-frame"):
+                self.query(analysis={**spec, **extra})
+        with self.assertRaisesRegex(ValueError, "per-frame"):
+            self.query(selection={"indices": [1]}, analysis=spec)
+        with self.assertRaisesRegex(ValueError, "selection.filter"):
+            self.query(analysis={"kind": "rdf", "filter": {"field": "charge", "min": 0}})
+
     def test_pagination_and_units(self) -> None:
         with self.assertRaisesRegex(ValueError, "explicit selection"):
             self.query(analysis={"kind": "property", "field": "energy", "scope": "selected"})
@@ -239,12 +275,79 @@ class DirectQueryTests(unittest.TestCase):
         initial = self.query(analysis={"kind": "neighbors"})
         self.assertEqual(initial["framesIndexed"], 1)
         self.assertFalse(initial["indexComplete"])
+        self.assertIsNone(initial["totalFrames"])
         short = self.query(analysis={"kind": "property", "field": "charge", "last": 4})
         self.assertEqual(short["framesIndexed"], 4)
         self.assertEqual(short["frames"], [1, 2, 3, 4])
         ref = self.query(analysis={"kind": "alignment", "reference": 9})
         self.assertEqual(ref["framesIndexed"], 9)
         self.assertGreater(ref["rmsd"], 0)
+
+    def test_inspection_distinguishes_preview_count_from_exact_total(self) -> None:
+        preview = self.query(limit=1)
+        self.assertEqual(preview["totalFrames"], 41)
+        self.assertEqual(len(preview["atoms"]), 1)
+        self.assertNotIn("indexHint", preview)
+        bounded = self.query(indexAll=False, frame=2)
+        self.assertEqual(bounded["framesIndexed"], 2)
+        self.assertIsNone(bounded["totalFrames"])
+        self.assertIn("indexAll", bounded["indexHint"])
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sample.xyz"
+            first = b"1\n\nHe 0 0 0\n"
+            path.write_bytes(first + b"1\n" + b"x" * 524288 + b"\nHe 0 0 1\n")
+            self.assertIsNone(self.query(path=str(path))["totalFrames"])
+            self.assertEqual(self.query(path=str(path), indexAll=True)["totalFrames"], 2)
+            path.write_bytes(first * 5000)
+            self.assertIsNone(self.query(path=str(path))["totalFrames"])
+            self.assertEqual(self.query(path=str(path), indexAll=True)["totalFrames"], 5000)
+            path.write_bytes(first + b"bad header\n")
+            self.assertIsNone(self.query(path=str(path))["totalFrames"])
+            with self.assertRaises(ValueError):
+                self.query(path=str(path), indexAll=True)
+            path.write_bytes(first + b"1\n\nHe 0 0\n")
+            last = self.query(path=str(path))
+            self.assertEqual(last["totalFrames"], 1)
+            self.assertIn("indexWarning", last)
+
+    def test_distance_pair_is_one_unambiguous_selection_in_both_hosts(self) -> None:
+        spec = {"kind": "geometry", "pairs": [[1, 2]], "first": 1, "last": 41, "step": 10}
+        actual = self.query(analysis=spec)
+        self.assertEqual(actual["frames"], [1, 11, 21, 31, 41])
+        self.assertAlmostEqual(actual["values"][2], 2.6045680798)
+        canonical = {k: v for k, v in spec.items() if k != "pairs"}
+        self.assertEqual(actual, self.query(analysis=canonical, selection={"indices": [1, 2]}))
+        session = self.bridge.create()["session"]
+        source = {"session": session, "analysis": spec}
+        self.bridge.call("analyze_structure", source)
+        update = self.bridge.call("structure_session_sync", {"session": session, "client": "pair.test",
+                                                            "state": {"ready": True}})["structuredContent"]
+        queued = update["command"]["args"]
+        self.assertEqual(queued["selection"], {"indices": [1, 2]})
+        self.assertEqual(queued["analysis"], canonical)
+        self.assertEqual(spec["pairs"], [[1, 2]])
+        self.assertNotIn("selection", source)
+        for pairs in [[], [[1, 1]], [[1, 2], [2, 3]], [[0, 1]], [[1, 2, 3]]]:
+            with self.subTest(pairs=pairs), self.assertRaises(ValueError):
+                self.query(analysis={"kind": "geometry", "pairs": pairs})
+        with self.assertRaisesRegex(ValueError, "never both"):
+            self.query(analysis=spec, selection={"indices": [1, 3]})
+        with self.assertRaisesRegex(ValueError, "alignment"):
+            self.query(analysis={"kind": "neighbors", "pairs": [[1, 2]]})
+
+    def test_geometry_anchor_and_single_frame_range(self) -> None:
+        args = {"path": str(root / "examples/water.xyz"), "selection": {"indices": [2, 1, 3]}}
+        both = self.query(**args, frame=2, analysis={"kind": "geometry"})
+        self.assertEqual(both["frames"], [1, 2])
+        self.assertEqual(both["unit"], "°")
+        self.assertAlmostEqual(both["values"][0], 112.76989034759)
+        single = self.query(**args, analysis={"kind": "geometry", "first": 2, "last": 2})
+        self.assertEqual(single["frames"], [2])
+        self.assertAlmostEqual(single["values"][0], 112.61986494804)
+        with self.assertRaisesRegex(ValueError, "one frame"):
+            self.query(analysis={"kind": "neighbors", "last": 3})
+        with self.assertRaisesRegex(ValueError, "cannot exceed"):
+            self.query(**args, analysis={"kind": "geometry", "first": 4, "last": 1})
 
     def test_batched_lammps_and_cp2k_keep_native_columns(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

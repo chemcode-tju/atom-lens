@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 # Configuration
-release_version = "0.0.5"
+release_version = "0.0.6"
 preview_revision = None
 
 import re

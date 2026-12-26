@@ -7,17 +7,22 @@ max_request_bytes = 48 * 1048576
 
 from pathlib import Path, PurePosixPath
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import base64
 import json
 import secrets
 import sys
 import threading
+import time
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from connection import host_aliases
+from ssh_profiles import codex_hosts, default_config, local_path
 from desktop_backend import DesktopSessions, bootstrap, root
-from desktop_profiles import ProfileStore, ViewerPreferences, normalize_profile
+from desktop_profiles import ProfileStore, ViewerPreferences, connection_key, normalize_profile, local_plugins, plugin_fields
 from desktop_updates import DesktopUpdates
+from diagnostics import DiagnosticLog, report_prompt
+from agent_setup import choose_plan, local_agent, setup_facts
 from update_sync import UpdateSync
 from remote_bootstrap import codex_plugin_installed, find_codex, plugin_needs_link
 sys.path.insert(0, str(root / "plugin"))
@@ -34,6 +39,7 @@ class DesktopHost(ThreadingHTTPServer):
         self.profiles = ProfileStore(profiles_path)
         self.preferences = ViewerPreferences(self.profiles.path.with_name("viewer.json"))
         self.updates = DesktopUpdates(root / "desktop-release.json")
+        self.diagnostics = DiagnosticLog(self.updates.metadata, plugin_version)
         self.sync = UpdateSync(root, self.profiles, self.sessions)
         self.startup_lock = threading.Lock()
         self.started = False
@@ -44,7 +50,11 @@ class DesktopHost(ThreadingHTTPServer):
         icons = (root / "plugin/web/ui-icons.svg").read_bytes()
         self.shell = ((root / "native/desktop.html").read_bytes()
                       .replace(b"<!--desktop-icons-->", icons)
+                      .replace(b"<!--about-->", (root / "native/about.html").read_bytes())
                       .replace(b"__ATOM_LENS_VERSION__", plugin_version.encode()))
+        for client in plugin_fields:
+            icon = (root / f"native/brands/{client}.svg").read_bytes()
+            self.shell = self.shell.replace(f"brand:{client}".encode(), b"data:image/svg+xml;base64," + base64.b64encode(icon))
         super().__init__(("127.0.0.1", port), DesktopHandler)
         self.origin = f"http://127.0.0.1:{self.server_port}"
         self.shared = SharedTabs(self.server_port, profiles_path.parent / "mcp-tabs" if profiles_path else None)
@@ -70,6 +80,53 @@ class DesktopHost(ThreadingHTTPServer):
         reader.start()
         reader.join(timeout=0.25)
         return {} if reader.is_alive() else values
+
+    def integration(self, request: dict) -> dict:
+        """Install or check exactly one assistant without switching or closing the viewer."""
+        name = request.get("integration")
+        if name not in plugin_fields or request.get("location") not in ("local", "ssh"):
+            raise ValueError("请选择插件和安装位置")
+        local = request["location"] == "local"
+        if local:
+            self.sync.wait_for({"id": "local"})
+            profile = None
+            options = local_plugins(request.get("options", {}))
+        else:
+            raw = request["profile"]
+            self.sync.wait_for(raw)
+            options = normalize_profile(raw)
+            profile = {**options, "id": raw.get("id")}
+        install = request.get("install") is True
+        assistant = request.get("assistant")
+        plan = None
+        if assistant is not None:
+            if not install or request.get("confirmed") is not True:
+                raise ValueError("请确认使用本机智能体配置插件")
+            controller = local_agent(assistant, self.profiles.read().get("localPlugins", {}))
+            check = bootstrap(options, integration=name, local=local, interactive=not local)
+            if check.get("chooseProfile"):
+                return check
+            facts = setup_facts(name, not local, check, plugin_version)
+            plan = choose_plan(assistant, controller, facts, request.get("language") == "en")
+            if plan["operation"] == "manual":
+                return {**check, "plan": plan}
+        if plan and plan["operation"] == "keep":
+            result = check
+        else:
+            result = bootstrap(options, install=install, integration=name, local=local, interactive=not local)
+        if plan:
+            result["plan"] = plan
+        if name == "deepseek" and result.get("dshStatus") == "incomplete":
+            return result
+        if profile and install and not profile["id"] and request.get("remember") is True:
+            existing = next((item for item in self.profiles.list()
+                             if connection_key(item) == connection_key(profile)), None)
+            profile = existing or self.profiles.save(profile)
+            result["saved"] = profile
+        self.profiles.remember_plugin(profile, name, options)
+        if profile and name == "codex":
+            self.profiles.record(profile, result.get("codexManaged") if result.get("codexInstalled") is not None else None)
+        return result
 
     def restore(self, identifier: str) -> dict:
         profile = next((item for item in self.profiles.reconnect_profiles() if item["id"] == identifier), None)
@@ -158,6 +215,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
         route = self.route()
         if route == "":
             self.reply(self.server.shell, "text/html; charset=utf-8")
+        elif route == "app-icon.png":
+            self.reply((root / "design/app-icon.png").read_bytes(), "image/png")
         elif route == "widget":
             self.reply(self.server.widget, "text/html; charset=utf-8")
         elif route == "i18n.js":
@@ -193,6 +252,8 @@ class DesktopHandler(BaseHTTPRequestHandler):
         if route is None or self.headers.get("X-Atom-Lens") != "desktop" or not self.headers.get("Content-Type", "").startswith("application/json"):
             self.json_reply({"error": "Unauthorized"}, 403)
             return
+        started = time.monotonic()
+        request = {}
         try:
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 < length <= max_request_bytes:
@@ -201,6 +262,24 @@ class DesktopHandler(BaseHTTPRequestHandler):
             sessions = self.server.sessions
             if route == "state":
                 result = {**sessions.state(), "preferences": self.server.viewer_preferences()}
+            elif route == "diagnostics":
+                result = self.server.diagnostics.snapshot()
+                result["prompt"] = report_prompt(result["report"], request.get("language") == "en")
+            elif route == "project-link":
+                self.server.diagnostics.open_project(request["page"], request.get("token", ""))
+                result = {}
+            elif route == "diagnose-with-codex":
+                if request.get("confirmed") is not True:
+                    raise ValueError("请先确认将诊断报告发送给本机 Codex")
+                try:
+                    options = self.server.profiles.read().get("localPlugins", {})
+                except (OSError, ValueError):
+                    options = {}
+                response = self.server.diagnostics.analyze(request["token"], request.get("language") == "en",
+                                                          options.get("codexPath", ""))
+                result = {"response": response}
+            elif route == "automatic-updates":
+                result = self.server.preferences.update(automaticUpdates=request["enabled"])
             elif route == "share-tab":
                 result = self.server.shared.share()
             elif route == "unshare-tab":
@@ -266,21 +345,33 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 elif action != "list":
                     raise ValueError("未知服务器列表操作")
                 saved = self.server.profiles.read()
-                result.update(profiles=saved["profiles"], reconnectIds=saved["reconnectProfiles"])
+                result.update(profiles=saved["profiles"], reconnectIds=saved["reconnectProfiles"],
+                              localPlugins=saved.get("localPlugins", {}))
             elif route == "hosts":
-                path = Path(request.get("config") or "~/.ssh/config").expanduser()
-                result = {"hosts": host_aliases(path) if path.is_file() else [], "config": str(path)}
+                path = Path(local_path(request.get("config") or default_config))
+                aliases = host_aliases(path) if path.is_file() else []
+                result = {"hosts": aliases, "codexHosts": codex_hosts(path, aliases), "config": str(path)}
             elif route == "bootstrap":
                 self.server.sync.wait_for(request["profile"])
-                if request.get("install", False):
-                    sessions.prepare_update(request["profile"])
-                result = bootstrap(request["profile"], request.get("install", False), request.get("codex", False))
-                self.server.profiles.record({**normalize_profile(request["profile"]), "id": request["profile"].get("id")},
-                                            result.get("codexInstalled"), backend_installed=bool(result.get("version")))
+                result = bootstrap(request["profile"], interactive=True)
+            elif route == "integration":
+                result = self.server.integration(request)
             elif route == "connect":
-                self.server.sync.wait_for(request.get("profile", {}))
-                result = sessions.connect(request.get("profile", {}))
+                profile = request.get("profile", {})
+                if request.get("remember") is True:
+                    normalized = normalize_profile(profile)
+                    if not profile.get("id"):
+                        existing = next((item for item in self.server.profiles.list()
+                                         if connection_key(item) == connection_key(normalized)), None)
+                        if existing:
+                            profile = {**profile, "id": existing["id"],
+                                       "name": profile.get("name") or existing["name"]}
+                self.server.sync.wait_for(profile)
+                result = sessions.connect(profile)
                 if result["remote"]:
+                    if request.get("remember") is True:
+                        saved = self.server.profiles.save(profile)
+                        result = sessions.remember(result["session"], saved)
                     self.server.profiles.record(result["profile"], result.get("codexInstalled"), connected=True)
             elif route == "activate":
                 result = sessions.activate(request["session"])
@@ -305,8 +396,10 @@ class DesktopHandler(BaseHTTPRequestHandler):
             else:
                 self.json_reply({"error": "Not found"}, 404)
                 return
+            self.server.diagnostics.record(route, request, started, result)
             self.json_reply(result)
         except Exception as error:
+            self.server.diagnostics.record(route, request, started, error=error)
             self.json_reply({"error": str(error)}, 400)
 
 

@@ -1,9 +1,13 @@
 """Progressive structure reads from the file selected by the native host."""
 
+from __future__ import annotations
+
+from itertools import repeat
 from pathlib import Path
 from typing import Any, BinaryIO
 import hashlib
 import os
+import re
 import stat
 from ase_trajectory import read_batch
 from vasp_trajectory import read_vasp_batch
@@ -35,11 +39,91 @@ def read_line(stream: BinaryIO, remaining: int) -> bytes:
     return line
 
 
+_attributes = re.compile(rb"""(?:^|[^\w.-])([A-Za-z_][\w.-]*)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\{[^}]*\}|\[[^\]]*\]|\S+)""")
+_tokens = re.compile(rb""""(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\S+""")
+_partial_number = re.compile(rb"[+-]|[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eEdD][+-]?")
+
+
+def unfinished_number(value: bytes) -> bool:
+    """Detect a writer stopped after the sign or inside an exponent."""
+    return value.endswith((b"+", b"-", b"e", b"E", b"d", b"D")) and _partial_number.fullmatch(value) is not None
+
+
+def incomplete_row(stream: BinaryIO, error: str) -> None:
+    """Retain a partial last frame, but surface a broken row before other data."""
+    for _ in range(128):
+        extra = stream.read(65536)
+        if not extra:
+            raise IncompleteFrame("轨迹末尾存在不完整帧")
+        if extra.strip():
+            raise ValueError(error)
+    raise ValueError(error)
+
+
+def xyz_shape(header: bytes) -> tuple[int, bool]:
+    """Read only the row width and final column type. The renderer validates the full schema."""
+    if b"roperties" in header:
+        for attribute in _attributes.finditer(header):
+            if attribute[1] not in (b"Properties", b"properties"):
+                continue
+            value = attribute[2]
+            fields = (value[1:-1] if value[:1] in b"\"'[{" else value).split(b":")
+            widths = fields[2::3]
+            if not widths or len(fields) % 3 or any(not w.isdigit() or len(w) > 8 or not int(w) for w in widths):
+                break
+            return sum(map(int, widths)), fields[-2].upper() in (b"R", b"I")
+    return 4, True
+
+
+def short_xyz_row(row: bytes, width: int, numeric_end: bool, final: bool) -> bool:
+    """A quoted site name is one column. An unfinished exponent is not a numeric value."""
+    if 34 in row or 39 in row:  # double or single quote
+        tokens = _tokens.findall(row)
+    else:
+        tokens = row.split(None, width)
+    return len(tokens) < width or (final and numeric_end and len(tokens) == width and unfinished_number(tokens[-1]))
+
+
+def first_short_row(atoms: list[bytes], header: bytes, quoted: bool) -> int | None:
+    """Return the first incomplete atom row, keeping the common bulk scan in C."""
+    width, numeric_end = xyz_shape(header)
+    if not quoted:
+        columns = map(bytes.split, atoms, repeat(None), repeat(width - 1))
+        if min(map(len, columns)) >= width:
+            if numeric_end and short_xyz_row(atoms[-1], width, True, True):
+                return len(atoms) - 1
+            return None
+    for index, row in enumerate(atoms):
+        if short_xyz_row(row, width, numeric_end, index == len(atoms) - 1):
+            return index
+    return None
+
+
+def xyz_window(stream: BinaryIO, remaining: int | None, limit: int) -> bytes:
+    """Size a bounded index read from one complete frame, without guessing its layout."""
+    maximum = min(8 * 1048576, remaining) if remaining is not None else 8 * 1048576
+    if maximum <= 65536 or (limit == 4096 and maximum <= 524288):
+        return stream.read(maximum)
+    prefix = stream.read(65536)
+    # Include blank separators in the estimate. If the first frame itself is
+    # large or its header is malformed, let the normal 8 MiB reader handle it.
+    content = prefix.lstrip()
+    count = content.partition(b"\n")[0].strip()
+    if count.isdigit() and len(count) <= 7 and 1 <= int(count) <= 1000000:
+        lines = int(count) + 2
+        parts = content.split(b"\n", lines)
+        if len(parts) == lines + 1:
+            size = len(prefix) - len(parts[-1])
+            maximum = min(maximum, max(len(prefix), size * limit * 5 // 4))
+    if maximum <= len(prefix):
+        return prefix
+    return prefix + stream.read(maximum - len(prefix))
+
+
 def xyz_index(stream: BinaryIO, offset: int, end: int | None, limit: int, frozen: bool = False) -> dict[str, Any]:
     """Count complete XYZ records within a bounded block, preserving byte offsets."""
     stream.seek(offset)
-    window = 8 * 1048576
-    data = stream.read(window if end is None else min(window, end - offset))
+    data = xyz_window(stream, None if end is None else end - offset, limit)
     eof = not stream.peek(1) if end is None else offset + len(data) == end
     if end is None and eof:
         end = offset + len(data)
@@ -48,8 +132,7 @@ def xyz_index(stream: BinaryIO, offset: int, end: int | None, limit: int, frozen
     # or the empty sentinel produced by a trailing newline.
     if not eof or not rows[-1]:
         rows.pop()
-    if frozen and eof and rows and not data.endswith(b"\n") and len(rows[-1].split()) < 4:
-        rows.pop()
+    incomplete = False
     cursor = offset
     i = 0
     offsets = []
@@ -64,6 +147,10 @@ def xyz_index(stream: BinaryIO, offset: int, end: int | None, limit: int, frozen
             break
         count = rows[i].strip()
         if not count.isdigit() or not 1 <= int(count) <= 1000000:
+            if frozen and eof and i == len(rows) - 1 and not data.endswith(b"\n"):
+                incomplete = True
+                cursor = end
+                break
             if offsets:
                 cursor = start
                 break
@@ -71,6 +158,7 @@ def xyz_index(stream: BinaryIO, offset: int, end: int | None, limit: int, frozen
         next_frame = i + int(count) + 2
         if next_frame > len(rows):
             if frozen and eof:
+                incomplete = True
                 cursor = end
                 break
             if offsets:
@@ -80,13 +168,26 @@ def xyz_index(stream: BinaryIO, offset: int, end: int | None, limit: int, frozen
                 raise ValueError("单帧超过 8 MiB 分段预览上限。")
             raise ValueError("轨迹末尾存在不完整帧。")
         atoms = rows[i + 2:next_frame]
-        if b"" in atoms or any(map(bytes.isspace, atoms)):
+        header_bytes = len(rows[i]) + len(rows[i + 1]) + 2
+        frame_bytes = header_bytes + sum(map(len, atoms)) + len(atoms)
+        if frozen:
+            left = cursor - offset + header_bytes
+            right = cursor - offset + frame_bytes
+            quoted = data.find(b'"', left, right) >= 0 or data.find(b"'", left, right) >= 0
+            bad = first_short_row(atoms, rows[i + 1], quoted)
+            if bad is not None:
+                if eof and not any(row.strip() for row in rows[i + 3 + bad:]):
+                    incomplete = True
+                    cursor = end
+                    break
+                raise ValueError("XYZ 原子属性或坐标列不完整")
+        elif b"" in atoms or any(map(bytes.isspace, atoms)):
             if offsets:
                 cursor = start
                 break
             raise ValueError("轨迹末尾存在不完整帧。")
         offsets.append(start)
-        cursor += sum(map(len, rows[i:next_frame])) + next_frame - i
+        cursor += frame_bytes
         i = next_frame
     if frozen and eof and i >= len(rows):
         cursor = end
@@ -95,7 +196,7 @@ def xyz_index(stream: BinaryIO, offset: int, end: int | None, limit: int, frozen
     if not offsets and not eof:
         raise ValueError("单帧超过 8 MiB 分段预览上限。")
     return {"supported": True, "text": "", "frameCount": len(offsets), "offsets": offsets,
-            "nextOffset": cursor, "totalBytes": end, "eof": cursor == end}
+            "nextOffset": cursor, "totalBytes": end, "eof": cursor == end, "incompleteTail": incomplete and cursor == end}
 
 
 def read_frames(params: dict[str, Any]) -> dict[str, Any]:
@@ -247,14 +348,17 @@ def frozen_xyz(stream: BinaryIO, offset: int, limit: int, index_only: bool, end:
                 break
             raise ValueError(f"字节 {start} 处不是有效的原子数。")
         try:
-            for atom in range(int(line) + 1):
+            count = int(line)
+            for atom in range(count + 1):
                 row = read_line(stream, 8388608 - size)
                 if compressed is not None and compressed.unfinished and not row.endswith(b"\n"):
                     raise IncompleteFrame("轨迹末尾存在不完整帧")
-                if not row or (atom > 0 and len(row.split()) < 4):
-                    if at_end():
-                        raise IncompleteFrame("轨迹末尾存在不完整帧")
-                    raise ValueError("XYZ 原子坐标列不完整")
+                if not row:
+                    raise IncompleteFrame("轨迹末尾存在不完整帧")
+                if atom == 0:
+                    width, numeric_end = xyz_shape(row)
+                elif short_xyz_row(row, width, numeric_end, atom == count):
+                    incomplete_row(stream, "XYZ 原子属性或坐标列不完整")
                 if not index_only:
                     rows.append(row)
                 size += len(row)

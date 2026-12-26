@@ -1,10 +1,38 @@
-# 用 Codex 操作 Atom Lens
+# 用 Codex、Antigravity 和 DeepSeek Harness 操作 Atom Lens
 
 [属性和轨迹指南](property-analysis.md) · [安装与依赖](installation.md) · [MCP 工具定义](../plugin/viewer_schema.py)
 
-插件、桌面应用和无界面查询共用解析、属性、拟合和时间序列代码。以下命令适用于 Atom Lens v0.0.4 和插件 0.13.6。在 Mac 版的“检查更新 → 插件与后端”查看同步结果。若旧会话提示需要重连，请重新连接 Atom Lens 或新开对话。
+插件、桌面应用和无界面查询共用解析、属性、拟合和时间序列代码。从桌面版 v0.0.6 起，可在「设置 → 插件管理」中分别配置本机和服务器上的智能体。
 
-从源码安装时，在仓库根目录运行 `python3 install.py` 可安装这份源码中的插件。安装会更新当前账户的 Codex 插件配置。只使用桌面分析时，直接打开应用即可。如果使用已经安装到「应用程序」的同版 Mac 包，优先从应用内安装，后续更新可共用运行时。
+## 选择智能体和位置
+
+打开 **设置 → 插件管理**，选本机或 SSH 账户，再选要接入的应用。只查看服务器文件时，直接打开 **服务器** 即可。使用 SSH 工作区时，以运行 MCP 进程的主机为准，传入那台主机可读的路径。
+
+| 应用 | 入口 | 可用范围 |
+| --- | --- | --- |
+| Codex | **一键安装** 后重新打开聊天 | 交互查看、数值查询与本机标签页共享 |
+| Antigravity | 重开工作区，在侧栏打开 Atom Lens，或请智能体调用工具 | 支持交互式 MCP Apps 的宿主可以显示查看器。可通过文件授权打开结构，也能直接分析路径 |
+| DeepSeek Harness | 选择实际运行的配置，安装后重新打开对应会话 | 只读的 `inspect_structure`、`analyze_structure`。输入绝对路径，不提供侧栏、共享标签或导出操作 |
+
+打开 **让智能体配置…** 可以请本机 Codex 或 Antigravity CLI 判断安装方案。该操作使用模型额度。智能体收到目标类型、运行环境和版本等摘要，安装与验证仍由 Atom Lens 执行。无法调用 CLI 时可复制配置指令，粘贴到已登录的对话。
+
+### DeepSeek Harness
+
+先运行一次要使用的 Harness 配置。桌面应用通常选 **Desktop**，使用 ACP 的编辑器选 **ACP**。Web、Headless 及自定义配置（如 TUI）彼此独立。点击 **检查插件** 可发现已有的命名配置。自动识别在本机优先选择 Desktop，在服务器上发现多份配置时会请你选择。若应用使用自定义目录，请填写对应的 `DSH_HOME` 和 `dsh` 路径。
+
+同时使用 DeepSeek 桌面版和 Papilot 时，分别安装 **Desktop** 与 **ACP**。安装后退出并重开桌面版。已有 ACP 进程可能仍在使用旧工具列表，请在任务完成后重新连接 ACP 或重启 Papilot。在 Papilot 中使用桌面账号时，选择 **DeepSeek Account** 下的模型。如果所选模型要求 API Key，请先确认选对了服务商。
+
+安装自检会在本机或选定的服务器上用 [water.xyz](../examples/water.xyz) 验证读取和测距，无需登录模型。实际对话另需可用的模型。试着问“用 Atom Lens 读取 `/work/run/water.xyz`，列出元素和帧数，再给出每帧 1、2 号原子的距离”。请替换为实际路径。样例包含 3 个原子、2 帧，距离约为 0.911 和 0.937 Å。
+
+### Antigravity
+
+使用 **一键安装**，或运行 `python3 packaging/build_antigravity.py` 构建独立包。将 `dist/antigravity/Atom-Lens-Antigravity.zip` 解压到单独的 `atom-lens` 目录，在上级目录运行 `agy plugin install ./atom-lens`。独立包使用 PATH 中的 `python3`，需要 Python 3.9+。建议只选一种安装方式，避免注册冲突。
+
+在侧栏选择 [property-wave.extxyz](../examples/property-wave.extxyz)，检查能否播放到第 41 帧。也可给智能体绝对路径，要求分析属性或几何。直接数值分析还需要可用的 Node.js 18.13+。
+
+## Codex 与交互工具
+
+从源码安装 Codex 插件时，在仓库根目录运行 `python3 install.py` 可安装这份源码中的插件。安装会更新当前账户的 Codex 插件配置。只使用桌面分析时，直接打开应用即可。如果使用已经安装到「应用程序」的同版 Mac 包，优先从应用内安装，后续更新可共用运行时。
 
 ## 先选入口
 
@@ -12,7 +40,7 @@
 
 | 场景 | 操作 |
 | --- | --- |
-| 在 Codex 侧栏打开文件 | Mac 版 **设置 → Codex 插件… → 安装到 Codex**，重新打开聊天。从源码安装见 [README](../README.zh-CN.md#快速安装)。远程聊天在相应服务器上安装或更新插件。 |
+| 在 Codex 侧栏打开文件 | **设置 → 插件管理 → Codex → 一键安装**，重新打开聊天。从源码安装见 [README](../README.zh-CN.md#快速安装)。远程聊天在相应服务器上安装或更新插件。 |
 | 继续分析桌面已打开的标签页 | 在当前标签页点 **显示 → 共享给 Codex…** 并确认。让同机、同一用户下的本地插件调用 `list_shared_structures`，再使用返回的 `session`。点 **Codex ×**、关闭标签页或关闭应用即可撤销。 |
 | 只要数值结果 | 给 `inspect_structure` 或 `analyze_structure` 提供插件所在机器上的文件绝对路径。直接模式需要 Node.js 18.13+，可用 `STRUCTURE_VIEWER_NODE` 指定可执行文件。有界面的会话直接在查看器里计算。 |
 
@@ -39,6 +67,8 @@
 
 `inspect_structure` 可以按 `fieldOffset` 查看更多字段。只查询需要的列。遇到多种格式可先查该文件实际提供的字段。
 
+总帧数看 `totalFrames`。值为 `null` 时，`framesIndexed` 只是已索引的帧数。路径查询默认会尝试为小型未压缩 XYZ 一次补齐索引。设 `indexAll: false` 可跳过这一步。需要准确的完整帧数时设 `indexAll: true`，大文件可能需要扫描整条轨迹。若返回 `indexWarning`，请检查文件是否仍在写入或被截断。
+
 ```json
 {
   "path": "/absolute/path/property-wave.extxyz",
@@ -53,6 +83,10 @@
 `forces` 在取样时返回原始向量，在标量映射或统计时取模长。`forces:x`、`forces:y`、`forces:z` 取单个分量。数字列支持 `mean`、`min`、`max`、`sum`、`rms`、`count`。内置键包括 `@element`、`@index`、`@position:x`、`@cn`、`@gained`、`@lost`、`@deltaCN`、`@displacement`。原始列名以 `@` 开头时再加一个 `@`。字段区分大小写。
 
 ### 计算曲线
+
+测距和属性曲线默认一次分析整段轨迹。顶层 `frame` 决定在哪一帧选原子。只计算第 7 帧的距离时，传 `"selection": {"indices": [1, 2]}` 和 `"analysis": {"kind": "geometry", "first": 7, "last": 7}`。检查结果的 `frames` 与 `values` 即可逐帧对应。
+
+测距也可以单独传 `"analysis": {"kind": "geometry", "pairs": [[1, 2]]}`，一次只接受一对原子。需要计算角度或二面角时，按测量顺序传 `selection.indices`，不再传 `pairs`。
 
 `analyze_structure` 下例按帧重新筛选上层并计算平均电荷。若要跟踪同一批原子，用外层 `selection` 指定初始帧的原子。可以同时提供固定选择与动态筛选。直接查询数值时使用 `path`，也可替换为 `session` 以显示曲线。会话查询加 `"show": false` 可保留原画面。结果太长时用 `offset` 和 `limit` 分页，`stats` 基于全段有效数据。
 
@@ -69,7 +103,7 @@
 
 | `analysis.kind` | 常用参数 |
 | --- | --- |
-| `property` | 数值列用 `field` 和 `op` 指定统计量。字符串列可用 `"field": "layer", "op": "count", "category": "upper"` 逐帧统计上层原子数。 |
+| `property` | 逐原子数值列用 `field` 和 `op` 指定统计量。`@frame/energy` 等整帧属性直接返回每帧的值，请省略 `op`、原子选择和筛选。对逐原子属性，`analysis.filter` 会逐帧重新筛选，`selection.filter` 固定一组原子。字符串列可用 `"field": "layer", "op": "count", "category": "upper"` 统计上层原子数。 |
 | `geometry` | 在外层 `selection.indices` 中按测量顺序给出 2、3 或 4 个原子。`periodic` 控制最近镜像。 |
 | `rdf` | `a`、`b`、`rMax`、`bins`。选择限制中心组。检查 `bulk` 后再解读纵轴。 |
 | `rmsd`、`rmsf` | `reference` 或 `referencePath`，统计组 `scope`、拟合组 `align`、`mode`、`pbcMode`。蛋白质 MD 支持 `whole` 重接主链。 |
@@ -77,7 +111,8 @@
 | `trails` | 选 1–64 个原子。用 `first`、`last`、`step` 设置帧范围，`periodic` 控制连续展开。`siteElement` 指定最近邻元素。按帧分页返回坐标和最近邻，`lengths` 和 `displacement` 覆盖完整区间。 |
 | `sasa`、`sasaSeries` | 分别返回当前帧的 `area` 和逐原子 `items`，或面积序列 `values`。探针 `probe` 单位 Å，`points` 为每原子采样数。可设 `scope`、`element`、`excludeWater`、`periodic`、`environment` 和 `side`。 |
 | `neighbors`、`section` | 邻居分析给出每个原子的配位数、变化和最多 64 个邻居明细。`section` 接收下文的平面定义，并返回所用坐标系。 |
-| `water`、`contacts`、`volume` | 水离子候选、局部接触、体数据平面平均。`axis` 取 0、1、2 表示 a、b、c。 |
+| `water`、`contacts` | 水离子候选、局部接触。默认按结构的周期边界搜索，静态蛋白默认关闭。设 `periodic: false` 只看原始坐标，设为 `true` 仅在文件声明的周期方向搜索。结果中的 `periodic` 表示实际设置。 |
+| `volume` | 体数据平面平均。`axis` 取 0、1、2 表示 a、b、c。 |
 
 ### 跟踪吸附物与溶剂可及表面
 

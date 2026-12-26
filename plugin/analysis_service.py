@@ -4,6 +4,7 @@ from __future__ import annotations
 # Configuration
 job_timeout_seconds = 300
 max_response_bytes = 1_048_576
+preview_index_bytes = 524_288
 
 from pathlib import Path
 from threading import Timer
@@ -38,6 +39,21 @@ def resolve_file(paths: StructurePaths, name: str, companions: list[str] | None 
     return {key: file[key] for key in ("name", "token", "companions") if key in file}
 
 
+def preview_index(params: dict[str, Any], first: dict[str, Any]) -> None:
+    """Try one bounded index pass after a small, plain XYZ preview. Keep frame 1 usable on bad tails."""
+    name = Path(params["_meta"]["openai/resource"]["path"])
+    size = first.get("totalBytes")
+    if (name.suffix.lower() not in {".xyz", ".extxyz"} or first.get("eof")
+            or not isinstance(size, int) or size > preview_index_bytes):
+        return
+    follow = {"offset": first["nextOffset"], "version": first["version"], "frameLimit": 4096, "indexOnly": True}
+    try:
+        first["previewIndex"] = read_frames({**params, "arguments": follow})
+    except ValueError:
+        # Do not suppress a stale snapshot error. Explicit scans still report malformed data.
+        read_frames({**params, "arguments": {"version": first["version"], "frameLimit": 1}})
+
+
 def read_part(paths: StructurePaths, request: dict[str, Any]) -> dict[str, Any]:
     """Only the per-job handles may be read. No exports or path discovery here."""
     args = request["args"]
@@ -46,6 +62,8 @@ def read_part(paths: StructurePaths, request: dict[str, Any]) -> dict[str, Any]:
     params = paths.bind({"arguments": args})
     if request["name"] == "read_trajectory_frames":
         batch = read_frames(params)
+        if args.get("previewIndex") and args.get("offset") == 0 and batch.get("supported"):
+            preview_index(params, batch)
         if "cellToken" in args:
             cell = paths.bind({"arguments": {"token": args["cellToken"]}})
             attach_cell(batch, Path(cell["_meta"]["openai/resource"]["path"]), args.get("cellVersion"))

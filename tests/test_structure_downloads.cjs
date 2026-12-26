@@ -6,8 +6,11 @@ const {gzipSync} = require('node:zlib');
 const os = require('node:os');
 const path = require('node:path');
 const {File} = require('node:buffer');
-const downloads = require('../plugin/web/structure-downloads.js');
-const {StructureSaves, validName} = require('../native/windows/structure-save.cjs');
+const resources = process.env.ATOM_LENS_TEST_RESOURCES;
+const downloads = require(resources ? path.join(resources, 'atom-lens/plugin/web/structure-downloads.js')
+                                    : '../plugin/web/structure-downloads.js');
+const {StructureSaves, validName} = require(resources ? path.join(resources, 'app/structure-save.cjs')
+                                                      : '../native/windows/structure-save.cjs');
 
 async function test(folder) {
   const writer = new StructureSaves();

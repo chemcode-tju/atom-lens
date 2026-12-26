@@ -24,6 +24,7 @@ async function fixture(route){
   if(name==='widget')return route.fulfill({contentType:'text/html',body:'<!doctype html><body data-ready></body>'});
   if(name==='state')return route.fulfill({json:{...local,connections}});
   if(name==='guide')return route.fulfill({json:{seen:true}});
+  if(name==='update-check')return route.fulfill({json:{update:false}});
   if(name==='startup')return route.fulfill({json:{}});
   if(name==='location')return route.fulfill({json:{directory:'/home/'+request.postDataJSON().session}});
   if(name==='rpc'){

@@ -1,0 +1,243 @@
+<style>
+#about{width:452px;padding:0;isolation:isolate;background:var(--glass-dialog);overflow:hidden}
+#about[open]{display:flex;flex-direction:column}
+#about:has(#about-report:not([hidden])){width:540px}
+#about header{display:grid;grid-template-columns:30px 1fr 30px;align-items:center;gap:8px;padding:12px 14px 4px;flex:none}
+#about h2{margin:0;font-size:14px;line-height:1.4;text-align:center;letter-spacing:-.01em}
+#about header button{border:0;background:none;box-shadow:none;display:grid;place-items:center;width:28px;height:28px;min-height:0;padding:0;border-radius:50%}
+#about header button:hover{background:var(--hover)}
+#about .about-view{overflow-y:auto;padding:0 18px 18px;overscroll-behavior:contain}
+#about .about-identity{position:relative;text-align:center;padding:4px 0 16px}
+#about .about-identity img{display:block;margin:0 auto 4px;filter:drop-shadow(0 4px 7px #0002)}
+#about .about-identity h3{font-size:20px;letter-spacing:-.03em;margin:0 0 3px;line-height:1.25}
+#about-version{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+#about svg{width:16px;height:16px;flex:0 0 auto}
+#about .about-group{border-radius:var(--radius-inner);background:var(--control-fill);border:1px solid var(--glass-edge);overflow:hidden}
+#about .about-group+.about-group{margin-top:11px}
+#about .about-row{position:relative;display:flex;align-items:center;width:100%;min-height:42px;margin:0;gap:10px;
+ padding:10px 12px;border-radius:0;font-weight:500;background:transparent;text-align:left;border:0;box-shadow:none;white-space:normal}
+#about .about-row+.about-row::before{content:"";position:absolute;left:38px;right:0;top:0;height:1px;background:var(--border)}
+#about button.about-row:hover{background:var(--hover)}
+#about .about-row:focus-visible{outline-offset:-3px;border-radius:var(--radius-small)}
+#about .about-row>svg:first-child{color:var(--text);opacity:.87}
+#about .end{margin-left:auto;color:var(--muted);font-weight:400;font-size:12px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#about .go{color:var(--muted);width:13px;height:13px}
+#about .external{stroke:currentColor;stroke-width:1.6;transform:rotate(-45deg);fill:none;stroke-linecap:round}
+#about .about-toggle{cursor:pointer}
+#about .about-toggle input{appearance:none;width:32px;height:19px;border-radius:12px;padding:0;margin:0 0 0 auto;border:0;
+ background:color-mix(in srgb,var(--muted) 35%,transparent);position:relative;transition:background .18s;cursor:pointer}
+#about .about-toggle input:checked{background:#1879de}
+#about .about-toggle input::after{content:"";position:absolute;width:15px;height:15px;background:white;left:2px;top:2px;
+ border-radius:50%;box-shadow:0 1px 3px #0003;transition:transform .18s}
+#about .about-toggle input:checked::after{transform:translateX(13px)}
+#about .about-note{color:var(--muted);font-size:12px;line-height:1.55;margin:8px 2px 0}
+#about .about-feedback{font-size:12px;line-height:1.55;margin:10px 2px 2px;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+#about .about-feedback:empty{display:none}
+#about-report h3{font-size:13px;margin:12px 2px 3px;font-weight:600}
+#about-report .report-details{border-radius:var(--radius-inner);margin:10px 0 0;background:var(--control-inset);border:1px solid var(--border);overflow:hidden}
+#about-report pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:12px;max-height:24vh;overflow-y:auto;
+ font:11.5px/1.65 var(--font-code);user-select:text;-webkit-user-select:text}
+#about-report #codex-output{font:13px/1.55 var(--font-ui);padding:8px 0}
+#about .report-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:7px 9px;border-top:1px solid var(--border)}
+#about .report-actions button{display:inline-flex;gap:6px;align-items:center;padding:5px 8px;min-height:26px;font-size:12px}
+#about .report-actions button svg{width:14px;height:14px}
+#about-report .actions{flex-wrap:wrap;margin-top:10px}
+#about-report .actions button{min-height:30px;font-size:12px}
+#about .report-divider{border-top:1px solid var(--border);margin-top:14px}
+#about-summary{display:flex;gap:10px;align-items:flex-start;padding:10px 2px 4px}
+#about-summary svg{margin-top:1px}
+#about-summary p{margin:0;line-height:1.5}
+#about-summary code{display:block;margin-top:3px;color:var(--muted);font-size:11px}
+#about [hidden]{display:none!important}
+@media(max-width:420px){#about .about-view{padding-inline:12px}#about .about-row{gap:7px}#about .end{max-width:36%}}
+</style>
+<dialog id="about" aria-labelledby="about-title">
+ <header>
+  <div><button id="about-back" hidden aria-label="返回关于"><svg aria-hidden="true"><use href="#i-previous"/></svg></button></div>
+  <h2 id="about-title">关于</h2>
+  <button id="about-close" aria-label="关闭"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+ </header>
+ <div class="about-view" id="about-home">
+  <div class="about-identity">
+   <img src="app-icon.png" width="88" height="88" alt="">
+   <h3>Atom Lens</h3><div id="about-version" data-no-i18n></div>
+  </div>
+  <div class="about-group">
+   <button class="about-row" id="about-update"><svg aria-hidden="true"><use href="#i-refresh"/></svg>检查更新<span class="end" id="about-available"></span><svg class="go" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+   <button class="about-row" id="about-releases"><svg aria-hidden="true"><use href="#i-document"/></svg>更新日志<span class="end">GitHub Releases</span><svg class="go external" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+   <label class="about-row about-toggle"><svg aria-hidden="true"><use href="#i-download"/></svg>自动检查更新<input type="checkbox" role="switch" id="about-auto"></label>
+  </div>
+  <div class="about-group">
+   <button class="about-row" id="about-source"><svg aria-hidden="true"><use href="#i-software"/></svg>开源项目<span class="end" data-no-i18n>chemcode-tju/atom-lens</span><svg class="go external" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+   <button class="about-row" id="about-gallery"><svg aria-hidden="true"><use href="#i-structures"/></svg>示例画廊<span class="end">GitHub Pages</span><svg class="go external" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+  </div>
+  <div class="about-group">
+   <button class="about-row" id="about-diagnose"><svg aria-hidden="true"><use href="#i-plot"/></svg>诊断与反馈<span class="end" id="about-health"></span><svg class="go" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+   <button class="about-row" id="about-feature"><svg aria-hidden="true"><use href="#i-chat"/></svg>功能建议<span class="end">GitHub</span><svg class="go external" aria-hidden="true"><use href="#i-arrow-right"/></svg></button>
+  </div>
+  <p class="about-feedback" id="about-status" role="status"></p>
+ </div>
+ <div class="about-view" id="about-report" hidden>
+  <div id="about-summary"><svg aria-hidden="true"><use href="#i-info"/></svg><div><p id="about-hint"></p><code id="about-code" data-no-i18n></code></div></div>
+  <div class="report-details">
+   <pre id="diagnostic-text" data-no-i18n tabindex="0"></pre>
+   <div class="report-actions">
+    <button id="report-copy"><svg aria-hidden="true"><use href="#i-copy"/></svg>复制报告</button>
+    <button id="report-save"><svg aria-hidden="true"><use href="#i-download"/></svg>导出报告</button>
+    <span class="spacer"></span>
+    <button id="report-refresh"><svg aria-hidden="true"><use href="#i-refresh"/></svg>刷新</button>
+   </div>
+  </div>
+  <p class="about-note">仅记录本次运行的版本、操作、耗时及错误码。报告不含地址、路径、账号或结构数据。</p>
+  <div class="report-divider"></div>
+  <h3>让 Codex 帮忙排查</h3>
+  <p class="about-note">无需插件。点击分析会将上方报告交给本机 Codex CLI，使用你的模型额度。也可以复制指令到已有对话。</p>
+  <div class="actions">
+   <button id="report-prompt">复制诊断指令</button><button id="report-analyze">发送给 Codex 分析</button>
+  </div>
+  <pre id="codex-output" aria-live="polite" data-no-i18n hidden tabindex="0"></pre>
+  <div class="report-divider"></div>
+  <h3>报告问题</h3>
+  <p class="about-note">GitHub 会收到上方报告的最近记录，供你预览和补充。提交后公开，不会附带 Codex 回复。</p>
+  <div class="actions"><button class="primary" id="report-issue">在 GitHub 上起草问题</button></div>
+  <p class="about-feedback" id="report-status" role="status"></p>
+ </div>
+</dialog>
+<script>
+(()=>{
+ const guidance={
+  SSH_FINGERPRINT:'先向管理员核对主机指纹。指纹意外变化时暂停连接，不要直接删除已保存的记录。',
+  SSH_AUTH:'SSH 登录未通过。确认用户名、私钥和登录方式，或粘贴终端能用的 SSH 登录命令。',
+  SSH_HOST:'找不到主机。请确认别名所在的 SSH 配置文件，并检查 VPN 是否已连接。',
+  SSH_NETWORK:'服务器没有响应。请核对地址和端口，检查 VPN 或跳板机。',
+  TIMEOUT:'操作超时。请检查网络和登录提示，然后重试。',
+  SSH_CONFIG:'请粘贴完整的 SSH 登录命令，或在高级设置中检查端口、私钥和配置文件。',
+  SSH_CLIENT:'本机没有找到 SSH 客户端。请检查系统的 OpenSSH 客户端是否可用。',
+  PYTHON_VERSION:'需要 Python 3.9 或更高版本。可在高级设置中填写服务器上已有解释器的绝对路径。',
+  UNMANAGED:'目标目录并非由 Atom Lens 管理。请核对插件来源和位置，现有文件已保留。',
+  DISK_SPACE:'目标位置的可用空间或配额不足。请确认剩余空间后重试。',
+  ACCESS:'当前账户没有访问权限。请确认文件可读、安装目录可写。',
+  MCP_CHECK:'插件启动验证失败。请核对目标环境的 Python，重新安装并新开对话。',
+  CODEX_CLI:'请在插件管理中指定 Codex CLI 的实际路径。SSH 查看结构可以独立使用。',
+  CODEX_REGISTRY:'已找到 Codex CLI，但无法确认插件状态。请核对 CODEX_HOME 和插件来源。',
+  AGY_CLI:'请在插件管理中检查 agy 的路径和版本。桌面版也能从插件目录加载。',
+  DEEPSEEK_PROFILE:'在插件管理中选择 DeepSeek Harness 正在使用的配置。启动过该配置后仍找不到时，检查 DSH_HOME 和 dsh 路径。',
+  AGENT_SETUP:'请检查本机智能体的命令行工具和登录状态。也可以选择一键安装，或复制配置指令到现有对话。',
+  PLUGIN_DISABLED:'插件已安装但未启用，请在对应应用中启用并重新打开对话。',
+  RUNTIME:'查看器未能启动。请检查服务器 Python、目录权限和登录脚本输出。',
+  SFTP:'请检查服务器是否允许 SFTP，以及本机的可用空间。只读模式需要选中具体文件。',
+  SSH_SESSION:'SSH 会话中断。请重新连接服务器，并检查网络或登录状态。',
+  VIEWER_ERROR:'结构读取失败。请检查文件格式、必需的配套文件和读取权限。',
+  FILE_MISSING:'未找到所需的文件。请检查路径，确认文件仍然存在。',
+  INVALID_INPUT:'输入未通过校验。请检查最近一次操作中的路径或选项。',
+  REQUEST_FAILED:'最近的操作没有完成。可复制本页报告继续排查。',
+  OK:'本次运行尚未记录异常。可以先复现问题，再回到这里刷新。'
+ };
+ const dialog=$('about');
+ let snapshot=null,loading=0,analyzing=false;
+ function message(text){
+  const output=$('about-report').hidden?$('about-status'):$('report-status');
+  output.textContent=text;
+  if(text)output.scrollIntoView({block:'nearest'});
+ }
+ function displayReport(visible){
+  $('about-title').textContent=visible?'诊断与反馈':'关于';
+  $('about-home').hidden=visible;
+  $('about-back').hidden=$('about-report').hidden=!visible;
+  $('about-status').textContent=$('report-status').textContent='';
+  if(dialog.open)(visible?$('about-back'):$('about-diagnose')).focus({preventScroll:true});
+ }
+ function ready(){
+  for(const id of ['report-issue','report-save','report-copy','report-prompt','report-analyze'])$(id).disabled=!snapshot;
+  $('report-analyze').disabled||=analyzing;
+  $('report-refresh').disabled=analyzing;
+ }
+ async function load(){
+  if(analyzing)return;
+  const serial=++loading;snapshot=null;ready();message('');
+  $('codex-output').hidden=true;$('codex-output').textContent='';
+  try{
+   const info=await api('diagnostics',{language:StructureI18n.language});
+   if(serial!==loading)return;
+   snapshot=info;
+   $('about-version').textContent=info.version==='dev'?'MCP '+info.engine:'v'+info.version;
+   $('about-version').title='MCP '+info.engine;
+   $('about-health').textContent=info.code?translated('有异常记录'):'';
+   $('about-hint').textContent=info.code?(guidance[info.code]||guidance.REQUEST_FAILED):guidance.OK;
+   $('about-code').textContent=info.code;
+   $('diagnostic-text').textContent=info.report;
+   $('diagnostic-text').scrollTop=$('diagnostic-text').scrollHeight;
+  }catch(error){message(error.message);}
+  finally{ready();}
+ }
+ window.atomLensAbout=async(report=false)=>{
+  closeTools();allowStartupFocus=false;
+  $('about-auto').checked=automaticUpdates;
+  $('about-available').textContent=availableUpdate?.update?'v'+availableUpdate.update.version:'';
+  displayReport(report);
+  if(!dialog.open)dialog.showModal();
+  await load();
+ };
+ $('about-back').onclick=()=>displayReport(false);
+ $('about-close').onclick=()=>dialog.close();
+ $('about-diagnose').onclick=()=>{displayReport(true);load();};
+ $('server-help').onclick=$('plugin-help').onclick=()=>window.atomLensAbout(true);
+ $('about-update').onclick=()=>window.atomLensCheckUpdates();
+ $('about-auto').onchange=async()=>{
+  $('about-auto').disabled=true;
+  try{
+   const settings=await api('automatic-updates',{enabled:$('about-auto').checked});
+   automaticUpdates=settings.automaticUpdates;
+  }catch(error){$('about-auto').checked=automaticUpdates;message(error.message);}
+  finally{$('about-auto').disabled=false;}
+ };
+ for(const page of ['source','gallery','releases','feature','issue']){
+  $(page==='issue'?'report-issue':'about-'+page).onclick=async()=>{
+   try{await api('project-link',{page,token:page==='issue'?snapshot.token:''});}
+   catch(error){message(error.message);}
+  };
+ }
+ async function copy(text,success){
+  try{
+   if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);}
+   else{
+    const input=document.createElement('textarea');input.value=text;input.readOnly=true;
+    dialog.append(input);input.select();
+    try{if(!document.execCommand('copy'))throw Error();}finally{input.remove();}
+   }
+   message(success);
+  }catch{message('复制失败，请选中报告文字手动复制。');}
+ }
+ $('report-copy').onclick=()=>copy(snapshot.report,'已复制诊断报告');
+ $('report-prompt').onclick=()=>copy(snapshot.prompt,'诊断指令已复制，请粘贴到 Codex 对话中。');
+ $('report-refresh').onclick=()=>load();
+ $('report-analyze').onclick=async()=>{
+  if(analyzing||!snapshot)return;
+  analyzing=true;ready();message('Codex 正在分析，请稍候');
+  $('codex-output').hidden=true;
+  try{
+   const result=await api('diagnose-with-codex',{token:snapshot.token,language:StructureI18n.language,confirmed:true});
+   $('codex-output').textContent=result.response;$('codex-output').hidden=false;
+   $('codex-output').scrollIntoView({block:'nearest'});message('');
+  }catch(error){message(error.message);}
+  finally{analyzing=false;ready();}
+ };
+ $('report-save').onclick=async()=>{
+  const bytes=new TextEncoder().encode(snapshot.report+'\n'),name='Atom-Lens-Diagnostics.txt';
+  let handle='';
+  try{
+   if(!(macBridge||windowsBridge)){
+    const url=URL.createObjectURL(new Blob([bytes],{type:'text/plain'}));
+    const link=document.createElement('a');link.download=name;link.href=url;link.click();
+    setTimeout(()=>URL.revokeObjectURL(url),3000);return;
+   }
+   const start=await native('structureBegin',{name,size:bytes.length});
+   if(start.cancelled||!start.handle)return;
+   handle=start.handle;
+   await native('structureAppend',{handle,offset:0,data:btoa(String.fromCharCode(...bytes))});
+   await native('structureFinish',{handle});handle='';message('已导出诊断报告');
+  }catch(error){message(error.message);}
+  finally{if(handle)native('structureCancel',{handle}).catch(()=>{});}
+ };
+})();
+</script>

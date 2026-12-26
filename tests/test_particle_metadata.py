@@ -1,14 +1,26 @@
 """Source metadata must survive topology extraction and static conversion."""
+from importlib.util import find_spec
 from pathlib import Path
+import subprocess
 import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "plugin"))
 from gmx_topology import parse_tpr_dump
-from ase_convert import data_frame, frame_text, legacy_atom_style
+
+has_ase = find_spec("ase") is not None and find_spec("numpy") is not None
+if has_ase:
+    from ase_convert import data_frame, frame_text, legacy_atom_style
 
 
 class ParticleMetadataTests(unittest.TestCase):
+    def test_worker_reports_missing_optional_packages_to_the_host(self) -> None:
+        worker = Path(__file__).resolve().parents[1] / "plugin/ase_convert.py"
+        result = subprocess.run([sys.executable, "-I", "-S", str(worker)], input=b"{}",
+                                capture_output=True, timeout=10)
+        self.assertEqual(result.returncode, 42)
+        self.assertEqual(result.stdout, b"")
+
     def test_tpr_preserves_numeric_types_names_and_residues(self) -> None:
         text = '''pbc = xyz
 atom[0]={type= 0, typeB= 0, ptype= Atom, m= 12.011, q=-.2, mB=12.011, qB=-.2, resind=0, atomnumber=6}
@@ -28,6 +40,9 @@ residue[0]={name="MOL", nr=7, ic=' '}
         self.assertEqual(atoms[1]["residue"], "MOL")
         self.assertEqual(atoms[1]["resid"], 7)
 
+
+@unittest.skipUnless(has_ase, "The optional conversion worker needs ASE and NumPy")
+class ASEParticleMetadataTests(unittest.TestCase):
     def test_lammps_data_retains_types_and_original_box_origin(self) -> None:
         text = '''LAMMPS data
 

@@ -112,9 +112,13 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path, arch: str)
     shutil.copy2(root / "LICENSE", resources / "LICENSE")
     native = resources / "native"
     native.mkdir()
+    shutil.copytree(root / "native/brands", native / "brands", ignore=ignore)
     for filename in ("install_helper.py", "connection.py", "broker.py", "desktop_host.py", "desktop_backend.py",
+                     "ssh_profiles.py", "ssh_transport.py", "sftp_viewer.py", "diagnostics.py", "agent_setup.py", "about.html",
                      "desktop_worker.py", "desktop_profiles.py", "desktop_updates.py", "update_sync.py", "remote_bootstrap.py", "desktop.html"):
         shutil.copy2(root / "native" / filename, native / filename)
+    (resources / "design").mkdir(exist_ok=True)
+    shutil.copy2(root / "design/app-icon.png", resources / "design/app-icon.png")
     metadata = release_metadata(f"macOS-{arch}")
     (resources / "desktop-release.json").write_text(json.dumps(metadata) + "\n", encoding="utf-8")
     (resources / "examples").mkdir()
@@ -127,6 +131,7 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path, arch: str)
          "-framework", "Cocoa", "-framework", "WebKit"])
     compile_program(root / "native/SnapshotSaver.m", native / "SnapshotSaver", arch, "UniformTypeIdentifiers")
     compile_program(root / "native/MacUpdater.m", native / "MacUpdater", arch)
+    compile_program(root / "native/SSHAskPass.m", native / "SSHAskPass", arch)
     create_icon(root / "design/app-icon.png", root / "design/app-icon-small.png", contents, staging)
     info = {"CFBundleName": "Atom Lens", "CFBundleDisplayName": "Atom Lens",
             "CFBundleIdentifier": "org.atom-lens.installer", "CFBundleExecutable": "AtomLens",

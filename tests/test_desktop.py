@@ -93,8 +93,7 @@ desktop_worker.main()
         local_client = self.sessions.client
         worker_command = [sys.executable, "-B", "-u", str(root / "native/desktop_worker.py")]
         # Real separate workers, but no network or modifications to real servers.
-        with patch("desktop_backend.bootstrap", return_value={"version": "test", "python": "python3"}), \
-             patch("desktop_backend.RPCClient", side_effect=lambda command: RPCClient(worker_command)):
+        with patch("desktop_backend.open_remote", side_effect=lambda *_args, **_kw: RPCClient(worker_command)):
             first = self.sessions.connect({"host": "server-one"})["session"]
             opened = self.call("open_structure_path", {"path": str(root / "examples/water.xyz")})
             second = self.sessions.connect({"host": "server-two"})["session"]
@@ -113,7 +112,7 @@ desktop_worker.main()
             self.assertEqual(len(self.sessions.state()["connections"]), 2)
             self.sessions.activate(second)
             self.sessions.client.close()
-            with patch("desktop_backend.bootstrap", side_effect=RuntimeError("offline")):
+            with patch("desktop_backend.open_remote", side_effect=RuntimeError("offline")):
                 with self.assertRaisesRegex(RuntimeError, "offline"):
                     self.sessions.connect({"host": "server-two"})
             self.assertEqual(self.sessions.state()["session"], second, "Failed reconnect must leave a valid state")
@@ -264,8 +263,8 @@ class DesktopHTTPTests(unittest.TestCase):
             fallback = system_root / "System32/OpenSSH/ssh.exe"
             fallback.parent.mkdir(parents=True)
             fallback.write_bytes(b"")
-            with patch("desktop_backend.sys.platform", "win32"), \
-                 patch("desktop_backend.shutil.which", return_value=None), \
+            with patch("ssh_transport.sys.platform", "win32"), \
+                 patch("ssh_transport.shutil.which", return_value=None), \
                  patch.dict(os.environ, {"SystemRoot": str(system_root)}, clear=False):
                 cmd = ssh_command({"host": "nd2"})
                 self.assertEqual(cmd[0], str(fallback))

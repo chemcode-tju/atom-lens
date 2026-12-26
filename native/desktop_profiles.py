@@ -3,7 +3,7 @@ from __future__ import annotations
 
 # Configuration
 maximum_profiles = 100
-maximum_remote_connections = 4
+maximum_remote_connections = 16
 
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -15,6 +15,44 @@ import re
 import sys
 import tempfile
 import uuid
+
+from remote_bootstrap import harness_profile
+from ssh_profiles import default_config, jump_hosts, local_path, parse_connection, port_number
+
+endpoint_fields = ("host", "config", "port", "identity", "jump")
+plugin_fields = {"codex": ("codexPath", "codexHome"), "antigravity": ("agyPath",),
+                 "deepseek": ("dshPath", "dshHome", "dshProfile")}
+plugin_python = {"codex": "codexPython", "antigravity": "agyPython", "deepseek": "dshPython"}
+
+
+def local_plugins(settings: dict[str, Any]) -> dict[str, str]:
+    """Accept executable paths, never shell fragments or arbitrary environment overrides."""
+    if not isinstance(settings, dict):
+        raise ValueError("无效的插件配置")
+    result = {}
+    for fields in plugin_fields.values():
+        for name in fields:
+            if name not in settings:
+                continue
+            value = settings[name]
+            if not isinstance(value, str) or len(value) > 4096 or any(ord(c) < 32 for c in value):
+                raise ValueError("无效的插件路径")
+            value = value.strip()
+            if name == "dshProfile":
+                result[name] = harness_profile(value)
+                continue
+            if value:
+                path = Path(value).expanduser()
+                if not path.is_absolute() or "archive" in path.parts:
+                    raise ValueError("请填写本机的绝对路径")
+                value = str(path)
+            result[name] = value
+    return result
+
+
+def connection_key(profile: dict[str, Any]) -> tuple[str, ...]:
+    """Include every field which changes the login destination or worker."""
+    return tuple(profile.get(key, "") for key in endpoint_fields) + ("sftp" if profile.get("sftp") else "worker", profile.get("python", ""))
 
 
 def valid_directory(value: object, *, remote: bool = False) -> bool:
@@ -28,25 +66,34 @@ def normalize_profile(profile: dict[str, Any]) -> dict[str, Any]:
     """Validate editable fields while leaving SSH files and remote hosts untouched."""
     if not isinstance(profile, dict):
         raise ValueError("无效的服务器配置")
+    parsed = parse_connection(profile.get("host", ""))
     values: dict[str, Any] = {}
-    for key, default, limit in (("host", "", 255), ("name", "", 80),
-                                ("config", "~/.ssh/config", 4096), ("python", "python3", 4096)):
-        value = profile.get(key, default)
+    # Options written in a pasted command take precedence over old form fields.
+    for key, default, limit in (("host", "", 255), ("name", "", 80), ("config", default_config, 4096),
+                                ("identity", "", 4096), ("jump", "", 1024), ("python", "python3", 4096),
+                                ("codexPath", "", 4096), ("codexHome", "", 4096), ("agyPath", "", 4096),
+                                ("dshPath", "", 4096), ("dshHome", "", 4096), ("dshProfile", "", 64),
+                                *((name, "", 4096) for name in plugin_python.values())):
+        value = parsed.get(key, profile.get(key, default))
         if not isinstance(value, str) or len(value) > limit or any(ord(char) < 32 for char in value):
             raise ValueError(f"服务器配置字段无效：{key}")
         values[key] = value.strip() or default
-    if not re.fullmatch(r"[A-Za-z0-9_.][A-Za-z0-9_.@:-]*", values["host"]):
-        raise ValueError("请选择 SSH Host 别名或填写 user@host")
-    config_raw = values["config"]
-    if len(config_raw) >= 2 and config_raw[0] == config_raw[-1] and config_raw[0] in ("'", '"'):
-        config_raw = config_raw[1:-1].strip() or "~/.ssh/config"
-    config = Path(config_raw).expanduser()
-    if not config.is_absolute():
-        raise ValueError("SSH 配置文件须使用绝对路径")
-    if values["python"].startswith("-"):
-        raise ValueError("无效的 Python 路径")
-    values["config"] = str(config)
+    values["port"] = port_number(parsed.get("port", profile.get("port")))
+    values["jump"] = jump_hosts(values["jump"])
+    values["config"] = local_path(values["config"]) or str(Path(default_config).expanduser())
+    values["identity"] = local_path(values["identity"])
+    harness_profile(values["dshProfile"])
+    for key in ("python", "codexPath", "codexHome", "agyPath", "dshPath", "dshHome", *plugin_python.values()):
+        path = values[key]
+        if not path:
+            continue
+        if path.startswith(("/", "~/")) and not re.search(r"[;&|<>$\x60]", path):
+            continue
+        if key not in {"codexHome", "dshHome"} and re.fullmatch(r"[\w.][\w.-]*", path):
+            continue
+        raise ValueError("请填写服务器上的可执行文件名或绝对路径，不要附加命令")
     values["name"] = values["name"] or values["host"]
+    values["sftp"] = profile.get("sftp") is True
     values["codex"] = profile.get("codex", False)
     if not isinstance(values["codex"], bool):
         raise ValueError("无效的 Codex 安装选项")
@@ -114,8 +161,9 @@ class ViewerPreferences(LocalSettingsFile):
     @staticmethod
     def validated(values: dict[str, Any]) -> dict[str, Any]:
         result: dict[str, Any] = {}
-        if isinstance(values.get("playerPinned"), bool):
-            result["playerPinned"] = values["playerPinned"]
+        for key in ("playerPinned", "automaticUpdates"):
+            if isinstance(values.get(key), bool):
+                result[key] = values[key]
         if values.get("mode") in ("system", "light", "dark") and values.get("fontSize") in (14, 16, 18, 20):
             result.update(mode=values["mode"], fontSize=values["fontSize"])
         return result
@@ -179,8 +227,11 @@ class ProfileStore(LocalSettingsFile):
                 identifier for identifier in reconnect if isinstance(identifier, str) and identifier in identifiers
             ))[:maximum_remote_connections]
             local_directory = data.get("lastDirectory")
+            plugins = data.get("localPlugins")
             data = {"version": 1, "profiles": profiles,
                     "lastConnected": reconnect[0] if reconnect else None, "reconnectProfiles": reconnect}
+            if plugins:
+                data["localPlugins"] = local_plugins(plugins)
             if valid_directory(local_directory):
                 data["lastDirectory"] = local_directory
             return data
@@ -189,6 +240,21 @@ class ProfileStore(LocalSettingsFile):
 
     def list(self) -> list[dict[str, Any]]:
         return self.read()["profiles"]
+
+    def remember_plugin(self, profile: dict | None, integration: str, options: dict) -> None:
+        """A plugin check never changes an SSH endpoint, saved directory or restore preference."""
+        with self.locked():
+            data = self.read_unlocked()
+            record = (self.location_record(data, profile) if profile is not None
+                      else data.setdefault("localPlugins", {}))
+            if profile is not None and not record:
+                return
+            if profile is not None:
+                python_key = plugin_python[integration]
+                record[python_key] = options.get(python_key, "")
+            for key in plugin_fields[integration]:
+                record[key] = options.get(key, "")
+            self.write(data)
 
     def reconnect_profiles(self) -> list[dict[str, Any]]:
         """Return explicitly connected profiles in most-recently-used order."""
@@ -205,9 +271,8 @@ class ProfileStore(LocalSettingsFile):
     def location_record(data: dict[str, Any], profile: dict[str, Any] | None) -> dict[str, Any]:
         if profile is None:
             return data
-        return next((item for item in data["profiles"] if all(
-            item[key] == profile.get(key) for key in ("id", "host", "config", "python")
-        )), {})
+        return next((item for item in data["profiles"] if
+                     item["id"] == profile.get("id") and connection_key(item) == connection_key(profile)), {})
 
     def directory(self, profile: dict[str, Any] | None) -> str | None:
         return self.location_record(self.read(), profile).get("lastDirectory")
@@ -238,8 +303,15 @@ class ProfileStore(LocalSettingsFile):
             # UUIDs use one canonical spelling when reloaded.
             saved["id"] = str(uuid.UUID(saved["id"]))
             if identifier:
-                if all(previous[key] == saved[key] for key in ("host", "config", "python")):
-                    for key in ("codexInstalled", "backendInstalled", "lastDirectory"):
+                if all(previous[k] == saved[k] for k in endpoint_fields):
+                    if "codexInstalled" in previous:
+                        saved["codexInstalled"] = previous["codexInstalled"]
+                    for fields in (*plugin_fields.values(), plugin_python.values()):
+                        for key in fields:
+                            if key not in profile:
+                                saved[key] = previous[key]
+                if connection_key(previous) == connection_key(saved):
+                    for key in ("backendInstalled", "lastDirectory"):
                         if key in previous:
                             saved[key] = previous[key]
                 else:
@@ -270,11 +342,11 @@ class ProfileStore(LocalSettingsFile):
         with self.locked():
             data = self.read_unlocked()
             saved = next((item for item in data["profiles"] if item["id"] == identifier), None)
-            if not saved or any(saved[key] != profile[key] for key in ("host", "config", "python")):
+            if not saved or connection_key(saved) != connection_key(profile):
                 return
             status_changed = type(installed) is bool and saved.get("codexInstalled") != installed
             connection_changed = connected and data["lastConnected"] != identifier
-            backend = True if connected else backend_installed
+            backend = not saved.get("sftp") if connected else backend_installed
             if not status_changed and not connection_changed and (
                     backend is None or bool(saved.get("backendInstalled")) == backend):
                 return
@@ -285,9 +357,7 @@ class ProfileStore(LocalSettingsFile):
             if type(installed) is bool:
                 saved["codexInstalled"] = installed
             if connected:
-                equivalent = {item["id"] for item in data["profiles"] if all(
-                    item[key] == saved[key] for key in ("host", "config", "python")
-                )}
+                equivalent = {item["id"] for item in data["profiles"] if connection_key(item) == connection_key(saved)}
                 self.set_reconnect_profiles(data, [identifier, *(key for key in data["reconnectProfiles"] if key not in equivalent)])
             self.write(data)
 

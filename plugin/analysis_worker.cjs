@@ -34,12 +34,16 @@ global.VASPStream=require('./web/vasp-stream');
 global.ASETrajectory=require('./web/ase-traj');
 const importer=require('./web/import');
 
-async function source(file){
+async function source(file,previewIndex=false){
   if(!file.companions?.length&&!StructureDensity.type(file.name)&&importer.localName(file.name)){
     const call=async options=>(await request('tools/call',{name:'read_trajectory_frames',
       arguments:{...options,token:file.token}})).structuredContent;
-    const first=await call({offset:0,frameLimit:1});
-    if(first.supported!==false)return StructureTrajectory.host(file.name,call,first);
+    const first=await call({offset:0,frameLimit:1,previewIndex});
+    if(first.supported!==false){
+      const store=StructureTrajectory.host(file.name,call,first);
+      if(first.previewIndex)store.source.accept(first.previewIndex);
+      return store;
+    }
   }
   const refs=[file,...(file.companions||[])];
   if(refs.some(f=>/\.(pdb|mmcif|cif)$/i.test(f.name))&&!global.$3Dmol){
@@ -53,7 +57,7 @@ async function source(file){
   return (await importer.open(files)).store;
 }
 async function main({file,reference,args}){
-  const store=await source(file);
+  const store=await source(file,!args.analysis&&args.indexAll==null);
   let referenceStore;
   try{
     const target=query.requiredFrames(args);

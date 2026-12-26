@@ -47,6 +47,9 @@
     return settings.wrap?StructureGeometry.wrap(frame):frame;
   }
   function build(frame,settings) {
+    // A trajectory (or the next opened file) may lack a periodic cell. Keep
+    // the caller's preference intact for subsequent frames and movie export.
+    if(settings.wrap&&!StructureGeometry.hasPeriodicCell(frame))settings={...settings,wrap:false};
     const display=cloneDisplay(settings.display);
     if(settings.sourceFrame!==frame)display.transition(settings.sourceFrame,frame);
     let ions=null;

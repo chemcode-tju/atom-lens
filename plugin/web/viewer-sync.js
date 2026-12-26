@@ -25,8 +25,8 @@ const StructureViewerSync=(()=>{
     const panel=$('structure-inspector').hidden?'closed':inspector.tab==='workbench'?lab.page:inspector.tab;
     const m=selection.length>=2&&selection.length<=4?StructureSelection.measurement(frameData.atoms,selection,
       StructureFields.image(frameData,options.measurePbc)):null;
-    return {ready:true,name:$('filename').textContent.slice(0,240),frame:frameIndex+1,framesIndexed:doc.count,
-      indexComplete:doc.complete,atomCount:summary.atomCount,elements:summary.elements,periodic:summary.pbc,
+    return {ready:true,name:$('filename').textContent.slice(0,240),frame:frameIndex+1,...StructureQuery.frameCounts(doc),
+      atomCount:summary.atomCount,elements:summary.elements,periodic:summary.pbc,
       fields:summary.fields.slice(0,48).map(f=>f.key),fieldCount:summary.fieldCount,
       repeat:options.repeat,visibleImages:views.visibleIndices.length*(views.images?.total||1),
       visible:views.visibleIndices.length,selectionCount:selection.length,selection:selection.slice(0,128).map(one),
@@ -90,7 +90,7 @@ const StructureViewerSync=(()=>{
     if(scene.solvent?.mode==='gel'&&$('solvent-field').hidden)throw Error('Water gel needs water residues or O and H atoms.');
     if(scene.protein?.water!=null&&scene.solvent?.mode&&scene.protein.water!==(scene.solvent.mode!=='hidden'))
       throw Error('Conflicting protein.water and solvent.mode settings.');
-    if(scene.wrap&&(!frame.cell||!frame.pbc?.some(Boolean)))throw Error('Wrap requires periodic coordinates.');
+    if(scene.wrap&&!StructureGeometry.hasPeriodicCell(frame))throw Error('Wrap requires periodic coordinates.');
     if(scene.measurePbc&&!StructureFields.periodic(frame))throw Error('Periodic measurements require a cell and periodic boundaries.');
     if(scene.wrap&&scene.protein?.whole)throw Error('Choose Wrap or whole-chain display.');
     if(scene.ions?.enabled!==false&&scene.ions&&$('ion-controls').hidden)throw Error('Water analysis requires O and H atoms.');

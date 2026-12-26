@@ -119,7 +119,13 @@ function showImportNote(text) {
   for(const [i,part] of text.split(/ · |；(?=部分元素|未提供 units)/).entries()) {
     if(i)fragments.append(' · ');
     const span=document.createElement('span');
-    span.textContent=part;
+    if(part.startsWith('配套：')){
+      // A companion may have a literal name like “设置”. Only translate the label.
+      const names=document.createElement('span');
+      names.setAttribute('data-no-i18n','');
+      names.textContent=part.slice(3);
+      span.append('配套：',names);
+    }else span.textContent=part;
     fragments.append(span);
   }
   $("import-note").replaceChildren(fragments);
@@ -147,8 +153,16 @@ function updateTimeline() {
   slider.style?.setProperty("--played", (fraction*100)+"%");
   const total = String(doc.count) + (streamComplete ? "" : "+");
   const countChanged=$("frame-total").textContent!==total;
-  const tailHint=doc.source?.incompleteGzip?'gzip 数据尚未写完或已截断，仅显示完整帧。请重新打开以读取新增帧。':'';
-  if(Boolean($("frame-total").title)!==Boolean(tailHint))$("frame-total").title=tailHint;
+  const tailHint=doc.source?.incompleteGzip?'gzip 数据尚未写完或已截断，仅显示完整帧。请重新打开以读取新增帧。':
+    doc.source?.incompleteTail?'轨迹末帧尚未写完，仅显示完整帧。请重新打开以读取新增帧。':'';
+  const notice=$("trajectory-warning");
+  if(notice.tailHint!==tailHint){
+    notice.tailHint=tailHint;notice.textContent=tailHint;notice.hidden=!tailHint;
+    $("tail-indicator").hidden=!tailHint;
+    $("tail-indicator").title=tailHint;
+    $("frame-total").title=tailHint;
+    $("frame-total").classList.toggle("partial",!!tailHint);
+  }
   if(countChanged){
     $("frame-total").textContent=total;
     $("frame-number").style?.setProperty("--frame-width",Math.max(3,String(doc.count).length)+"ch");
@@ -176,6 +190,8 @@ function render(reset = false, strict = false, refreshControls = true) {
   try {
     if(!activeRecord)return;
     frameData = activeRecord.frame;
+    $("cell").disabled=!frameData.cell;
+    $("wrap").disabled=!StructureGeometry.hasPeriodicCell(frameData);
     if (!views) views = new StructureViews($("viewports"), chooseAtom, chooseBox, comparisonView);
     selection = selection.filter(i => i < frameData.atoms.length);
     repeatControl.sync(frameData);
@@ -382,7 +398,7 @@ function discardDocument() {
   $("ion-controls").hidden=$("ion-summary").hidden=$("ion-options").hidden=true;
   $("ion-scope").textContent="限定到所选氧";
   setupProtein(null);
-  doc?.dispose(); doc=null; activeRecord=null; navigationTarget=null; navigationTask=null;
+  doc?.dispose(); doc=null; activeRecord=null; frameData=null; navigationTarget=null; navigationTask=null;
   document.body.classList.remove("has-structure");
   $("drift-settings").disabled = true;
   inspector?.clear();
@@ -396,6 +412,7 @@ async function showDocument(store,generation) {
   const elements=new Set(record.frame.atoms.map(atom=>atom.elem));
   sceneControls.setup(record.frame,elements);
   setupProtein(record.frame);
+  if(!StructureGeometry.hasPeriodicCell(record.frame))$("wrap").checked=false;
   analysis.setup(store,record.frame);
   $("ion-controls").hidden=!!record.frame.protein||!elements.has("O")||!(elements.has("H")||elements.has("D")||elements.has("T"));
   document.body.classList.add("has-structure");$("drift-settings").disabled=false;
@@ -416,6 +433,21 @@ async function loadFile(file, reload = false) {
   $("source-toggle").hidden = binaryTrajectory; $("source-panel").hidden = true;
   $("filename").removeAttribute("data-empty-title"); $("filename").textContent = file.name; $("import-note").textContent=""; status("正在读取第一帧…");
   try {
+    if (file.resourceUri.startsWith('antigravity-file://') && !file.token) {
+      // Only the host can read its opaque per-view grant. Never guess a path from the file name.
+      const resource=await request('resources/read',{uri:file.resourceUri});
+      if(generation!==readGeneration)return;
+      const part=resource.contents?.find(item=>item.uri===file.resourceUri);
+      if(!part||!(typeof part.text==='string'||typeof part.blob==='string'))throw Error('宿主未返回所选文件');
+      const bytes=part.text??Uint8Array.from(atob(part.blob),c=>c.charCodeAt(0));
+      const selected=new File([bytes],file.name);
+      const imported=await StructureImport.open([selected],{progress:gridProgress(generation),format:$('import-format').value});
+      if(generation!==readGeneration){imported.store.dispose();return;}
+      originalPick=selected;
+      await showDocument(imported.store,generation);
+      if(generation===readGeneration)showImportNote(imported.note);
+      return;
+    }
     const linkedTrajectory = /\.svtraj$/i.test(file.name);
     if (linkedTrajectory) {
       const reply = await request('tools/call', {name:'resolve_lammps_link', arguments:file.token?{token:file.token}:{}});
@@ -746,7 +778,13 @@ $("drift-apply").onclick=async()=>{
     $("drift-state").textContent=drift?`已应用：${drift.indices.length} 个原子 · 参考帧 ${reference}`:'未启用';
   }catch(error){$("drift-error").textContent=error.message;}finally{$("drift-apply").disabled=false;}
 };
-$("source-toggle").onclick = () => { stop(); $("source-panel").hidden = !$("source-panel").hidden; if(activeRecord)$("source").value=doc.source?.original??activeRecord.text; };
+$("source-toggle").onclick = () => {
+  stop();
+  const panel=$("source-panel");
+  panel.hidden=!panel.hidden;
+  if(!panel.hidden&&activeRecord)$("source").value=doc.source?.original??activeRecord.text;
+};
+$("source-close").onclick=$("tail-indicator").onclick=$("source-toggle").onclick;
 request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "Atom Lens", version: "__ATOM_LENS_VERSION__" }, appCapabilities: {} })
   .then(result => {
     SaveTargets.capabilities(result?.hostCapabilities);

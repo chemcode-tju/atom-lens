@@ -54,7 +54,7 @@ class SnapshotTests(unittest.TestCase):
         for name, fmt, frame in [('run.dump', 'lammps-dump-text', DUMP), ('run.gro', 'gromacs', GRO)]:
             with self.subTest(fmt=fmt):
                 path = self.root / name
-                path.write_text(frame * 3 + frame[:18], encoding='utf-8', newline='\n')
+                path.write_bytes((frame * 3 + frame[:18]).encode('utf-8'))
                 token = self.token(path)
                 meta = self.call('structure_import', token=token, action='stat')
                 def read(**args: object) -> dict:
@@ -78,7 +78,7 @@ class SnapshotTests(unittest.TestCase):
         for name, header, frame in [('run.xyz', '', XYZ), ('XDATCAR', VASP_HEADER, VASP_FRAME)]:
             with self.subTest(name=name):
                 path = self.root / name
-                path.write_text(header + frame * 3 + frame[:-6], encoding='utf-8', newline='\n')
+                path.write_bytes((header + frame * 3 + frame[:-6]).encode('utf-8'))
                 params = {'_meta': {'openai/resource': {'path': str(path)}}}
                 first = read_frames({**params, 'arguments': {'frameLimit': 1}})
                 with path.open('a', encoding='utf-8', newline='\n') as output:
@@ -93,7 +93,7 @@ class SnapshotTests(unittest.TestCase):
     def test_xyz_tiny_partial_tail_terminates(self) -> None:
         for tail in ('1', '1\n', '1\ncomment', '1\ncomment\nH 0'):
             path = self.root / 'tail.xyz'
-            path.write_text(XYZ + tail, encoding='utf-8', newline='\n')
+            path.write_bytes((XYZ + tail).encode('utf-8'))
             params = {'_meta': {'openai/resource': {'path': str(path)}}}
             first = read_frames({**params, 'arguments': {'frameLimit': 1}})
             batch = read_frames({**params, 'arguments': {'version': first['version'], 'offset': first['nextOffset'], 'indexOnly': True}})
@@ -102,9 +102,9 @@ class SnapshotTests(unittest.TestCase):
 
     def test_log_and_cell_keep_opening_boundary(self) -> None:
         path = self.root / 'run.cell'
-        path.write_text('0 0 3 0 0 0 3 0 0 0 3\n1 0 4', encoding='utf-8', newline='\n')
+        path.write_bytes(b'0 0 3 0 0 0 3 0 0 0 3\n1 0 4')
         xyz = self.root / 'run.xyz'
-        xyz.write_text(XYZ * 2, encoding='utf-8', newline='\n')
+        xyz.write_bytes((XYZ * 2).encode('utf-8'))
         opened = self.call('open_structure_path', path=str(xyz), companions=[str(path)])['file']
         cell = opened['companions'][0]['token']
         meta = self.call('structure_import', token=cell, action='stat')
@@ -114,7 +114,7 @@ class SnapshotTests(unittest.TestCase):
         second = self.call('read_trajectory_frames', token=opened['token'], cellToken=cell, cellVersion=meta['version'], version=first['version'], offset=first['nextOffset'], frameLimit=1)
         self.assertEqual(second['text'], first['text'])
         log = self.root / 'log.lammps'
-        log.write_text('units real\n', encoding='utf-8', newline='\n')
+        log.write_bytes(b'units real\n')
         token = self.token(log)
         meta = self.call('structure_import', token=token, action='stat')
         with log.open('a', encoding='utf-8', newline='\n') as output:

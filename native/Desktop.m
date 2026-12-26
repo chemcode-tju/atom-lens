@@ -143,7 +143,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     });
 }
 - (void)showAboutAtomLens:(id)sender {
-    [NSApp orderFrontStandardAboutPanelWithOptions:@{NSAboutPanelOptionVersion: @""}];
+    [self runWorkspaceCommand:@"window.atomLensAbout?.()"];
 }
 - (void)createMenus {
     NSMenu *bar = [NSMenu new];
@@ -151,7 +151,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     NSMenu *appMenu = [NSMenu new]; application.submenu = appMenu;
     [appMenu addItemWithTitle:AtomLensText(@"关于 Atom Lens", @"About Atom Lens") action:@selector(showAboutAtomLens:) keyEquivalent:@""];
     [appMenu addItemWithTitle:AtomLensText(@"检查更新…", @"Check for Updates…") action:@selector(checkForUpdates:) keyEquivalent:@""];
-    [appMenu addItemWithTitle:AtomLensText(@"Codex 插件…", @"Codex Plugin…") action:@selector(showInstaller:) keyEquivalent:@","];
+    [appMenu addItemWithTitle:AtomLensText(@"插件管理…", @"Manage Plugins…") action:@selector(showPlugins:) keyEquivalent:@","];
     [appMenu addItem:[NSMenuItem separatorItem]];
     [appMenu addItemWithTitle:AtomLensText(@"退出 Atom Lens", @"Quit Atom Lens") action:@selector(terminate:) keyEquivalent:@"q"];
     NSMenuItem *file = [NSMenuItem new]; [bar addItem:file]; file.submenu = [[NSMenu alloc] initWithTitle:AtomLensText(@"文件", @"File")];
@@ -354,6 +354,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 - (void)checkForUpdates:(id)sender {
     [self runWorkspaceCommand:@"window.atomLensCheckUpdates?.()"];
 }
+- (void)showPlugins:(id)sender { [self runWorkspaceCommand:@"window.atomLensShowPlugins?.()"]; }
 - (void)showServers:(id)sender { [self runWorkspaceCommand:@"window.atomLensShowServers?.()"]; }
 - (void)showGuide:(id)sender { [self runWorkspaceCommand:@"window.atomLensGuide?.()"]; }
 - (void)captureWindow:(id)sender {

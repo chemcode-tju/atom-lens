@@ -4,15 +4,15 @@
 
 ## 桌面版安装
 
-从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases/latest) 按芯片选择对应的安装包：macOS 12+ 选择 `macOS-arm64.dmg`（Apple Silicon M 系列）或 `macOS-x86_64.dmg`（Intel），打开 DMG 后将 Atom Lens 拖到 Applications；Windows 10/11 选择 `Windows-x64-Setup.exe`（常见 Intel/AMD 电脑）或 `Windows-arm64-Setup.exe`（骁龙本 / Mac ARM 虚拟机），运行安装向导时可自定义安装目录、勾选桌面快捷方式，安装后也会注册常见结构格式的「打开方式」关联（不抢占系统默认打开程序）。所有安装包都包含基础运行环境。在 Mac 上需要聊天侧栏时，先安装 Codex，再打开 App 的“Codex 插件”并点击安装。
+从 [GitHub Releases](https://github.com/chemcode-tju/atom-lens/releases/latest) 按芯片选择对应的安装包：macOS 12+ 选择 `macOS-arm64.dmg`（Apple Silicon M 系列）或 `macOS-x86_64.dmg`（Intel），打开 DMG 后将 Atom Lens 拖到 Applications；Windows 10/11 选择 `Windows-x64-Setup.exe`（常见 Intel/AMD 电脑）或 `Windows-arm64-Setup.exe`（骁龙本 / Mac ARM 虚拟机），运行安装向导时可自定义安装目录、勾选桌面快捷方式，安装后也会注册常见结构格式的「打开方式」关联（不抢占系统默认打开程序）。所有安装包都包含基础运行环境。在 Mac 上需要聊天侧栏时，先安装 Codex，再在「设置 → 插件管理」中选择运行位置和 Codex，点击安装。
 
-服务器图形安装与独立查看见[桌面与 SSH 使用说明](desktop.md)。服务器需要已有 Python 3.9+；可以同时注册远程 Codex 插件。
+服务器图形安装与独立查看见[桌面与 SSH 使用说明](desktop.md)。桌面版 v0.0.6 支持自动部署独立查看器（Python 3.9+）或只读 SFTP（无需远程 Python）。设置中的 **插件管理** 单独配置 Codex、Antigravity 和 DeepSeek Harness，详见 [MCP 指南](mcp.md)。
 
 图形安装包中也包含预编译的保存助手，勾选即可安装，无需编译。请保留主应用：插件和可选助手使用其中的 Python；如果移动主应用，重新打开应用并安装一次，以更新路径。更新应用前先退出 Atom Lens；更新保存助手时重新勾选该选项。
 
 当前包只做了本地 ad-hoc 签名，尚未使用 Developer ID 签名或通过 Apple 公证。正式分发前的工作见[Mac 打包说明](macos-release.md)。
 
-## 源码与服务器安装
+## 从源码安装 Codex 插件
 
 在完整仓库的根目录运行 `python3 install.py`。Mac 可以双击 `Install.command`；Linux 服务器使用同一个 Python 安装器。服务器首次安装前，先建立对应的 Codex 远程聊天，或在服务器配置支持插件的 Codex CLI。
 
@@ -28,6 +28,11 @@
 | --- | --- |
 | 安装器管理的插件注册目录 | `~/.codex/structure-viewer-source` |
 | Codex 运行缓存 | 由 `codex plugin add` 管理 |
+| SSH 查看器 | `~/.local/share/atom-lens/viewer` |
+| 远程 Codex 运行目录 | `~/.local/share/atom-lens/backend` |
+| Antigravity 目录插件 | `~/.gemini/config/plugins/atom-lens` |
+| DeepSeek Harness 工具 | `~/.local/share/atom-lens/deepseek/<profile>`。自定义 `DSH_HOME` 会在目录名后加路径摘要，避免不同配置目录中的同名插件互相覆盖。 |
+| DeepSeek Harness 配置 | `$DSH_HOME/profiles/<profile>/cordis.patch.yml`，默认 `DSH_HOME=~/.dsh` |
 | 保存助手（可选） | `~/Applications/Atom Lens Helper.app` |
 | 助手登录项（可选） | `~/Library/LaunchAgents/org.atom-lens.helper.plist` |
 | 助手独立连接设置（可选） | `~/Library/Application Support/Structure Viewer/connection.json` |
@@ -106,7 +111,12 @@ python3 native/install_helper.py
 
 Git 安装：`git pull --ff-only` 后重新运行 `python3 install.py`。使用专门环境时先激活它。ZIP 安装：下载新版完整源码后运行同一安装器。Mac 保存助手更新时重新运行 `python3 native/install_helper.py`。
 
-卸载插件使用：
+Antigravity 和 DeepSeek Harness 的插件请在对应的运行位置点击 **更新插件**。切换 Python 或移动本机应用后请重新检查。如果已有同名插件来自其他来源，请先核实其配置。Atom Lens 遇到冲突时会停止安装。
+
+- 卸载 Antigravity 插件时，先在对应工作区停用。对于应用安装的目录插件，只移除带 `.atom-lens-antigravity` 标记的 Atom Lens 目录，保留其他插件。
+- 卸载 DeepSeek Harness 工具时，先备份所选配置。只移除 `cordis.patch.yml` 中由 `# Atom Lens MCP begin` 和 `# Atom Lens MCP end` 标记的整段内容。若不再有其他列表项，请保留注释并写入空列表 `[]`。确认该配置重启正常后，方可移除对应的 Atom Lens 工具目录。不要删除整个 Harness 配置。
+
+卸载 Codex 插件可使用以下命令。
 
 ```sh
 codex plugin remove structure-viewer@atomic-structure-tools

@@ -101,7 +101,21 @@ button:hover:not(:disabled),select:hover { background-color:var(--hover); border
 .import-options summary { display:flex; align-items:center; gap:8px; color:var(--text); cursor:pointer; }
 .import-options summary::before { content:""; width:6px; height:6px; border:solid var(--faint); border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
 details[open].import-options>summary::before { transform:rotate(135deg); }
-#import-note { font-size:13px; margin:0; }
+#source-panel { border-top:1px solid var(--border); padding:6px 10px 8px; gap:5px; overflow:auto; }
+#source-panel .section-head { display:flex; align-items:center; gap:10px; margin:0; flex:none; }
+#source-title { white-space:nowrap; font-size:12px; }
+#source-close { margin-left:auto; display:grid; place-items:center; flex:none; width:24px; height:24px; min-height:0; padding:0; background:transparent; border:0; }
+#source-close:hover { background:var(--hover); }
+#import-note,#trajectory-warning { font-size:12px; margin:0; padding:0; overflow-wrap:anywhere; color:var(--muted); }
+#trajectory-warning { padding-bottom:2px; }
+#source-panel textarea { min-height:64px; }
+#frame-total.partial::after { content:'*'; vertical-align:super; font-size:.8em; }
+#frame-total.partial { cursor:help; }
+#tail-indicator[hidden] { display:none; }
+/* When the frame counter is hidden, keep a route to the incomplete-frame notice. */
+@media(min-width:296px) {
+  .bottom-toolbar:not(:has(.single-frame)) #tail-indicator { display:none; }
+}
 .viewports { border:.5px solid var(--border); border-radius:var(--radius-inner); overflow:hidden; background:var(--border); }
 .viewports[data-layout=single] .viewport.active { border-color:transparent; }
 .viewport:focus { outline:none; }

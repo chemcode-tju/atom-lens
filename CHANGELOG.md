@@ -2,6 +2,14 @@
 
 本文件记录源码版本的功能变化，版本号不代表已创建同名 GitHub Release。历史条目描述当时行为，当前安装和使用方式以 [README.md](README.md) 为准。
 
+## [v0.0.6 桌面版](docs/releases/0.0.6.md)（2026-12-27）
+
+- [服务器连接](docs/desktop.md)可以直接粘贴 SSH 命令，识别 OpenSSH 和 Codex 主机，支持远端 Python 3.9 和只读 SFTP。
+- [插件管理](docs/mcp.md)将独立查看器与智能体插件分开配置。插件 0.13.8 支持 Codex、Antigravity 和 DeepSeek Harness，区分本地与远程主机、Desktop 与 ACP 配置。
+- 「关于」提供版本信息、更新入口、可预览的诊断报告和 GitHub 反馈入口。
+- 修复 XYZ、extxyz、LAMMPS dump 和 gzip 的部分尾帧读取错误。切到无周期晶胞的帧时暂停 Wrap，避免播放和导出中断。
+- 修复接触与水离子分析忽略周期边界选项的问题。对不适用的帧属性统计与筛选组合明确报错。
+
 ## v0.0.5 桌面版（2026-12-24）
 
 - 新增多架构桌面安装包支持：在原有 Apple Silicon Mac（`macOS-arm64`）与 Windows x64（`Windows-x64`）基础上，新增 Intel Mac（`macOS-x86_64`）与 Windows ARM64（`Windows-arm64`）原生安装包及应用内按芯片架构匹配更新，GitHub Actions 云端自动完成 4 架构构建与实机校验。

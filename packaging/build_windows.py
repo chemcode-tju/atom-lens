@@ -79,11 +79,13 @@ def populate_application(root: Path, app: Path, python_archive: Path, arch: str)
 
     ignore = shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store", "archive")
     shutil.copytree(root / "plugin", viewer / "plugin", ignore=ignore)
+    shutil.copytree(root / "native/brands", viewer / "native/brands", ignore=ignore)
     for filename in ("LICENSE", "install.py", ".agents/plugins/marketplace.json", "examples/water.xyz",
                      "examples/path-sites.extxyz", "examples/aqueous-interface.extxyz",
                      "native/connection.py", "native/desktop_host.py", "native/desktop_backend.py",
+                     "native/ssh_profiles.py", "native/ssh_transport.py", "native/sftp_viewer.py",
                      "native/desktop_worker.py", "native/desktop_profiles.py", "native/desktop_updates.py", "native/update_sync.py", "native/remote_bootstrap.py",
-                     "native/desktop.html"):
+                     "native/desktop.html", "native/diagnostics.py", "native/agent_setup.py", "native/about.html", "design/app-icon.png"):
         destination = viewer / filename
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / filename, destination)
@@ -159,6 +161,9 @@ def main() -> None:
                 "--set-version-string", "LegalCopyright", "Atom Lens contributors (MIT)",
             ], check=True)
         switch = "/" if sys.platform == "win32" else "-"
+        helper = app / "resources/atom-lens/native/SSHAskPass.exe"
+        subprocess.run([compiler, f"{switch}INPUTCHARSET", "UTF8", f"{switch}DOUTPUT_FILE={helper}",
+                        str(root / "native/windows/SSHAskPass.nsi")], cwd=staging, check=True)
         installer = staging / name
         # NSIS on Windows needs native separators in recursive wildcards.
         subprocess.run([compiler, f"{switch}INPUTCHARSET", "UTF8",

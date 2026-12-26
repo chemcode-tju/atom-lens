@@ -46,6 +46,12 @@ const gro=(step,precision=3)=>`time ${step}\n1\n${'1'.padStart(5)}${'SOL'.padEnd
   bytes.text=()=>{throw Error('Must not read complete trajectory');};
   const opened=await md.open(bytes,'lammps-dump-text',[{name:'in',text:'dump_modify v element Cu O'}]);
   assert.equal(opened.store.count,1);
+  for(const tail of ['1 1 0 1','1 1 0 0 2.3e+']){
+    const partial=await md.open(new File([dump(),dump(1,undefined,'2 2 .5 .5 .5\n'+tail)],'live.dump'),
+      'lammps-dump-text',[{name:'in',text:'dump_modify v element Cu O'}]);
+    await partial.store.scan(()=>{});
+    assert.equal(partial.store.count,1);assert(partial.store.complete&&partial.store.source.incompleteTail);
+  }
   await opened.store.scan(()=>{});assert.equal(opened.store.count,501);
   assert.equal((await opened.store.get(500)).frame.atoms[0].elem,'Cu');
   for(let i=0;i<20;i++)await opened.store.get(i);

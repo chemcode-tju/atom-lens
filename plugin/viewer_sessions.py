@@ -39,7 +39,8 @@ def bounded(data: Any, maximum: int) -> None:
         raise ValueError("Malformed or oversized viewer message.")
 
 
-def check_args(name: str, args: Data) -> None:
+def check_args(name: str, args: Data) -> Data:
+    """Validate the public input, then share one atom-selection representation across both hosts."""
     validate(args, by_name[name]["inputSchema"])
     if name in {"inspect_structure", "analyze_structure"}:
         if bool(args.get("path")) == bool(args.get("session")):
@@ -49,10 +50,24 @@ def check_args(name: str, args: Data) -> None:
         if args.get("path") and ("expectedRevision" in args or args.get("show")):
             raise ValueError("A mounted session is required for a revision or live plot.")
     analysis = args.get("analysis", {})
+    if analysis.get("kind") == "geometry" and "pairs" in analysis:
+        if "selection" in args or len(analysis["pairs"]) != 1:
+            raise ValueError("Geometry accepts one distance pair [[i,j]] or selection.indices for 2–4 atoms, never both.")
+        analysis = analysis.copy()
+        pair = analysis.pop("pairs")[0]
+        if pair[0] == pair[1]:
+            raise ValueError("A distance requires two different atom indices.")
+        args = {**args, "selection": {"indices": pair}, "analysis": analysis}
     if "path" in args and "selected" in {analysis.get("scope"), analysis.get("align")} and "selection" not in args:
         raise ValueError("A selected group requires an explicit selection in a path query.")
     if analysis.get("kind") == "property" and not analysis.get("field"):
         raise ValueError("Property analysis requires a field.")
+    if "filter" in analysis and analysis["kind"] != "property":
+        raise ValueError("analysis.filter applies to a property series. Use selection.filter to select atoms.")
+    if analysis.get("kind") == "property" and analysis["field"].startswith("@frame/"):
+        if ("selection" in args or analysis.get("scope", "all") != "all"
+                or any(key in analysis for key in ("filter", "op", "category"))):
+            raise ValueError("A per-frame field already has one value per frame. Omit atom selection, filter and op.")
     if "category" in analysis and (analysis["kind"] != "property" or analysis.get("op", "count") != "count"):
         raise ValueError("Use category with a property count.")
     if "referencePath" in analysis and "reference" in analysis:
@@ -60,9 +75,14 @@ def check_args(name: str, args: Data) -> None:
     if "pbcMode" in analysis and (analysis["kind"] not in {"rmsd", "rmsf"} or "periodic" in analysis):
         raise ValueError("Use pbcMode only for RMSD/F and omit periodic.")
     if "pairs" in analysis and analysis["kind"] != "alignment":
-        raise ValueError("Atom pairs are supported for alignment.")
-    if analysis.get("kind") == "sasa" and any(key in analysis for key in ("first", "last", "step")):
-        raise ValueError("Use frame for a single SASA calculation or sasaSeries for a frame range.")
+        raise ValueError("Use pairs for alignment or a single geometry distance.")
+    if any(key in analysis for key in ("first", "last", "step")):
+        if analysis["kind"] == "sasa":
+            raise ValueError("Use frame for a single SASA calculation or sasaSeries for a frame range.")
+        if analysis["kind"] not in {"property", "geometry", "trails", "rdf", "rmsd", "rmsf", "sasaSeries"}:
+            raise ValueError(f"{analysis['kind']} uses one frame. Specify frame instead of a range.")
+        if "last" in analysis and analysis.get("first", 1) > analysis["last"]:
+            raise ValueError("analysis.first cannot exceed analysis.last.")
     if "coordinateSpace" in analysis:
         if analysis["kind"] != "section":
             raise ValueError("Use coordinateSpace only for sections.")
@@ -88,6 +108,7 @@ def check_args(name: str, args: Data) -> None:
         elif export.get("format", "mp4") not in {"mp4", "mov", "gif"} or set(export) & {"dpi", "crop", "transparent"}:
             raise ValueError("Use animation export settings for an animation dialog.")
     bounded(args, 262144)
+    return args
 
 
 def prepare(paths: StructurePaths, args: Data) -> Data:
@@ -257,7 +278,7 @@ class ViewerSessions:
         if not isinstance(args, dict):
             raise ValueError("Expected object arguments.")
         if name != "structure_session_sync":
-            check_args(name, args)
+            args = check_args(name, args)
             if args.get("path"):
                 return reply(analyze_path(args))
         with self.lock:

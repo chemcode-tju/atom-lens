@@ -64,12 +64,18 @@ const context=vm.createContext({
       result=restoredConnection?{restoredConnection}:{error:'SSH unavailable'};ok=!!restoredConnection;
     }
     else if(route==='local-codex')result={installed:null};
-    else if(route==='bootstrap')result={
-      system:'Linux',architecture:'x86_64',pythonVersion:'3.11',version:'0.13.5',
+    else if(route==='integration'&&body.integration==='antigravity')result={
+      pythonVersion:'3.9.6',agyVersion:'1.6.4',agyStatus:'ready',pluginInstalled:body.install,pluginManaged:true,
+      pluginVersion:body.install?'0.13.7':'',pluginVerified:body.install,registered:body.install
+    };
+    else if(route==='bootstrap'||route==='integration')result={
+      system:'Linux',architecture:'x86_64',pythonVersion:'3.11',python:'/opt/env/bin/python',version:'0.13.5',
+      codexCliPath:'/opt/bin/codex',codexCliVersion:'codex-cli 0.177.3',codexCliStatus:'ready',
       codexInstalled:true,codexManaged:true,codexNeedsLink:!body.install,
       codexVersion:body.install?'0.13.5':'0.13.3',codexVerified:body.install
     };
-    else if(route==='hosts')result={hosts:['hpc2','hpc3','new-host'],config:'/tmp/ssh-config'};
+    else if(route==='hosts')result={hosts:['hpc2','hpc3','new-host'],config:'/tmp/ssh-config',
+      codexHosts:[{name:'Codex lab',host:'me@lab',port:'2201',identity:'/tmp/my key'}]};
     else if(route==='profiles'){
       if(body.action==='save'){
         const saved={...body.profile,id:body.profile.id||'new-profile'};
@@ -213,22 +219,42 @@ async function checkMacTitlebar(){
   assert.equal(element('server-list').value,'','Opening the list must not preselect a host');
   assert.equal(calls.filter(c=>c.route==='connect'||c.route==='bootstrap').length,0);
   element('server-list').value='saved:first';element('server-list').onchange();await settle();
-  assert.equal(element('ssh-python').value,'/env/a/python3');assert.equal(element('remote-codex').checked,true);
+  assert.equal(element('ssh-python').value,'/env/a/python3');
   await run("serverAction('connect')");
   assert.match(element('connection-status').textContent,/hpc3/);
   assert.equal(element('server-status').textContent,'','Do not retain a connecting status after success');
   const connectionCalls=calls.filter(c=>c.route==='connect').length;
   element('server-list').value='saved:second';element('server-list').onchange();await settle();
-  assert.equal(element('ssh-python').value,'/env/b/python3');assert.equal(element('remote-codex').checked,false);
+  assert.equal(element('ssh-python').value,'/env/b/python3');
   assert.equal(calls.filter(c=>c.route==='connect').length,connectionCalls,'Selecting must not reconnect');
   assert.match(element('connection-status').textContent,/hpc3/,'Selection must not change the current connection label');
   await element('check').onclick();
-  assert.match(element('server-status').textContent,/后端：0\.13\.5\nCodex：0\.13\.3 · 待同步/);
-  await element('deploy').onclick();
-  const update=calls.filter(c=>c.route==='bootstrap').at(-1).body;
-  assert.equal(update.install,true);
-  assert.equal(update.codex,false,'Updating a managed plugin must not opt into new installations');
-  assert.match(element('server-status').textContent,/Codex：0\.13\.5 · 已同步并验证/);
+  const report=()=>element('server-report').children.map(row=>row.children[1].textContent);
+  assert.deepEqual(report(),['3.11 · Linux · x86_64','0.13.5']);
+  assert.equal(calls.filter(c=>c.route==='integration').length,0,'Opening SSH cannot inspect plugins');
+  assert.equal(Object.hasOwn(calls.find(c=>c.route==='connect').body.profile,'codex'),false);
+  const countBefore=calls.filter(c=>['connect','disconnect','activate'].includes(c.route)).length;
+  await run('window.atomLensShowPlugins()');
+  assert.equal(calls.filter(c=>c.route==='integration').length,0);
+  element('plugin-location').value='saved:second';element('plugin-location').onchange();
+  await element('plugin-check').onclick();
+  const plugins=()=>element('plugin-report').children.map(row=>row.children[1].textContent);
+  assert.deepEqual(plugins(),['3.11 · Linux · x86_64','codex-cli 0.177.3','0.13.3 · 待同步']);
+  assert.equal(element('plugin-report').children[1].children[1].children[0].textContent,'/opt/bin/codex');
+  await element('plugin-install').onclick();
+  const update=calls.filter(c=>c.route==='integration').at(-1).body;
+  assert.equal(update.install,true);assert.equal(update.integration,'codex');
+  assert.equal(update.profile.host,'hpc2');assert.equal(update.location,'ssh');
+  assert.match(plugins()[2],/^0\.13\.5 · 已同步并验证/);
+  element('plugin-antigravity').onclick();element('plugin-location').value='local';element('plugin-location').onchange();
+  await element('plugin-install').onclick();
+  const agy=calls.filter(c=>c.route==='integration').at(-1).body;
+  assert.equal(agy.integration,'antigravity');assert.equal(agy.location,'local');assert.ok(!agy.profile);
+  assert.match(plugins()[2],/启动验证通过/);
+  assert.equal(calls.filter(c=>['connect','disconnect','activate'].includes(c.route)).length,countBefore);
+  element('plugin-close').onclick();
+  run("showServerReport({pythonVersion:'3.9.6',codexInstalled:null,codexCliStatus:'not-found'})");
+  assert.deepEqual(report().slice(1),['首次连接时自动配置']);
   assert.equal(run("remotePluginStatus({codexInstalled:true,codexVersion:'0.13.5',codexManaged:false})"),'0.13.5 · 其他来源，未修改');
   assert.equal(run("remotePluginStatus({codexInstalled:true,codexVersion:'0.13.5',codexSynced:true,codexEnabled:false})"),'0.13.5 · 已同步 · 未启用');
   assert.match(run("remotePluginStatus({codexInstalled:true,codexVerified:true,codexLive:{reloaded:2}})"),/已重载 × 2/);
@@ -382,7 +408,13 @@ async function checkMacTitlebar(){
   assert.equal(run('activeViewer().label'),'remote.xyz');
   assert.equal(element('desktop-host').value,'hpc3');
   assert.equal(element('browser-dialog').open,false);
-  run('newProfile()');assert.equal(element('ssh-host').value,'');assert.equal(element('ssh-python').value,'python3');
+  element('server-list').value='codex:0';element('server-list').onchange();
+  assert.equal(element('ssh-host').value,'me@lab');
+  assert.equal(element('ssh-port').value,'2201');
+  assert.equal(element('ssh-identity').value,'/tmp/my key');
+  assert.equal(element('server-report').hidden,true);
+  run('newProfile()');assert.equal(element('ssh-host').value,'');assert.equal(element('ssh-python').value,'');
+  assert.equal(run('profile().python'),'python3');assert.equal(run('profile().identity'),'');
   element('server-name').value='第三台';element('ssh-host').value='user@third';await element('server-save').onclick();
   assert.equal(profiles.length,3);assert.match(element('connection-status').textContent,/hpc3/);
   const remote=run('activeViewer()');

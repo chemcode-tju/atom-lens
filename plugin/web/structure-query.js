@@ -15,6 +15,14 @@
   const translate=s=>node?require('./i18n.js').translate(s):root.StructureI18n.translate(s,'en');
   const real=(frame,i)=>frame.atoms[i]&&!frame.atoms[i].virtual;
   const one=i=>i+1;
+  function frameCounts(store){
+    const complete=!!store.complete;
+    const counts={framesIndexed:store.count,indexComplete:complete,totalFrames:complete?store.count:null};
+    if(!complete)counts.indexHint='Partial index. Use inspect_structure with indexAll=true only if the full frame count is needed.';
+    if(store.source?.incompleteGzip||store.source?.incompleteTail)
+      counts.indexWarning='Incomplete trajectory tail. Only complete frames in this snapshot were counted.';
+    return counts;
+  }
   // One-frame queries and bounded ranges work even while the rest of the
   // trajectory is being indexed. Never scan a long run just to read frame 1.
   function requiredFrames(args,current=1){
@@ -122,7 +130,7 @@
     if((spec?.scope==='selected'||spec?.align==='selected')&&(!args.selection&&!hooks.selected||!ids.length))
       throw Error('A selected group requires a non-empty selection.');
     // A streaming/conversion store can use an internal parser name such as preview.extxyz.
-    const meta={name:bounded(hooks.sourceName||store.name),frame:frameNumber,framesIndexed:store.count,indexComplete:store.complete,matched:ids.length};
+    const meta={name:bounded(hooks.sourceName||store.name),frame:frameNumber,...frameCounts(store),matched:ids.length};
     if(!spec)return {...meta,...inspect(frame,ids,args,context)};
     const entries=(items,extra={})=>({...meta,kind,...extra,...page(items,args)});
     if(kind==='sasa'){
@@ -155,10 +163,14 @@
         items:sample.items.map(i=>({atom:i+1,referenceAtom:fit.mapping[i]>=0?fit.mapping[i]+1:null,
           displacement:Array.from(fit.displacement.slice(3*i,3*i+3))}))};
     }
+    const neighborhood=kind==='water'||kind==='contacts';
+    const periodicSearch=neighborhood&&(spec.periodic??F.periodic(frame));
+    if(periodicSearch&&!G.hasPeriodicCell(frame))
+      throw Error('A periodic search needs a cell with at least one periodic axis.');
     if(kind==='water'){
-      const {entries:sites,counts,ignored}=W.analyze(frame,{cutoff:spec.cutoff,scope:args.selection?new Set(ids):null});
+      const {entries:sites,counts,ignored}=W.analyze(frame,{cutoff:spec.cutoff,periodic:periodicSearch,scope:args.selection?new Set(ids):null});
       return entries(sites.map(({kind,index,oxygens,hydrogens,delta,gap})=>({kind,atom:index+1,
-        oxygens:oxygens.map(one),hydrogens:hydrogens.map(one),delta,gap})),{counts,ignored});
+        oxygens:oxygens.map(one),hydrogens:hydrogens.map(one),delta,gap})),{counts,ignored,periodic:periodicSearch});
     }
     if(kind==='section'){
       if(!spec.section)throw Error('A plane definition is required.');
@@ -177,11 +189,11 @@
     }
     if(kind==='contacts'){
       if(!ids.length||!args.selection&&!hooks.selected)throw Error('Select central atoms for the contact search.');
-      const local=C.environment(frame,{source:frame,seeds:ids,radius:spec.cutoff??5,water:true});
+      const local=C.environment(frame,{source:frame,seeds:ids,radius:spec.cutoff??5,water:true,periodic:periodicSearch});
       if(!local)throw Error('No local environment.');
       const items=frame.protein?local.contacts.map(({seed,index,distance})=>({seed:one(seed),atom:one(index),distance})):
         Array.from(local.members,one);
-      return entries(items,{unit:'Å',members:local.members.size,cutoff:spec.cutoff??5});
+      return entries(items,{unit:'Å',members:local.members.size,cutoff:spec.cutoff??5,periodic:periodicSearch});
     }
     if(['trails','geometry'].includes(kind)&&!args.selection&&!hooks.selected)throw Error('Provide the atom selection in measurement order.');
     const rms=kind==='rmsd'||kind==='rmsf';
@@ -195,6 +207,6 @@
     await hooks.plot?.(result,ids,scope);
     return {...meta,...pack(result,args)};
   }
-  const api={select,query,inspect,pack,describe,alignment,requiredFrames};
+  const api={select,query,inspect,pack,describe,alignment,requiredFrames,frameCounts};
   if(node)module.exports=api;else root.StructureQuery=api;
 })(typeof window!=='undefined'?window:globalThis);

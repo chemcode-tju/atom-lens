@@ -15,6 +15,18 @@ assert.equal(exported.frame.atoms[1].x,1);assert(Math.abs(exported.frame.atoms[0
 assert.equal(next.atoms[0].x,16);assert.equal(reference.atoms[0].x,1);
 assert.equal(preview.options.lighting,exported.options.lighting);
 assert.deepEqual(Scene.build(reference,settings),preview);
+// Movie settings are frozen once, even when a frame omits its lattice.
+const movie=Scene.settings(reference,{wrap:true});
+for(const invalid of [{cell:null},{pbc:[false,false,false]},{cell:[[0,0,0],[0,0,0],[0,0,0]]}]){
+  const record={...next,...invalid};
+  const result=Scene.build(record,movie);
+  assert.equal(result.frame,record);
+  assert.equal(result.options.wrap,false);
+  assert.equal(movie.wrap,true);
+}
+const slab={...next,cell:[[10,0,0],[0,10,0],[0,0,0]],pbc:[true,true,false]};
+assert.equal(Scene.build(slab,movie).options.wrap,true);
+assert(Math.abs(Scene.build(slab,movie).frame.atoms[0].x-6)<1e-9);
 assert.throws(()=>Scene.build({...next,atoms:[{elem:'C',x:0,y:0,z:0}]},settings),/对应/);
 console.log('Shared scene: frozen display settings, ID remapping, drift then wrap, identical lighting and unchanged input coordinates passed.');
 

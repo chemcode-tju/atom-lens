@@ -22,7 +22,7 @@ class HostImportTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             companion = root / 'in.sim'
-            companion.write_text('units metal\n', encoding='utf-8', newline='\n')
+            companion.write_bytes(b'units metal\n')
             for fmt, name, frame in [
                 ('gromacs', 'sample.gro', 'title\n1\n    1SOL      O    1   0.100   0.200   0.300\n1 1 1\n'),
                 ('lammps-dump-text', 'dump.run', 'ITEM: UNITS\nmetal\nITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n1\nITEM: BOX BOUNDS pp pp ff\n0 10\n0 10\n0 10\nITEM: ATOMS id element x y z\n1 O 1 2 3\n'),
@@ -46,7 +46,7 @@ class HostImportTests(unittest.TestCase):
                 self.assertEqual(index['text'],'')
                 self.assertEqual(len(index['offsets']),3)
                 self.assertEqual(call(action='frames',format=fmt,version=version,offset=index['offsets'][-1])['text'],first['text'])
-                path.write_text(frame, encoding='utf-8', newline='\n')
+                path.write_bytes(frame.encode('utf-8'))
                 with self.assertRaisesRegex(ValueError,'改变'):
                     call(action='frames',format=fmt,version=version,offset=0)
 

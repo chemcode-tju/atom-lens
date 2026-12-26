@@ -1,12 +1,14 @@
 'use strict';
 const assert = require('node:assert/strict');
+const path = require('node:path');
+const resources = process.env.ATOM_LENS_TEST_RESOURCES;
 const {
   isInsideDirectory,
   isValidUpdateInstallerPath,
   safeSaveDirectory,
   readInitialThemeMode,
   computeWindowBounds,
-} = require('../native/windows/window-helpers.cjs');
+} = require(resources ? path.join(resources, 'app/window-helpers.cjs') : '../native/windows/window-helpers.cjs');
 
 // 1. Update installer path validation across Windows 8.3 short/long paths & case variants
 {

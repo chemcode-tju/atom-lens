@@ -100,6 +100,40 @@ async function verifyRepeats(page,frame,control,send){
   });
   assert.equal(passes,1);
 }
+async function checkIncompleteFrame(frame,shot) {
+  const first='1\nlabel="设置"\nCu 1 2 3\n';
+  const upload=text=>frame.setInputFiles('#file-picker',{name:'test.extxyz',mimeType:'text/plain',buffer:Buffer.from(text)});
+  await upload(first+'1\nProperties=species:S:1:pos:R:3:forces:R:3\nCu 1 2 3 4 5 1e-');
+  await frame.waitForFunction(()=>!loading && (doc?.complete && doc.source.incompleteTail || !$('status').hidden));
+  assert.equal(await frame.textContent('#status'),'');
+  assert.equal(await frame.evaluate(()=>doc.count),1);
+  assert(await frame.isDisabled('#wrap'));
+  assert(!await frame.isChecked('#wrap'));
+  await frame.evaluate(()=>player.show());
+  assert(await frame.isHidden('#trajectory-tools'));
+  await frame.click('#tail-indicator',{timeout:5000});
+  assert(await frame.isVisible('#trajectory-warning'));
+  assert.match(await frame.textContent('#trajectory-warning'),/last frame is incomplete/i);
+  assert.equal(await frame.inputValue('#source'),first);
+  await frame.evaluate(()=>showImportNote('自动识别：XYZ · 配套：设置'));
+  assert.equal(await frame.textContent('#import-note'),'Detected XYZ · Companions: 设置');
+  await frame.evaluate(()=>StructureI18n.setLanguage('zh-CN'));
+  assert.equal(await frame.textContent('#import-note'),'自动识别：XYZ · 配套：设置');
+  assert.match(await frame.textContent('#trajectory-warning'),/末帧/);
+  await frame.evaluate(()=>StructureI18n.setLanguage('en'));
+  assert.equal(await frame.textContent('#import-note'),'Detected XYZ · Companions: 设置');
+  await shot('mcp-incomplete');
+  assert.equal(await frame.evaluate(()=>analysis.workbench.warning),'');
+  assert(await frame.isHidden('#lab-message'));
+  await frame.click('#source-close');
+  assert(await frame.isHidden('#source-panel'));
+  await upload(first+first);
+  await frame.waitForFunction(()=>doc?.complete && doc.count===2);
+  assert(await frame.isHidden('#tail-indicator'));
+  assert(await frame.isHidden('#trajectory-warning'));
+  assert.equal(await frame.getAttribute('#frame-total','title'),'');
+  assert.equal(await frame.evaluate(()=>analysis.workbench.warning),'');
+}
 async function main(){
   fs.mkdirSync(out,{recursive:true});
   await rpc('initialize',{protocolVersion:'2025-11-25',capabilities:{},clientInfo:{name:'lens-test',version:'1'}});
@@ -203,10 +237,15 @@ async function main(){
     await control({repeat:[1,1,1]});
     const data=(await send('inspect_structure',{limit:2,fields:['charge','forces','local_order']})).structuredContent.result;
     assert.equal(data.name,path.basename(fixture));
+    assert.equal(data.totalFrames,41);assert(data.indexComplete);
     assert.equal(data.atoms.length,2);assert.equal(data.atoms[0].values[1].length,3);
     const direct=await call('analyze_structure',{path:fixture,selection:{indices:[1,2,8]},analysis:{kind:'geometry'}});
     const plot=(await send('analyze_structure',{analysis:{kind:'geometry'}})).structuredContent.result;
     assert.deepEqual(plot.values,direct.structuredContent.values);assert.equal(plot.frame,11);
+    const pair={kind:'geometry',pairs:[[1,2]],first:1,last:41,step:10};
+    const short=(await send('analyze_structure',{analysis:pair,show:false})).structuredContent.result;
+    assert.deepEqual(short.frames,[1,11,21,31,41]);
+    assert(Math.abs(short.values[2]-2.6045680798)<1e-8);
     await shot('mcp-2');
     const counts=(await send('analyze_structure',{analysis:{kind:'property',field:'layer',category:'upper'}})).structuredContent.result;
     assert.deepEqual(counts.values,Array(41).fill(30));
@@ -476,6 +515,61 @@ async function main(){
       }else assert.deepEqual(result.patches,[[1,1,1]]);
     }
     await frame.evaluate(()=>{delete globalThis.waterModel;});
+    await control({wrap:true});
+    assert(await frame.isChecked('#wrap'));
+    await checkIncompleteFrame(frame,shot);
+    // A cell may be absent in one MD snapshot. A saved Wrap preference must
+    // not block seeking or exporting, and must resume with the next cell.
+    const scratch=fs.mkdtempSync(path.join(require('node:os').tmpdir(),'lens-wrap-'));
+    const mixedFile=path.join(scratch,'mixed-cells.extxyz');
+    const lattice='Lattice="10 0 0 0 10 0 0 0 0" pbc="T T F"';
+    const mixed=[11,2,13].map((x,i)=>'2\n'+(i===1?'molecule':lattice)+'\nCu '+x+' 0 0\nO 4 0 0\n').join('');
+    fs.writeFileSync(mixedFile,mixed);
+    try{
+      const run=await call('open_structure_path',{path:mixedFile,scene:{wrap:true,orientation:'xy',panel:'closed'}});
+      session=run.structuredContent.session;
+      await page.evaluate(params=>document.querySelector('iframe').contentWindow.postMessage(
+        {jsonrpc:'2.0',method:'ui/notifications/tool-result',params},location.origin),run);
+      await ack(run);
+      for(const i of [1,2,3]){
+        const active=(await control({frame:i})).structuredContent.state;
+        assert.equal(active.wrap,i!==2);
+        assert.equal(await frame.isDisabled('#wrap'),i===2);
+        assert.equal(await frame.evaluate(()=>frameData.atoms[0].x),[11,2,13][i-1]);
+        assert(Math.abs(await frame.evaluate(()=>views.scene.frame.atoms[0].x)-i)<1e-9);
+        if(i===2)await control({wrap:true},true);
+      }
+      await control({frame:1});
+      await frame.evaluate(()=>{
+        $('animation-fps').value='3';
+        $('playback-step').value='1';
+        $('playback-speed').value='1';
+        $('playback-loop').checked=false;
+        updatePlaybackSettings();
+        player.show();
+      });
+      await frame.click('#play');
+      await frame.waitForFunction(()=>frameIndex===1&&!views.scene.options.wrap,null,{timeout:5000});
+      await frame.waitForFunction(()=>frameIndex===2&&timer===null,null,{timeout:5000});
+      assert(await frame.evaluate(()=>views.scene.options.wrap));
+      assert.equal(await frame.textContent('#status'),'');
+      if(movies){
+        await control({exportDialog:'animation',exportSettings:{format:'mp4',edge:1280,legend:false,
+          first:1,last:3,step:1,fps:3,freeze:false}});
+        await frame.waitForFunction(()=>animationHost?.directory);
+        await frame.selectOption('#animation-destination','server');
+        await frame.click('#animation-save');
+        await frame.waitForFunction(()=>!animationBusy&&$('animation-result').textContent,null,{timeout:120000});
+        const movie=await frame.textContent('#animation-result');
+        assert(movie.includes(out),movie);
+        console.log('Mixed-cell MP4',path.basename(movie));
+        await frame.click('#animation-close');
+        assert.equal(await frame.evaluate(()=>frameIndex),2);
+      }
+      assert.equal(fs.readFileSync(mixedFile,'utf8'),mixed);
+    }finally{
+      fs.unlinkSync(mixedFile);fs.rmdirSync(scratch);
+    }
     assert.deepEqual(errors,[]);
     console.log('MCP browser protocol, headless parity, interactive commands and preview passed.');
   }catch(e){await shot('mcp-failure');throw e;}

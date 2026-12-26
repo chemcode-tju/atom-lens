@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "viewer": {
+      "command": "python3",
+      "args": ["-X", "utf8", "-B", "${PLUGIN_ROOT}/plugin/server.py"],
+      "env": { "ATOM_LENS_CLIENT": "antigravity" }
+    }
+  }
+}

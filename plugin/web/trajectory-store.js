@@ -143,6 +143,7 @@
       if(batch.headerOffsets){this.headerOffsets ||= [];this.headerOffsets.push(...batch.headerOffsets);}
       this.offsets.push(...batch.offsets);this.offset=batch.nextOffset;this.complete=batch.eof;
       this.incompleteGzip=!!batch.incompleteGzip;
+      this.incompleteTail=!!batch.incompleteTail;
       this.binary=Number.isSafeInteger(batch.totalFrames);
       this.count=this.binary?batch.totalFrames:this.offsets.length;
       if(this.binary)this.complete=true;
@@ -159,7 +160,7 @@
       let nonblank=false;
       rows: while(count>0) {
         if(this.cursor===this.buffer.length) {
-          if(this.offset>=this.file.size)throw Error('轨迹末尾存在不完整帧');
+          if(this.offset>=this.file.size)return false;
           this.buffer=new Uint8Array(await this.file.slice(this.offset,Math.min(this.file.size,this.offset+this.chunkSize)).arrayBuffer());this.cursor=0;
         }
         const end=this.buffer.indexOf(10,this.cursor);
@@ -182,6 +183,26 @@
           nonblank=false;count--;
         }
       }
+      return true;
+    }
+    // A dropped browser File has no host index. Keep seeking by byte offsets,
+    // but check the final atom against the declared columns before publishing it.
+    async atomRows(count,header,dump=false){
+      if(!await this.skipRows(count-1,!dump))return false;
+      const last=await this.next();
+      if(!last)return false;
+      const names=dump?header.trim().split(/\s+/).slice(2):null;
+      const layout=dump?null:StructureParser.columns(header);
+      const width=dump?names.length:layout.width;
+      const numeric=dump?!['element','typelabel'].includes(names.at(-1)):
+        !['S','L'].includes(layout.fields?.find(f=>f.offset+f.width===width)?.type);
+      const tokens=dump?last.text.trim().split(/\s+/):StructureParser.tokens(last.text);
+      const error=dump?'LAMMPS dump 原子列数不一致':'XYZ 原子属性或坐标列不完整';
+      if(dump&&(tokens.length>width||tokens[0]==='ITEM:'))throw Error(error);
+      const partial=numeric&&tokens.length===width&&/^(?:[+-]|[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eEdD][+-]?)$/.test(tokens.at(-1));
+      if(tokens.length>=width&&!partial)return true;
+      while(this.offset<this.file.size)if((await this.next()).text.trim())throw Error(error);
+      return false;
     }
     async next() {
       const start=this.offset,parts=[];
@@ -231,13 +252,19 @@
         }
         const start=row.start;
         let count=this.atomCount;
-        if(this.vasp) {if(!/^[dck]/i.test(row.text.trim()))throw Error('无法识别 VASP 坐标模式');}
+        if(this.vasp) {
+          if(!/^[dck]/i.test(row.text.trim()))throw Error('无法识别 VASP 坐标模式');
+          if(!await this.lines.skipRows(count))throw Error('轨迹末尾存在不完整帧');
+        }
         else {
           if(!/^\s*\d+\s*$/.test(row.text))throw Error('轨迹原子数无效');
           count=Number(row.text);if(!Number.isSafeInteger(count)||count<1||count>1000000)throw Error('原子数必须在 1–1000000 范围内');
-          await this.required();
+          const header=await this.lines.next();
+          if(!header||!await this.lines.atomRows(count,header.text)){
+            if(!this.count)throw Error('轨迹末尾存在不完整帧');
+            this.complete=true;this.incompleteTail=true;break;
+          }
         }
-        await this.lines.skipRows(count);
         if(this.vasp)this.frameHeaders.push(this.header);
         this.offsets.push(start);this.ends.push(this.lines.offset);this.count++;
         this.complete=this.lines.offset>=this.file.size||(this.vasp&&!this.trajectory);

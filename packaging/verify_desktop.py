@@ -90,6 +90,11 @@ def verify_install(resources: Path, target: str, folder: Path) -> None:
     if metadata != release_metadata(target) or metadata["preview"] is not None or metadata["build"] != 0:
         raise ValueError(f"Unexpected {target} installer metadata: {metadata}")
     is_windows = target.startswith("Windows-")
+    for component in ("agent_setup.py", "diagnostics.py", "about.html", "ssh_profiles.py", "sftp_viewer.py",
+                      "ssh_transport.py", "brands/LICENSE", "brands/antigravity.svg", "brands/codex.svg",
+                      "brands/deepseek.svg", "SSHAskPass.exe" if is_windows else "SSHAskPass"):
+        if not (resources / "native" / component).is_file():
+            raise ValueError(f"Missing desktop component {component}")
     python = resources / ("python/python.exe" if is_windows else "python/bin/python3")
     if is_windows:
         expected_platform = {"Windows-x64": "win-amd64", "Windows-arm64": "win-arm64"}[target]
@@ -182,6 +187,11 @@ def main() -> None:
             ).strip()
             if detected_arch != arch:
                 raise ValueError(f"Expected Electron arch {arch}, got {detected_arch}")
+            # Exercise the installed modules on the target file system, including non-ASCII exports.
+            electron_env["ATOM_LENS_TEST_RESOURCES"] = str(app / "resources")
+            for test in ("test_windows_shell.cjs", "test_structure_downloads.cjs"):
+                subprocess.run([exe_path, str(root / "tests" / test)], cwd=folder,
+                               env=electron_env, check=True, timeout=90)
             verify_install(app / "resources/atom-lens", target, folder)
         else:
             raise SystemExit("Run the installer check on a Mac or Windows host.")

@@ -14,8 +14,9 @@ from pathlib import Path
 from itertools import islice
 from typing import Any, BinaryIO
 
-from trajectory import file_version
+from trajectory import file_version, incomplete_row, unfinished_number
 from file_snapshot import IncompleteFrame, binary_read_flags, is_snapshot, open_snapshot
+from gzip_trajectory import GzipIndex
 from xtc_index import read_xtc_index
 
 hidden_console = getattr(subprocess, "CREATE_NO_WINDOW", 0)
@@ -45,7 +46,7 @@ def compressed_rows(stream: BinaryIO, count: int, frame: bytearray | None) -> No
 
 
 def read_md_index(stream: BinaryIO, fmt: str, offset: int, index_only: bool, frozen: bool = False,
-                  frame_limit: int = 64, compressed: bool = False) -> dict[str, Any]:
+                  frame_limit: int = 64, compressed: GzipIndex | None = None) -> dict[str, Any]:
     """Walk frame boundaries on the data host. Only requested frames cross MCP."""
     if fmt == "xtc":
         return read_xtc_index(stream, offset, index_only, frozen, frame_limit)
@@ -105,19 +106,33 @@ def read_md_index(stream: BinaryIO, fmt: str, offset: int, index_only: bool, fro
                 item(b"ITEM: BOX BOUNDS")
                 for _ in range(3):
                     required()
-                item(b"ITEM: ATOMS ")
+                columns = item(b"ITEM: ATOMS ").split()[2:]
             else:
                 raise ValueError("Unsupported MD format")
             if not 1 <= count <= 1000000:
                 raise ValueError("每帧原子数必须为 1–1000000")
             rows = count + (fmt == "gromacs")
             if compressed:
-                compressed_rows(stream, rows, frame)
+                # Leave the last atom for the same boundary check as plain dumps.
+                compressed_rows(stream, rows - 1, frame)
+                last = stream.readline(1048577)
+                if len(last) > 1048576:
+                    raise ValueError("LAMMPS dump 单帧过大，无法分帧读取。")
+                if frame is not None:
+                    frame.extend(last)
             else:
                 # BufferedReader's iterator skips coordinate lines in C.
                 last = next(islice(stream, rows - 1, rows), b"")
-                if not last or (frozen and not last.endswith(b"\n")):
-                    raise IncompleteFrame("轨迹末尾存在不完整帧")
+            if not last or (frozen and not last.endswith(b"\n") and
+                            (fmt == "gromacs" or (compressed and compressed.unfinished))):
+                raise IncompleteFrame("轨迹末尾存在不完整帧")
+            if fmt == "lammps-dump-text":
+                values = last.split()
+                if len(values) > len(columns) or last.lstrip().startswith(b"ITEM:"):
+                    raise ValueError("LAMMPS dump 原子列数不一致")
+                if len(values) < len(columns) or (columns[-1] not in (b"element", b"typelabel")
+                                                   and unfinished_number(values[-1])):
+                    incomplete_row(stream, "LAMMPS dump 原子列数不一致")
         except IncompleteFrame:
             if not frozen:
                 raise
@@ -315,7 +330,7 @@ def import_selected(params: dict[str, Any]) -> dict[str, Any]:
                     raise ValueError("gzip 轨迹请使用分帧读取。")
                 result = read_md_index(stream, args["format"], offset, args.get("indexOnly", False),
                                        frozen=True, frame_limit=args.get("frameLimit", 64),
-                                       compressed=snapshot.gzip is not None)
+                                       compressed=snapshot.gzip)
                 if snapshot.gzip and result["eof"] and snapshot.gzip.unfinished:
                     result["incompleteGzip"] = True
                 return result

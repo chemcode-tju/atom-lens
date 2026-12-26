@@ -13,13 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-arm64.dmg"><strong>Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-macOS-x86_64.dmg"><strong>Mac · Intel</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-x64-Setup.exe"><strong>Windows · x64</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.5/Atom-Lens-0.0.5-Windows-arm64-Setup.exe"><strong>Windows · ARM64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-macOS-arm64.dmg"><strong>Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-macOS-x86_64.dmg"><strong>Mac · Intel</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-Windows-x64-Setup.exe"><strong>Windows · x64</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-Windows-arm64-Setup.exe"><strong>Windows · ARM64</strong></a>
 </p>
 <p align="center">
-  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.5">v0.0.5 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
+  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.6">v0.0.6 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
 </p>
 
 <picture>
@@ -37,14 +37,14 @@
 - **查看蛋白质。** 打开 PDB 或 mmCIF，单独查看某条链，在卡通、丝带、Cα 主链与原子视图之间切换，逐帧比较多个构象。[查看蛋白质示例](docs/desktop.md#查看蛋白质)
 - **导出图像和动画。** 选择[光影](docs/desktop.md#原子光影)、晶胞边框颜色和线宽，导出透明 PNG、JPEG 或 PDF。安装 FFmpeg 后可把指定帧段导出为 GIF、MOV 或 MP4。
 
-### v0.0.5 新功能
+### v0.0.6 新功能
 
-- **应用内更新红点与下载进度条**。有新版本时在工具栏和菜单显示红点，点击 **立即更新** 在框内实时下载、校验并重启升级，无需跳回浏览器。
-- **内置零依赖读取 LAMMPS `data` 与晶体 `CIF`**。Windows、macOS 和远端 Linux 无需安装 ASE，即可直接打开常见 LAMMPS `data` 与带对称操作的晶体 `CIF`。
-- **GROMACS 自动降级与 `TRR + GRO`**。目标主机无 `gmx`/`MDAnalysis` 时自动改用同目录 `.gro` 打开轨迹（含 `TRR + GRO`），不再被 `.tpr`/`.top` 报错拦停。
-- **Windows 细节修复**。修复 SSH 反斜杠 `Include` 路径解析、隐藏外部工具命令行闪窗，并补齐 Windows FFmpeg 与 conda 探测。
+- **直接粘贴 SSH 命令。** 也可以选择已保存的主机。远程查看器支持 Python 3.9 及以上版本。服务器没有 Python 时，可通过只读 SFTP 将所选文件下载到本地查看。
+- **单独管理智能体。** 在 **设置 → 插件管理** 选择运行位置，分别配置 Codex、Antigravity 或 DeepSeek Harness 的指定配置。[查看各客户端的能力](docs/mcp.md)
+- **查看还在运行的模拟。** 末帧未写完时保留前面的完整帧，并在总帧数旁给出提示。重新打开即可查看新增帧。
+- **排查连接问题。** 在 **关于** 中查看经过脱敏的诊断报告，确认内容后再选择是否分享。
 
-### v0.0.4 亮点
+### 轨迹查看与导出
 
 - 直接打开本地或远程的 **gzip 压缩轨迹**。先看首帧，文件所在主机在内存中建立索引，无需额外保存解压副本。
 - 点 **＋** 继续在当前主机打开，右键选择其他主机。把标签拖到另一个标签中央即可对比，拖到标签之间可排序。[文件与分屏](docs/desktop.md#文件与分屏)
@@ -95,21 +95,36 @@
 
 **更新应用**
 
-选择 **设置 → 检查更新… → 立即更新**（有新版时会出现红点提醒）。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.5 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
+选择 **设置 → 检查更新… → 立即更新**（有新版时会出现红点提醒）。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.6 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
-<summary><strong>连接 Linux 服务器</strong></summary>
+<summary><strong>通过 SSH 打开远程结构</strong></summary>
 
-选择现有的 OpenSSH 主机别名或填写 `user@host`。服务器需提供 Python 3.9+，并支持密钥或 SSH agent 登录。依次点击 **安装／更新** 和 **连接**，应用会通过 SSH 传输后端，无需 sudo 或服务器访问 GitHub。在浏览器的路径栏粘贴文件或目录的绝对路径，按回车即可打开。
+在 **服务器** 中选择已有的 OpenSSH 或 Codex 主机，也可以输入 `user@host`，或粘贴 `ssh -p 2222 user@cluster`。点击 **连接并浏览**，按提示核对主机指纹并登录。将文件或目录的绝对路径粘贴到地址栏，按回车即可打开。
+
+应用会查找 Python 3.9+，自动在你的账户下配置查看器。无需安装智能体、使用管理员权限或从服务器访问 GitHub。受限账户可选 **高级设置 → 只读 SFTP**。此模式将选中的文件临时下载到本地，请同时选中配套文件，并预留足够的磁盘空间。
 
 </details>
 
 <details>
-<summary><strong>在 Codex 侧栏使用同一套查看器</strong></summary>
+<summary><strong>接入 Codex、Antigravity 或 DeepSeek Harness</strong></summary>
 
-在 Mac 上选择 **设置 → Codex 插件… → 安装到 Codex**，重新打开聊天，试试「用 Atom Lens 打开当前目录的 POSCAR」。旧版提示「重新安装以同步」时重新安装一次。之后本机侧栏会直接加载「应用程序」中的查看器。
+打开 **设置 → 插件管理**，先选智能体运行的电脑，再选应用。可以点 **一键安装**，也可以点 **让智能体配置…**，由本机 Codex 或 Antigravity CLI 判断安装方案。Atom Lens 只在选中的位置执行。使用智能体会消耗模型额度。
 
-远程首次安装时，勾选「未安装时添加 Codex 插件」。从「应用程序」首次打开新版 Mac 应用时，会自动同步托管的本地插件和已保存服务器上的后端、插件。可在 **检查更新 → 插件与后端** 查看结果或单独重试。Atom Lens 会在请求之间重载，旧连接可能需要在 Codex 中重新连接。重载后请重新打开结构。
+| 应用 | 在新对话中试一试 |
+| --- | --- |
+| Codex | “用 Atom Lens 打开当前目录的 POSCAR。” |
+| Antigravity | 从侧栏打开 Atom Lens，或让智能体分析轨迹。 |
+| DeepSeek Harness | 选好实际运行的 Desktop 或 ACP 等配置，提供 XYZ 文件的绝对路径，请它测量 1、2 号原子的距离。当前支持只读检查和分析。 |
+
+每个 SSH 账户独立配置。点 **检查插件** 查看识别结果，必要时展开 **自定义路径**。[配置与 MCP 示例](docs/mcp.md)
+
+</details>
+
+<details>
+<summary><strong>排查问题或反馈</strong></summary>
+
+打开 **关于 → 诊断与反馈**，查看、复制或导出本次运行的报告。即使插件未安装，也可以让本机 Codex CLI 帮忙排查。点 GitHub 按钮会打开带近期记录的草稿，由你核对后提交。
 
 </details>
 

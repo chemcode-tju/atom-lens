@@ -1,0 +1,14 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "atom-lens",
+  "displayName": "Atom Lens",
+  "description": "View atomic structures, play trajectories and analyze geometry, coordination and atom properties in local or SSH workspaces.",
+  "author": { "name": "Atom Lens contributors" },
+  "license": "MIT",
+  "logo": "atom-lens.svg",
+  "suggestedPrompts": [
+    "Open the structure in this directory in the Atom Lens side panel.",
+    "Inspect the trajectory and report its frame count, elements and available properties.",
+    "Plot the separation between atoms 1 and 2 over time."
+  ]
+}

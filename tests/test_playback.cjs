@@ -65,7 +65,7 @@ const event=name=>element('timeline').events.get(name);
   context.stop();
   const frameNumber=element('frame-number');
   context.document={activeElement:frameNumber};
-  for(const id of ['trajectory-tools','frame-number']){
+  for(const id of ['trajectory-tools','frame-number','frame-total']){
     element(id).classList={toggle(){},contains(){return false;}};element(id).closest=()=>({style:{setProperty(){}}});
   }
   // A background index callback must not replace a partly typed frame number.

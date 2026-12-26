@@ -44,6 +44,40 @@ class GzipTests(unittest.TestCase):
     def select(self, path: Path) -> dict[str, Any]:
         return call("open_structure_path", path=str(path))["file"]
 
+    @unittest.skipUnless(shutil.which("node"), "Direct analysis needs Node.js")
+    def test_lammps_count_matches_seekable_frames_even_if_last_row_has_a_newline(self) -> None:
+        first = (b"ITEM: TIMESTEP\n0\nITEM: NUMBER OF ATOMS\n2\nITEM: BOX BOUNDS pp pp ff\n"
+                 b"0 10\n0 10\n0 10\nITEM: ATOMS id element x y z\n1 O 1 2 3\n2 H 2 2 3\n")
+        head = first[:first.index(b"2 H")]
+        for extension in ("lammpstrj", "lammpstrj.gz"):
+            path = self.root / f"edge.{extension}"
+            for tail, complete in [(b"2 H 1 2\n", False), (b"2 H 1 2 3e-\r\n\n", False),
+                                   (b"2 H 1 2 3.125", True), (b"2 H 1 2 3.125\r\n", True)]:
+                with self.subTest(extension=extension, tail=tail):
+                    raw = first + head + tail
+                    path.write_bytes(gzip.compress(raw) if extension.endswith(".gz") else raw)
+                    result = call("inspect_structure", path=str(path), indexAll=True)
+                    self.assertEqual(result["totalFrames"], 2 if complete else 1)
+                    self.assertEqual("indexWarning" in result, not complete)
+                    series = call("analyze_structure", path=str(path), analysis={"kind": "geometry", "pairs": [[1, 2]]})
+                    self.assertEqual(series["values"], [1, .125] if complete else [1])
+            raw = first + head + b"2 H 1 2\n" + first
+            path.write_bytes(gzip.compress(raw) if extension.endswith(".gz") else raw)
+            with self.assertRaisesRegex(ValueError, "LAMMPS dump"):
+                call("inspect_structure", path=str(path), indexAll=True)
+
+    def test_partial_dump_number_in_unfinished_member_does_not_count(self) -> None:
+        path = self.root / "unfinished.dump.gz"
+        encoder = zlib.compressobj(wbits=31)
+        raw = dump(0) + dump(1).rstrip() + b".1"
+        path.write_bytes(encoder.compress(raw) + encoder.flush(zlib.Z_SYNC_FLUSH))
+        token = self.select(path)["token"]
+        meta = call("structure_import", token=token, action="stat")
+        result = call("structure_import", token=token, version=meta["version"], action="frames",
+                      format="lammps-dump-text", offset=0, indexOnly=True)
+        self.assertEqual(result["offsets"], [0])
+        self.assertTrue(result["eof"] and result["incompleteTail"] and result["incompleteGzip"])
+
     def test_incomplete_numeric_tail_and_broken_sibling(self) -> None:
         path = self.root / "live.xyz.gz"
         (self.root / "broken.lammpstrj.gz").write_bytes(b"mislabelled")
@@ -118,10 +152,14 @@ class GzipTests(unittest.TestCase):
         example = Path(__file__).resolve().parents[1] / "examples/property-wave.extxyz"
         trajectory = self.root / "sample.extxyz.gz"
         trajectory.write_bytes(gzip.compress(example.read_bytes()))
+        preview = call("inspect_structure", path=str(trajectory))
+        self.assertEqual(preview["framesIndexed"], 1)
+        self.assertIsNone(preview["totalFrames"])
         fields = dict(frame=21, fields=["energy", "forces"], selection={"indices": [2, 4]}, indexAll=True)
         plain = call("inspect_structure", path=str(example), **fields)
         zipped = call("inspect_structure", path=str(trajectory), **fields)
         self.assertEqual(zipped["framesIndexed"], 41)
+        self.assertEqual(zipped["totalFrames"], 41)
         self.assertEqual(zipped["atoms"], plain["atoms"])
         query = dict(analysis={"kind": "property", "field": "energy", "op": "sum"})
         self.assertEqual(call("analyze_structure", path=str(trajectory), **query)["values"],

@@ -17,6 +17,21 @@ spec.loader.exec_module(installer)
 
 
 class InstallerTests(unittest.TestCase):
+    def test_deepseek_self_check_requires_correct_geometry_and_both_frames(self) -> None:
+        series = {"unit": "Å", "frames": [1, 2], "values": [0.91092944293, 0.93744333162]}
+        tools = [{"name": "inspect_structure"}, {"name": "analyze_structure"}]
+        preview = {"elements": {"H": 2, "O": 1}, "totalFrames": 2}
+        replies = [{"id": 1, "result": {}}, {"id": 2, "result": {"tools": tools}},
+                   {"id": 3, "result": {"structuredContent": preview}},
+                   {"id": 4, "result": {"structuredContent": series}}]
+        self.assertTrue(installer.water_check_passed(replies))
+        for broken in [{"unit": "nm"}, {"frames": [2, 1]}, {"values": [0, 0]}, {"values": [1, None]}]:
+            with patch.dict(series, broken):
+                self.assertFalse(installer.water_check_passed(replies))
+        with patch.dict(preview, {"totalFrames": None}):
+            self.assertFalse(installer.water_check_passed(replies))
+        self.assertFalse(installer.water_check_passed(replies[:3]))
+
     def test_remote_helper_follows_managed_backend(self) -> None:
         with tempfile.TemporaryDirectory(prefix="Backend '") as directory:
             sys.path.insert(0, str(root / "native"))

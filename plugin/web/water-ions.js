@@ -11,8 +11,8 @@
   const key=(x,y,z)=>x+','+y+','+z;
   // Fold only for neighbor search. Replicate oxygens near periodic faces into
   // Cartesian bins. Reciprocal plane distances work for tilted and slab cells.
-  function oxygenGrid(frame){
-    const periodic=frame.cell?(frame.pbc||[true,true,true]):[false,false,false];
+  function oxygenGrid(frame,useImages){
+    const periodic=useImages&&frame.cell?(frame.pbc||[true,true,true]):[false,false,false];
     const basis=periodic.some(Boolean)?geometry.basis(frame.cell,periodic):null;
     const reach=periodic.map((enabled,i)=>enabled?radius*Math.hypot(...basis.reciprocal[i]):0);
     if(reach.reduce((n,r)=>n*(1+2*Math.ceil(r)),1)>4096)throw Error('晶胞过小或过度倾斜，无法定位水离子');
@@ -49,9 +49,9 @@
     }
     return {sites,neighbors};
   }
-  function analyze(frame,{cutoff=defaultCutoff,scope=null}={}){
+  function analyze(frame,{cutoff=defaultCutoff,scope=null,periodic=true}={}){
     if(!Number.isFinite(cutoff)||cutoff<1||cutoff>2)throw Error('O–H 距离上限应在 1 到 2 Å 之间');
-    const {sites,neighbors}=oxygenGrid(frame);
+    const {sites,neighbors}=oxygenGrid(frame,periodic);
     const shared=[],ambiguous=new Set(),entries=[],marks=new Map(),counts={plus:0,minus:0,shared:0};
     let ignored=0;
     frame.atoms.forEach((atom,h)=>{

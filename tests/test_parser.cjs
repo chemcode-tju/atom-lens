@@ -1,6 +1,10 @@
 "use strict";
 const assert = require("node:assert/strict");
-const { StructureDocument } = require("../plugin/web/parser.js");
+const { StructureDocument, attributes } = require("../plugin/web/parser.js");
+const longComment='A'.repeat(65536);
+assert.deepEqual(attributes(longComment),{});
+assert.deepEqual(attributes(longComment+' i = 12, time = 2.0D+00, E = -1.2D-02'),{i:'12,',time:'2.0D+00,',E:'-1.2D-02'});
+assert.deepEqual(attributes('note="Properties=demo" custom.name=1 a-b=[2 3]'),{note:'Properties=demo','custom.name':'1','a-b':'2 3'});
 const xyz = '2\nProperties=REF_forces:R:3:species:S:1:pos:R:3 Lattice="2 0 0 0.3 3 0 0 0 4" pbc="T T F" REF_energy=-4.2\n0.1 0.2 0.3 C 0 1 2\n0.4 0.5 0.6 O 1 2 3\n1\nplain\nH 0 0 0\n';
 let doc = new StructureDocument("test.extxyz", xyz);
 assert.equal(doc.count, 2);

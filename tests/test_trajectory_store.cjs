@@ -29,6 +29,18 @@ async function main(){
   const broken=await local(new Blob([frame(0),'broken trailing frame']),'x.xyz');
   assert.equal(broken.count,1);await assert.rejects(broken.scan(()=>{}));
   assert.equal((await broken.get(0)).frame.atoms.length,1);
+  const wideTail='1\nProperties=species:S:1:pos:R:3:site:S:1:energy:R:1\nCu 1 2 3 "fcc site"';
+  for(const tail of ['1\n\nC 1 2 3e-\n\n',wideTail,'2\n\nH 0 1 2\n','1\n']){
+    const partial=await local(new Blob([frame(0),tail]),'live.extxyz');
+    await partial.scan(()=>{});
+    assert.equal(partial.count,1);assert(partial.complete&&partial.source.incompleteTail);
+    assert.equal((await partial.get(0)).frame.atoms[0].elem,'H');
+  }
+  const quoted=await local(new Blob([frame(0),wideTail+' 1.2D-3']),'ok.extxyz');
+  await quoted.scan(()=>{});assert.equal(quoted.count,2);
+  assert.equal((await quoted.get(1)).frame.fields.get('site').data[0],'fcc site');
+  const middle=await local(new Blob([frame(0),wideTail+'\n',frame(1)]),'invalid.extxyz');
+  await assert.rejects(middle.scan(()=>{}),/不完整/);
   for(const name of ['POSCAR','CONTCAR','XDATCAR']) {
     const header='Cu O\n1\n10 0 0\n0 10 0\n0 0 15\nCu O\n1 1\n';
     const file=new Blob([header+(name==='XDATCAR'?'Direct configuration= 1\n0 0 0\n.1 .2 .3\nDirect configuration= 2\n.1 0 0\n.1 .2 .4':'Selective dynamics\nCartesian\n0 0 0 T T T\n1 2 3 F F F')]);

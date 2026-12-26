@@ -161,7 +161,8 @@
     // must be those of the current frame, not those of the original frame.
     const targets=base===frame?[...centers]:seeds;
     const centerGroups=new Set(targets.map(i=>at[i]).filter(Boolean));
-    const periodic=base.protein&&!base.protein.md?[]:base.pbc;
+    const useImages=options.periodic??(!base.protein||!!base.protein.md);
+    const periodic=useImages?base.pbc:[];
     const grid=spatial.grid(base,radius,null,periodic);
     const hits=new Map();
     function include(j){

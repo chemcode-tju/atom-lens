@@ -52,6 +52,8 @@ def target_profiles(store: ProfileStore) -> dict[str, dict | None]:
     targets: dict[str, dict | None] = {"local": None} if sys.platform == "darwin" else {}
     seen = set()
     for profile in saved["profiles"]:
+        if profile.get("sftp") and not profile.get("codexInstalled"):
+            continue
         if not (profile.get("backendInstalled") or profile.get("codexInstalled")
                 or profile["id"] in saved["reconnectProfiles"]):
             continue
@@ -174,7 +176,23 @@ class UpdateSync:
         if profile is None:
             result = sync_local(self.resources)
         else:
-            result = bootstrap(profile, install=True, managed_only=True)
+            viewer = not profile.get("sftp") and (profile.get("backendInstalled") or not profile.get("codexInstalled"))
+            result = {"skipped": True}
+            if viewer:
+                result = bootstrap(profile, install=True, managed_only=True)
+                if not result.get("skipped"):
+                    if result.get("runtimeHash") != self.release.split("/")[-1]:
+                        raise RuntimeError("服务器后端更新校验失败")
+                    self.profiles.record(profile, backend_installed=True)
+                    if result.get("backendChanged"):
+                        self.sessions.refresh_backend(profile, result["python"])
+            if profile.get("codexInstalled"):
+                plugin = bootstrap(profile, install=True, managed_only=True, integration="codex")
+                if not plugin.get("skipped"):
+                    self.profiles.record(profile, plugin.get("codexManaged") if plugin.get("codexInstalled") is not None else None)
+                    result = plugin
+                elif result.get("skipped"):
+                    result = plugin
         if result.get("skipped"):
             return {"status": "newer" if result.get("newer") else "skipped"}
         if result.get("runtimeHash") != self.release.split("/")[-1]:
@@ -182,10 +200,6 @@ class UpdateSync:
         if (profile is None or result.get("codexManaged")) and not (
                 result.get("codexSynced") and result.get("codexVerified")):
             raise RuntimeError("Codex 插件更新未通过注册和缓存校验")
-        if profile:
-            self.profiles.record(profile, result.get("codexInstalled"), backend_installed=True)
-            if result.get("backendChanged"):
-                self.sessions.refresh_backend(profile, result["python"])
         live = result.get("codexLive", {})
         return {"status": "reconnect" if live.get("needsReconnect") else "verified",
                 "version": result["version"], "plugin": bool(result.get("codexVerified")),

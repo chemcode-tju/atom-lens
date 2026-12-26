@@ -12,7 +12,10 @@
   const cartesian = (position, cell) => [0, 1, 2].map(j => position.reduce((sum, value, i) => sum + value * cell[i][j], 0));
   function attributes(header) {
     const result = {};
-    const pattern = /([A-Za-z_][\w.-]*)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\{[^}]*\}|\[[^\]]*\]|[^\s]+)/g;
+    if(!header.includes('='))return result;
+    // Start at a key boundary. A long comment without a value otherwise
+    // retries the same key pattern at every letter on the main thread.
+    const pattern = /(?:^|[^\w.-])([A-Za-z_][\w.-]*)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\{[^}]*\}|\[[^\]]*\]|[^\s]+)/g;
     for (const match of header.matchAll(pattern)) {
       const value = match[2];
       result[match[1]] = /^["'\[{]/.test(value) ? value.slice(1, -1) : value;
@@ -262,7 +265,7 @@
       return [...header,...chunk.lines.slice(frame.start-1,frame.end)].join(chunk.newline)+chunk.newline;
     }
   }
-  const api = { StructureDocument, ProgressiveXYZDocument, ProgressiveVASPDocument, attributes, columns, elements, serializeFrame, virtualWater };
+  const api = { StructureDocument, ProgressiveXYZDocument, ProgressiveVASPDocument, attributes, columns, tokens, elements, serializeFrame, virtualWater };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else root.StructureParser = api;
 })(typeof globalThis !== "undefined" ? globalThis : this);

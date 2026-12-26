@@ -122,18 +122,20 @@ export_settings = record({
 }, description="Prefill an export dialog for user review. Images use dpi/crop/transparent. Movies use edge/first/last/step/fps/freeze. No file is saved.")
 query = record({
     "kind": choice("property", "geometry", "rdf", "rmsd", "rmsf", "trails", "sasa", "sasaSeries", "neighbors", "alignment", "section", "water", "volume", "contacts"),
-    "field": field, "op": choice("mean", "min", "max", "sum", "rms", "count"),
+    "field": {**field, "description": field["description"] + " For @frame/ fields omit op, filter and atom selection."},
+    "op": choice("mean", "min", "max", "sum", "rms", "count"),
     "category": {**text, "description": "Count atoms with this exact string value per frame. For categorical fields, use op=count."},
-    "filter": filter_rule, "timeAxis": choice("time", "frame"), "reference": index,
+    "filter": {**filter_rule, "description": "Property series only. Re-evaluated on every frame. For a fixed atom group use selection.filter."},
+    "timeAxis": choice("time", "frame"), "reference": index,
     "referencePath": path, "scope": scope, "align": scope, "mode": mode, "match": choice("identity", "order"),
-    "pairs": alignment["pairs"],
+    "pairs": {**alignment["pairs"], "description": "Atom correspondences for alignment. For a single geometry distance, [[i,j]] is equivalent to selection.indices=[i,j]. Do not combine them."},
     "pbcMode": {**choice("raw", "nearest", "whole"),
                 "description": "RMSD/F only. Choose raw coordinates, nearest reference image or reconnect periodic protein chains. Defaults to whole for protein MD, raw otherwise."},
     "a": text, "b": text, "bins": number(1, 4096, True), "rMax": cutoff, "section": section,
     "coordinateSpace": {**choice("source", "wrapped", "display"),
                         "description": "Section only. Defaults to display for mounted sessions (including Wrap and drift correction) and source for paths. Use wrapped for cell-wrapped source coordinates."},
     "channel": index, "axis": number(0, 2, True), **sample, **neighbors, **path_options, **surface_options,
-}, "kind", description="Geometry uses 2–4 ordered atoms. Frame ranges inclusive. RDF uses a/b element symbols, radius in Å. channel is 1-based. axis 0/1/2 is a/b/c.")
+}, "kind", description="Geometry uses 2, 3 or 4 ordered atoms for distance, angle or dihedral. Series default to all frames. first and last are inclusive (1-based), step is the stride. RDF uses a/b element symbols, radius in Å. channel is 1-based. axis 0/1/2 is a/b/c.")
 style = {"style": choice("sphere", "stick", "ballstick", "cartoon", "ribbon", "trace"),
          "palette": choice("jmol", "rasmol", "vesta"), "scale": number(.05, 5), "labels": boolean}
 scene = record({
@@ -174,7 +176,9 @@ scene = record({
     "exportDialog": choice("image", "animation"), "exportSettings": export_settings,
 }, description="Scene patch. Frame, atom, pane and reference indices are one-based. Style applies globally, selectedStyle only to the selection. Paths must be user-authorized.")
 revision = {"expectedRevision": count}
-target = {"session": session_id, "path": path, "companions": array(path, 31), "frame": index, "selection": selection,
+target = {"session": session_id, "path": path, "companions": array(path, 31),
+          "frame": {**index, "description": "Frame for inspection, selection or a single-frame analysis. For series, restrict the range with analysis.first and analysis.last."},
+          "selection": selection,
           "offset": count, "limit": number(1, 1024, True), **revision}
 read = {"readOnlyHint": True, "openWorldHint": False, "destructiveHint": False}
 
@@ -184,12 +188,18 @@ def descriptor(name: str, title: str, description: str, schema: Schema, *, edits
             "annotations": {**read, "readOnlyHint": not edits_view}, "_meta": {"ui": {"visibility": ["model"]}}}
 
 
+index_all = {**boolean, "description": "Set true for an exact totalFrames, which may scan the whole file. Set false to skip optional XYZ indexing. When indexComplete is false, framesIndexed is only a lower bound."}
+series_help = (" For geometry, pass ordered atoms in selection.indices (e.g. [1,2] for distance or [2,1,3] for angle). "
+               "One call computes a geometry or property series. Use analysis.first, analysis.last and analysis.step "
+               "to sample a range, or set first=last=N for frame N. The top-level frame only anchors the selection for series.")
+
+
 tools = [
     descriptor("inspect_structure", "Inspect atoms and fields",
                "Discover fields, cell, atom IDs, protein chains and a bounded property sample. Use either a path (headless) or a viewer session. Selections and fields are optional. Atom indices are one-based.",
-               record({**target, "fields": array(field, 16), "fieldOffset": count, "indexAll": boolean})),
+               record({**target, "fields": array(field, 16), "fieldOffset": count, "indexAll": index_all})),
     descriptor("analyze_structure", "Analyze a structure or trajectory",
-               "Calculate a property series, geometry, coordination changes, RDF, RMSD/F, contacts, 3D trails, sasa (per-atom and total Å²) or sasaSeries (total vs time). Supply path for a direct result or session for a live plot. Poll get_structure_state with the returned ticket. Use offset/limit for more samples.",
+               "Calculate a property series, geometry, coordination changes, RDF, RMSD/F, contacts, 3D trails, sasa (per-atom and total Å²) or sasaSeries (total vs time). Supply path for a direct result or session for a live plot. Poll get_structure_state with the returned ticket. Use offset/limit for more samples." + series_help,
                record({**target, "analysis": query, "show": boolean}, "analysis"), edits_view=True),
     descriptor("control_structure", "Control an open Atom Lens viewer",
                "Apply a typed view patch to a specific live session. Replaces supplied selection, mapping, layers or slice. Opens export dialogs only. Check the ticket with get_structure_state before claiming success.",
@@ -203,6 +213,25 @@ tools = [
                record({"session": session_id, "ticket": text}, "session")),
 ]
 by_name = {tool["name"]: tool for tool in tools}
+
+
+def path_tools() -> list[Schema]:
+    """Project the shared schemas onto clients with no running viewer or app bridge."""
+    descriptions = {
+        "inspect_structure": "Inspect atoms, fields, cell and chains at an absolute path. Use indexAll=true for an exact totalFrames. Atom and frame numbers start at 1.",
+        "analyze_structure": "Analyze geometry, properties, contacts, coordination, RDF, RMSD/F or SASA at an absolute path. Use offset/limit to page results." + series_help,
+    }
+    result = []
+    for name, description in descriptions.items():
+        tool = by_name[name]
+        schema = tool["inputSchema"]
+        properties = {key: value for key, value in schema["properties"].items()
+                      if key not in {"session", "show", "expectedRevision"}}
+        result.append({"name": name, "title": tool["title"], "description": description,
+                       "annotations": read, "inputSchema": record(properties, "path", *schema.get("required", []))})
+    return result
+
+
 sync_tool = {
     "name": "structure_session_sync", "title": "Sync Atom Lens viewer", "description": "Mounted widget only.",
     "inputSchema": record({"session": session_id, "client": text, "state": {"type": "object"},

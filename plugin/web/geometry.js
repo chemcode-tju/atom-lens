@@ -28,6 +28,17 @@
     const reciprocal = [cross(cell[1],cell[2]),cross(cell[2],cell[0]),cross(cell[0],cell[1])].map(v=>v.map(x=>x/det));
     return {fractional:p=>reciprocal.map(v=>dot(p,v)), cartesian:f=>[0,1,2].map(j=>dot(f,cell.map(v=>v[j]))), reciprocal};
   }
+  const validCells=new WeakMap();
+  function hasPeriodicCell(frame) {
+    if(!frame?.cell||!frame.pbc?.some(Boolean))return false;
+    if(!validCells.has(frame)){
+      // Zero placeholder cells occur in molecular XYZ files. A genuine slab
+      // can still be periodic with a zero vector in its non-periodic axis.
+      try{basis(frame.cell,frame.pbc);validCells.set(frame,true);}
+      catch{validCells.set(frame,false);}
+    }
+    return validCells.get(frame);
+  }
   function wrap(frame) {
     const periodic=frame.pbc || [true,true,true],b=basis(frame.cell,periodic);
     return {...frame,atoms:frame.atoms.map(atom=>{
@@ -136,6 +147,6 @@
       (anchor.id==null&&frame.atoms.map(a=>a.elem).join(',')!==anchor.signature)) throw Error('跟随原子在当前帧中无法对应；请重新指定原子');
     return frame.atoms[index];
   }
-  const api={basis,wrap,minimumImage,nearestImage,hydrogenBonds,visibleBonds,followAtom,centerOfMass,removeDrift};
+  const api={basis,hasPeriodicCell,wrap,minimumImage,nearestImage,hydrogenBonds,visibleBonds,followAtom,centerOfMass,removeDrift};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.StructureGeometry=api;
 })(typeof window!=='undefined'?window:globalThis);

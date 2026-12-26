@@ -20,8 +20,8 @@ class HelperConnectionTests(unittest.TestCase):
             folder = Path(directory)
             config = folder / "ssh config"
             extra = folder / "extra.conf"
-            config.write_text(f'Include "{extra}"\nHost = user-host *.example !excluded\n', encoding="utf-8", newline="\n")
-            extra.write_text(f'Include "{config}"\nHost=second third\nHost *\n', encoding="utf-8", newline="\n")
+            config.write_bytes(f'Include "{extra}"\nHost = user-host *.example !excluded\n'.encode("utf-8"))
+            extra.write_bytes(f'Include "{config}"\nHost=second third\nHost *\n'.encode("utf-8"))
             self.assertEqual(connection.host_aliases(config), ["second", "third", "user-host"])
 
     def test_aliases_preserve_windows_backslashes_and_comments(self) -> None:
@@ -38,19 +38,18 @@ class HelperConnectionTests(unittest.TestCase):
             conf_dir = folder / "conf.d"
             conf_dir.mkdir()
             included = conf_dir / "win.conf"
-            included.write_text("Host win-included-host # inline comment\n", encoding="utf-8", newline="\n")
+            included.write_bytes(b"Host win-included-host # inline comment\n")
             quoted_dir = folder / "O'Brien dir"
             quoted_dir.mkdir()
             quoted = quoted_dir / "extra.conf"
-            quoted.write_text("Host quoted-host\n", encoding="utf-8", newline="\n")
+            quoted.write_bytes(b"Host quoted-host\n")
             config = folder / "config"
-            config.write_text(
+            content = (
                 f'Include {conf_dir / "*.conf"}\n'
                 f'Include="{quoted}" ""\n'
-                "Host direct-host\n",
-                encoding="utf-8",
-                newline="\n",
+                "Host direct-host\n"
             )
+            config.write_bytes(content.encode("utf-8"))
             self.assertEqual(
                 connection.host_aliases(config),
                 ["direct-host", "quoted-host", "win-included-host"],

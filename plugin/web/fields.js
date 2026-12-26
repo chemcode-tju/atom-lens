@@ -69,16 +69,8 @@
     if(!def)return key;
     return def.component==null?def.base:def.base+':'+component(def.width,def.component);
   }
-  const validCells=new WeakMap();
   function periodic(frame){
-    if(!frame.cell||!frame.pbc?.some(Boolean)||frame.protein&&!frame.protein.md)return false;
-    if(!validCells.has(frame)){
-      // Some otherwise usable XYZ files carry a zero placeholder lattice.
-      // Avoid making atom selection fail by enabling MIC automatically.
-      try{geometry.basis(frame.cell,frame.pbc);validCells.set(frame,true);}
-      catch{validCells.set(frame,false);}
-    }
-    return validCells.get(frame);
+    return (!frame.protein||!!frame.protein.md)&&geometry.hasPeriodicCell(frame);
   }
   function image(frame,on=periodic(frame)){
     if(!on)return v=>v;
