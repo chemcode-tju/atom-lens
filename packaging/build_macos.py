@@ -25,6 +25,7 @@ import os
 import platform
 import plistlib
 import posixpath
+import re
 import shutil
 import subprocess
 import sys
@@ -164,14 +165,41 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path, arch: str)
     run(["codesign", "--verify", "--deep", "--strict", str(app)])
 
 
-def detach_volume(mount: Path) -> None:
-    """Retry detaching a mounted DMG volume when Spotlight or Finder briefly holds it busy."""
-    for attempt in range(6):
-        result = subprocess.run(["/usr/bin/hdiutil", "detach", str(mount)], capture_output=True, text=True)
-        if result.returncode == 0 or not mount.exists():
+def image_device(image: Path) -> str | None:
+    """Identify the whole disk for this build's temporary HFS+ image, even after unmount."""
+    info = plistlib.loads(subprocess.check_output(["/usr/bin/hdiutil", "info", "-plist"]))
+    paths = {str(image.absolute()), str(image.resolve())}
+    matches = [entry for entry in info["images"] if entry.get("image-path") in paths]
+    if not matches:
+        return None
+    devices = [item["dev-entry"] for item in matches[0]["system-entities"]
+               if re.fullmatch(r"/dev/disk[0-9]+", item.get("dev-entry", ""))]
+    if len(matches) != 1 or len(devices) != 1:
+        raise RuntimeError(f"Cannot uniquely identify the disk for {image}")
+    return devices[0]
+
+
+def detach_volume(mount: Path, image: Path) -> None:
+    """Retry busy volumes and handle a detach that finished after hdiutil returned."""
+    target = str(mount)
+    for attempt in range(7):
+        force = attempt == 6
+        command = ["/usr/bin/hdiutil", "detach", *(["-force"] if force else []), target]
+        result = subprocess.run(command, capture_output=True, text=True)
+        if result.returncode == 0:
             return
-        time.sleep(2 if attempt < 4 else 3)
-    run(["/usr/bin/hdiutil", "detach", "-force", str(mount)])
+        if not force:
+            time.sleep(2 if attempt < 4 else 3)
+        # A pre-created mount directory survives ejection. Only retry against the
+        # disk still owned by this image, never a stale path or a reused disk ID.
+        device = image_device(image)
+        if device is None:
+            if mount.is_mount():
+                result.check_returncode()
+            return
+        if force:
+            result.check_returncode()
+        target = device
 
 
 def create_styled_dmg(root: Path, app: Path, staging: Path, dmg: Path) -> None:
@@ -258,7 +286,7 @@ def create_styled_dmg(root: Path, app: Path, staging: Path, dmg: Path) -> None:
         shutil.rmtree(mount / ".Spotlight-V100", ignore_errors=True)
         run(["/bin/sync"])
     finally:
-        detach_volume(mount)
+        detach_volume(mount, rw_dmg)
 
     run(["/usr/bin/hdiutil", "convert", str(rw_dmg), "-format", "UDZO",
          "-imagekey", "zlib-level=9", "-ov", "-o", str(dmg)])
