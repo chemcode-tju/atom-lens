@@ -3,7 +3,57 @@ global.StructureParser=require('../plugin/web/parser.js');
 global.ASETrajectory=require('../plugin/web/ase-traj.js');
 const {local,host,FrameStore}=require('../plugin/web/trajectory-store.js');
 const frame=i=>`1\r\n中文 ${i}\r\nH ${i} 0 0\r\n`;
+async function testPrefetchBudget(){
+  const bulk='20\nlarge frame\n'+'Cu 1 2 3\n'.repeat(20);
+  const options={maxBytes:6400};
+  let reads=0;
+  const single=new FrameStore('sizes.xyz',{count:4,async read(i){reads++;return i?bulk:frame(0);}},options);
+  const current=await single.get(0);
+  await single.prefetch(0);
+  assert.equal(single.bytes,current.bytes,'Speculation cannot use the oversized foreground frame exception');
+  assert.equal(await single.get(0),current);
+  assert.equal(reads,2);
+  assert.equal((await single.get(1)).frame.atoms.length,20,'A large frame still opens on demand');
+  assert.equal(single.cache.size,1);
+
+  // Do not fetch twice when a foreground read joins an oversized batch.
+  let finish;
+  const joined=new FrameStore('join.xyz',{count:4,readMany:()=>new Promise(resolve=>{finish=resolve;}),
+    async read(){throw Error('Unexpected repeat read');}},options);
+  joined.put(0,frame(0));
+  const batch=joined.prefetch(0),one=joined.get(1),two=joined.get(1);
+  finish([bulk]);await batch;
+  assert.equal((await one).frame.atoms.length,20);
+  assert.equal(await one,await two);
+
+  const variable=new FrameStore('reverse.xyz',{count:9,
+    async readMany(start,n){return Array.from({length:n},(_,i)=>'4\n'+(start+i)+'\n'+'H 1 2 3\n'.repeat(4));}
+  },options);
+  const anchor=variable.put(8,frame(8));
+  variable.put(0,frame(0));variable.put(1,frame(1));
+  await variable.prefetch(8,-1);
+  assert.equal(variable.cache.get(8),anchor);
+  assert.deepEqual([...variable.cache.keys()],[8,1,7],'Reverse playback keeps the nearest neighbor and evicts unrelated data first');
+  assert.ok(variable.bytes<=variable.maxBytes);
+  assert.equal((await variable.get(7)).text.split('\n')[1],'7');
+
+  const overlap=new FrameStore('overlap.xyz',{count:4,
+    async readMany(start,n){return Array.from({length:n},(_,i)=>frame(start+i));}
+  });
+  const decoded=overlap.put(2,frame(2));
+  overlap.put(0,frame(0));
+  await overlap.prefetch(0);
+  assert.equal(overlap.cache.get(2),decoded,'A batch spanning a cache hit must not discard its decoded atoms');
+
+  const closing=new FrameStore('close.xyz',{count:4,readMany:()=>new Promise(resolve=>{finish=resolve;})});
+  closing.put(0,frame(0));
+  const late=closing.prefetch(0),waiting=closing.get(1);
+  closing.dispose();finish([bulk]);
+  await assert.rejects(waiting,/关闭/);
+  await late;assert.equal(closing.bytes,0);assert.equal(closing.cache.size,0);
+}
 async function main(){
+  await testPrefetchBudget();
   const blob=new Blob(Array.from({length:120},(_,i)=>frame(i)));
   const store=await local(blob,'sample.extxyz',{maxFrames:3});
   assert.equal(store.count,1);assert.equal(store.complete,false);
@@ -149,6 +199,11 @@ async function main(){
   const speculative=seeking.prefetch(0);
   assert.equal((await seeking.get(90)).frame.atoms[0].x,90,'Seeking elsewhere proceeds without waiting for speculative work');
   releasePrefetch([frame(1)]);await speculative;
+  assert.deepEqual([...seeking.cache.keys()],[90],'Discard stale neighbors after seeking outside the batch');
+  const hiding=seeking.prefetch(90);
+  seeking.setActive(false);seeking.setActive(true);
+  releasePrefetch([frame(91)]);await hiding;
+  assert.deepEqual([...seeking.cache.keys()],[90],'A hidden view invalidates its in-flight read-ahead');
   const hidden=new FrameStore('test.xyz',{count:1,complete:false,async advance(){throw Error('Hidden scanner ran');}});
   hidden.setActive(false);const background=hidden.scan(()=>{});await new Promise(resolve=>setTimeout(resolve,50));hidden.dispose();await background;
   console.log('Frame store: early first frame, byte offsets, bounded LRU, eviction/refetch, deduplication, VASP, binary logical offsets and partial-tail retention passed.');

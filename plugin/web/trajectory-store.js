@@ -6,8 +6,7 @@
     constructor(name,source,{maxFrames=16,maxBytes=64*1024*1024}={}) {
       this.name=name;this.source=source;this.maxFrames=maxFrames;this.maxBytes=maxBytes;
       this.cache=new Map();this.pending=new Map();this.bytes=0;this.disposed=false;
-      this.active=true;this.playing=false;this.playhead=0;this.prefetchTask=null;
-      this.prefetchTargets=[];
+      this.active=true;this.playing=false;this.playhead=0;this.prefetchJob=null;
       this.vaspPreview=/^(POSCAR|CONTCAR|XDATCAR)$/i.test(name)||/\.vasp$/i.test(name);
       this.xyz=!this.vaspPreview;
     }
@@ -18,7 +17,7 @@
       const frame=new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',text).frame(0);
       return typeof StructureTopology==='undefined'?frame:StructureTopology.decorate(frame,this.source);
     }
-    put(index,text,decode=true) {
+    put(index,text,decode=true,keep=null) {
       const frame=decode?this.decode(text):null;
       if(frame&&this.source.modelNumbers)frame.modelNumber=this.source.modelNumbers[index];
       const atomCount=frame?frame.atoms.length:this.vaspPreview?text.split(/\r?\n/,7)[6].trim().split(/\s+/).reduce((sum,n)=>sum+Number(n),0):Number(text.slice(0,text.indexOf('\n')).trim());
@@ -29,25 +28,39 @@
         columns+=256+(data.byteLength??data.length*32);
       }
       const bytes=text.length*2+atomCount*512+columns+1024,record={frame,text,bytes};
+      if(keep){
+        // Atom counts can change within a batch. Only foreground reads may
+        // exceed the budget; never evict the playhead to admit a neighbor.
+        let remaining=this.maxBytes;
+        for(const key of keep)remaining-=this.cache.get(key)?.bytes??0;
+        if(!(bytes<=remaining))return null;
+      }
       if(this.cache.has(index))this.bytes-=this.cache.get(index).bytes;
       this.cache.delete(index);this.cache.set(index,record);this.bytes+=bytes;
-      while(this.cache.size>1&&(this.cache.size>this.maxFrames||this.bytes>this.maxBytes)) {
-        const oldest=this.cache.keys().next().value;this.bytes-=this.cache.get(oldest).bytes;this.cache.delete(oldest);
+      for(const [oldest,item] of this.cache){
+        if(this.cache.size<=1||(this.cache.size<=this.maxFrames&&this.bytes<=this.maxBytes))break;
+        if(keep?.has(oldest))continue;
+        this.bytes-=item.bytes;this.cache.delete(oldest);
       }
       return record;
     }
     async get(index) {
       if(this.disposed)throw Error('结构文件已关闭');
       if(!Number.isInteger(index)||index<0||index>=this.count)throw Error('帧尚未索引或超出范围');
+      const job=this.prefetchJob;
+      if(job&&!job.window.has(index))job.stale=true;
       const record=this.cache.get(index);
       if(record){
         if(!record.frame)return this.put(index,record.text);
         this.cache.delete(index);this.cache.set(index,record);return record;
       }
-      if(this.prefetchTask&&this.prefetchTargets.includes(index)){
-        await this.prefetchTask;
+      if(job?.targets.includes(index)){
+        await job.task;
         if(this.disposed)throw Error('结构文件已关闭');
         if(this.cache.has(index))return this.get(index);
+        // The requested frame may have been too large for speculative caching.
+        const text=job.texts?.[index-job.start];
+        if(text!==undefined)return this.put(index,text);
       }
       if(!this.pending.has(index)) {
         const task=this.source.read(index).then(text=>{if(this.disposed)throw Error('结构文件已关闭');return this.put(index,text);}).finally(()=>this.pending.delete(index));
@@ -66,7 +79,7 @@
       let estimate=Math.max(1,...Array.from(this.cache.values(),r=>r.text.length*2));
       return async index=>{
         if(this.disposed||!Number.isInteger(index)||index<0||index>=this.count||
-          this.cache.has(index)||this.pending.has(index)||this.prefetchTargets.includes(index))
+          this.cache.has(index)||this.pending.has(index)||this.prefetchJob?.targets.includes(index))
           return this.get(index);
         if(index<start||index>=start+texts.length){
           let limit=Math.min(32,Math.floor(budget/estimate),last-index+1,this.count-index);
@@ -83,10 +96,13 @@
         return this.put(index,this.source.seriesText?this.source.seriesText(text,index):text);
       };
     }
-    setActive(active){this.active=active;}
+    setActive(active){
+      this.active=active;
+      if(!active&&this.prefetchJob)this.prefetchJob.stale=true;
+    }
     setPlayback(index,playing){this.playhead=index;this.playing=playing;}
     prefetch(index,step=1) {
-      if(this.source.decode||this.disposed||!this.active||this.prefetchTask||this.pending.size||this.maxFrames<2)return;
+      if(this.source.decode||this.disposed||!this.active||this.prefetchJob||this.pending.size||this.maxFrames<2)return;
       const largest=Math.max(1024,...[...this.cache.values()].map(record=>record.bytes));
       // Retain room for the displayed frame. A large structure never turns
       // read-ahead into an unbounded trajectory download.
@@ -99,19 +115,26 @@
       // after every displayed frame when most of the window is already cached.
       if(targets.indexOf(first)>=Math.min(3,capacity))return;
       const batch=this.source.readMany&&Math.abs(step)===1;
-      this.prefetchTargets=batch?targets.slice(targets.indexOf(first)):[first];
-      this.prefetchTask=(async()=>{
-        const start=batch&&step<0?this.prefetchTargets.at(-1):first;
-        const texts=batch?await this.source.readMany(start,this.prefetchTargets.length):[await this.source.read(first)];
-        for(let i=0;i<texts.length;i++){
-          if(this.disposed)return;
-          // Keep raw neighbors; decode only the frame actually displayed.
-          this.put(start+i,texts[i],false);
+      const start=batch&&step<0?targets.at(-1):first;
+      const job={start,targets:batch?targets.slice(targets.indexOf(first)):[first],
+        window:new Set([index,...targets]),stale:false};
+      this.prefetchJob=job;
+      job.task=(async()=>{
+        const texts=batch?await this.source.readMany(start,job.targets.length):[await this.source.read(first)];
+        if(this.disposed)return;
+        job.texts=texts;
+        if(job.stale)return;
+        // The source always reads forward. Admit raw neighbors in playback
+        // order, skipping cached frames even when a batch spans a cache hit.
+        for(const target of job.targets){
+          const text=texts[target-start];
+          if(text===undefined||this.cache.has(target))continue;
+          if(!this.put(target,text,false,job.window))break;
         }
       })().catch(()=>{/* A foreground read reports errors; speculation does not stop playback. */}).finally(()=>{
-        this.prefetchTask=null;this.prefetchTargets=[];
+        this.prefetchJob=null;
       });
-      return this.prefetchTask;
+      return job.task;
     }
     async scan(onProgress) {
       let nextBackgroundBatch=0;
@@ -124,7 +147,7 @@
         // a foreground frame is in flight, without holding up playback.
         if(!this.concurrentIndex){
           if(this.pending.size){await Promise.allSettled([...this.pending.values()]);continue;}
-          if(this.prefetchTask){await this.prefetchTask;continue;}
+          if(this.prefetchJob){await this.prefetchJob.task;continue;}
         }
         await this.source.advance(this.playing?(this.concurrentIndex?64:16):4096);
         nextBackgroundBatch=performance.now()+250;
