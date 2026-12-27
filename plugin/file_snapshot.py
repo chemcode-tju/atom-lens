@@ -12,6 +12,7 @@ from typing import Any, BinaryIO, Iterator
 import hashlib
 import io
 import os
+import re
 import secrets
 import stat
 import sys
@@ -34,6 +35,25 @@ def content_stamp(info: Any) -> tuple[int, int]:
 
 class IncompleteFrame(ValueError):
     """The fixed read boundary cuts a frame that has not finished writing."""
+
+
+_partial_number = re.compile(rb"[+-]|[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eEdD][+-]?")
+
+
+def unfinished_number(value: bytes) -> bool:
+    """Detect a writer stopped after the sign or inside an exponent."""
+    return value.endswith((b"+", b"-", b"e", b"E", b"d", b"D")) and _partial_number.fullmatch(value) is not None
+
+
+def incomplete_row(stream: BinaryIO, error: str) -> None:
+    """Only a short row at the snapshot boundary can be discarded as a partial tail."""
+    for _ in range(128):
+        extra = stream.read(65536)
+        if not extra:
+            raise IncompleteFrame("轨迹末尾存在不完整帧")
+        if extra.strip():
+            raise ValueError(error)
+    raise ValueError(error)
 
 
 class FileSnapshot:

@@ -14,8 +14,8 @@ from pathlib import Path
 from itertools import islice
 from typing import Any, BinaryIO
 
-from trajectory import file_version, incomplete_row, unfinished_number
-from file_snapshot import IncompleteFrame, binary_read_flags, is_snapshot, open_snapshot
+from trajectory import file_version
+from file_snapshot import IncompleteFrame, binary_read_flags, incomplete_row, is_snapshot, open_snapshot, unfinished_number
 from gzip_trajectory import GzipIndex
 from xtc_index import read_xtc_index
 

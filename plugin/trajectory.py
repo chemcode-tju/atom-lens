@@ -11,7 +11,7 @@ import re
 import stat
 from ase_trajectory import read_batch
 from vasp_trajectory import read_vasp_batch
-from file_snapshot import IncompleteFrame, content_stamp, is_snapshot, open_snapshot
+from file_snapshot import IncompleteFrame, content_stamp, incomplete_row, is_snapshot, open_snapshot, unfinished_number
 from gzip_trajectory import GzipIndex, trajectory_suffix
 
 
@@ -41,23 +41,6 @@ def read_line(stream: BinaryIO, remaining: int) -> bytes:
 
 _attributes = re.compile(rb"""(?:^|[^\w.-])([A-Za-z_][\w.-]*)\s*=\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\{[^}]*\}|\[[^\]]*\]|\S+)""")
 _tokens = re.compile(rb""""(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\S+""")
-_partial_number = re.compile(rb"[+-]|[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eEdD][+-]?")
-
-
-def unfinished_number(value: bytes) -> bool:
-    """Detect a writer stopped after the sign or inside an exponent."""
-    return value.endswith((b"+", b"-", b"e", b"E", b"d", b"D")) and _partial_number.fullmatch(value) is not None
-
-
-def incomplete_row(stream: BinaryIO, error: str) -> None:
-    """Retain a partial last frame, but surface a broken row before other data."""
-    for _ in range(128):
-        extra = stream.read(65536)
-        if not extra:
-            raise IncompleteFrame("轨迹末尾存在不完整帧")
-        if extra.strip():
-            raise ValueError(error)
-    raise ValueError(error)
 
 
 def xyz_shape(header: bytes) -> tuple[int, bool]:

@@ -1,6 +1,6 @@
 """Read complete VASP frames progressively without a total-file size limit."""
 from typing import Any, BinaryIO
-from file_snapshot import IncompleteFrame
+from file_snapshot import IncompleteFrame, incomplete_row, unfinished_number
 
 
 def required_line(stream: BinaryIO) -> bytes:
@@ -37,6 +37,7 @@ def read_vasp_batch(stream: BinaryIO, offset: int, frame_limit: int, trajectory:
     header_offsets: list[int] = []
     frames: list[bytes] = []
     offsets: list[int] = []
+    incomplete = False
     size = 0
     # Larger idle batches amortize SSH round trips. Playing clients request
     # at most 16 index entries and keep each background read short.
@@ -68,18 +69,20 @@ def read_vasp_batch(stream: BinaryIO, offset: int, frame_limit: int, trajectory:
                 raise ValueError("无法识别 VASP 坐标模式")
             rows = [] if index_only else [mode]
             frame_size = len(mode)
-            for _ in range(atom_count):
+            for atom in range(atom_count):
                 line = required_line(stream)
-                if len(line.split(None, 3)) < 3:
-                    if line.endswith(b"\n"):
-                        raise ValueError("VASP 结构帧坐标不完整。")
-                    raise IncompleteFrame("VASP 结构帧坐标不完整。")
+                fields = line.split(None, 3)
+                # A third column can still end mid-exponent. A complete number
+                # without a final newline is valid, as are trailing T/F flags.
+                if len(fields) < 3 or (atom == atom_count - 1 and len(fields) == 3 and unfinished_number(fields[2])):
+                    incomplete_row(stream, "VASP 结构帧坐标不完整。")
                 frame_size += len(line)
                 if not index_only:
                     rows.append(line)
         except IncompleteFrame:
             if not frozen:
                 raise
+            incomplete = True
             stream.seek(0, 2)
             break
         header_offsets.append(header_offset)
@@ -96,4 +99,5 @@ def read_vasp_batch(stream: BinaryIO, offset: int, frame_limit: int, trajectory:
             break
     return {"supported": True, "format": "vasp",
             "text": (b"".join(header + frames).decode("utf-8") if frames else ""),
-            "frameCount": len(offsets), "offsets": offsets, "headerOffsets": header_offsets, "nextOffset": stream.tell()}
+            "frameCount": len(offsets), "offsets": offsets, "headerOffsets": header_offsets, "nextOffset": stream.tell(),
+            "incompleteTail": incomplete}

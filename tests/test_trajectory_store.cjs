@@ -49,6 +49,33 @@ async function main(){
     assert.equal(indexed.count,parsed.count);
     for(let i=indexed.count-1;i>=0;i--)assert.deepEqual((await indexed.get(i)).frame,parsed.frame(i));
   }
+  const cell='铜 氧\r\n1\r\n10 0 0\r\n0 10 0\r\n0 0 20\r\nCu O\r\n1 1\r\n';
+  const start='Direct configuration= 1\r\n0 0 0\r\n',valid=start+'0 0 .125D+0\r\n';
+  const pending='Direct configuration= 2\r\n  \t';
+  const indent=await local(new Blob([cell,valid,pending]),'XDATCAR');
+  await indent.scan(()=>{});
+  assert.equal(indent.count,1);
+  assert(indent.source.incompleteTail);
+  const blankVasp=await local(new Blob([cell,valid,pending,'\r\n0 0 0\r\n',valid]),'XDATCAR');
+  await assert.rejects(blankVasp.scan(()=>{}),/不完整/);
+  for(const tail of ['', '0 0', '0 0\r\n', '0 0 -', '0 0 .2e-\r\n\n', '0 0 1.25D+']){
+    const partial=await local(new Blob([cell,valid,valid,start,tail]),'XDATCAR',{maxFrames:1});
+    await partial.scan(()=>{});
+    assert.equal(partial.count,2,JSON.stringify(tail));
+    assert(partial.complete&&partial.source.incompleteTail);
+    assert.equal(partial.source.frameHeaders.length,2);
+    for(const index of [1,0])assert.equal((await partial.get(index)).frame.atoms[1].z,2.5);
+    await assert.rejects(partial.get(2),/超出范围/);
+  }
+  const badVasp=await local(new Blob([cell,valid,start,'0 0 1D+\r\n',valid]),'XDATCAR');
+  await assert.rejects(badVasp.scan(()=>{}),/坐标不完整/);
+  assert.equal(badVasp.count,1);
+  await assert.rejects(local(new Blob([cell,start,'0 0 1e-']),'XDATCAR'),/不完整/);
+  const finished=await local(new Blob([cell,valid,start,'0 0 1.25D-1']),'XDATCAR');
+  await finished.scan(()=>{});
+  assert.equal(finished.count,2);
+  assert(!finished.source.incompleteTail);
+  assert.equal((await finished.get(1)).frame.atoms[1].z,2.5);
   const boundary=await local(new Blob(['1\n'+'a'.repeat(65532)+'中文\nH 2 3 4\n',frame(1)]),'boundary.xyz');
   await boundary.scan(()=>{});assert.equal((await boundary.get(1)).frame.atoms[0].x,1);
   let reads=0;

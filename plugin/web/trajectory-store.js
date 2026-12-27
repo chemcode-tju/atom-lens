@@ -170,7 +170,7 @@
             const byte=this.buffer[i];
             if(byte>=128){
               // Preserve Unicode whitespace handling without decoding ordinary coordinates.
-              if(!(await this.next()).text.trim())throw Error('轨迹末尾存在不完整帧');
+              if(!(await this.next()).text.trim())return this.incompleteRow('轨迹原子行不完整');
               count--;continue rows;
             }
             if(byte!==32 && (byte<9 || byte>13)){nonblank=true;break;}
@@ -179,7 +179,7 @@
         const next=stop+(end>=0?1:0);
         this.offset+=next-this.cursor;this.cursor=next;
         if(end>=0 || this.offset===this.file.size) {
-          if(checkBlank && !nonblank)throw Error('轨迹末尾存在不完整帧');
+          if(checkBlank && !nonblank)return this.incompleteRow('轨迹原子行不完整');
           nonblank=false;count--;
         }
       }
@@ -199,8 +199,22 @@
       const tokens=dump?last.text.trim().split(/\s+/):StructureParser.tokens(last.text);
       const error=dump?'LAMMPS dump 原子列数不一致':'XYZ 原子属性或坐标列不完整';
       if(dump&&(tokens.length>width||tokens[0]==='ITEM:'))throw Error(error);
+      return this.checkLastRow(tokens,width,numeric,error);
+    }
+    async vaspRows(count){
+      // Keep the byte scanner for the bulk of the frame. A fourth field
+      // means extra data (e.g. selective dynamics), not a fourth coordinate.
+      if(!await this.skipRows(count-1))return false;
+      const last=await this.next();
+      if(!last)return false;
+      return this.checkLastRow(last.text.trim().split(/\s+/,4),3,true,'VASP 结构帧坐标不完整。');
+    }
+    checkLastRow(tokens,width,numeric,error){
       const partial=numeric&&tokens.length===width&&/^(?:[+-]|[+-]?(?:\d+(?:\.\d*)?|\.\d+)[eEdD][+-]?)$/.test(tokens.at(-1));
       if(tokens.length>=width&&!partial)return true;
+      return this.incompleteRow(error);
+    }
+    async incompleteRow(error){
       while(this.offset<this.file.size)if((await this.next()).text.trim())throw Error(error);
       return false;
     }
@@ -251,19 +265,20 @@
           row=this.mode;this.mode=null;
         }
         const start=row.start;
-        let count=this.atomCount;
+        let ready;
         if(this.vasp) {
           if(!/^[dck]/i.test(row.text.trim()))throw Error('无法识别 VASP 坐标模式');
-          if(!await this.lines.skipRows(count))throw Error('轨迹末尾存在不完整帧');
+          ready=await this.lines.vaspRows(this.atomCount);
         }
         else {
           if(!/^\s*\d+\s*$/.test(row.text))throw Error('轨迹原子数无效');
-          count=Number(row.text);if(!Number.isSafeInteger(count)||count<1||count>1000000)throw Error('原子数必须在 1–1000000 范围内');
+          const count=Number(row.text);if(!Number.isSafeInteger(count)||count<1||count>1000000)throw Error('原子数必须在 1–1000000 范围内');
           const header=await this.lines.next();
-          if(!header||!await this.lines.atomRows(count,header.text)){
-            if(!this.count)throw Error('轨迹末尾存在不完整帧');
-            this.complete=true;this.incompleteTail=true;break;
-          }
+          ready=header&&await this.lines.atomRows(count,header.text);
+        }
+        if(!ready){
+          if(!this.count)throw Error('轨迹末尾存在不完整帧');
+          this.complete=true;this.incompleteTail=true;break;
         }
         if(this.vasp)this.frameHeaders.push(this.header);
         this.offsets.push(start);this.ends.push(this.lines.offset);this.count++;
