@@ -5,6 +5,7 @@ global.StructureLammps=require('../plugin/web/lammps-metadata.js');
 global.StructureMD=require('../plugin/web/md-stream.js');
 global.StructurePaired=require('../plugin/web/paired.js');
 const {open}=require('../plugin/web/import.js');
+const {capture,serialize}=require('../plugin/web/structure-export.js');
 
 function trrFrame(step,width,{coords=true,n=1}={}){
   const data=Buffer.alloc(76+2*width+(9+(coords?3*n:0))*width);
@@ -33,6 +34,31 @@ function trrFrame(step,width,{coords=true,n=1}={}){
   assert.equal((await readPair(2)).frame.cell[0][0],6);
   await assert.rejects(open([xyz,cell(row(29,2))]),/No CELL row.*28/);
   await assert.rejects(open([xyz,cell(row(28,2)+row(28,3))]),/Duplicate/);
+
+  // A CP2K fragment exported before loading the CELL file has no explicit
+  // boundary condition. Pairing later must not be masked by a synthetic F F F.
+  const source='3\n i = 28, time = 1.25D+2, E = -5.0 time_unit=fs\nCu 0.1 0 0\nO 3.9 0 0\nH 2 0 1\n';
+  const fragment=header=>{
+    const frame=new StructureParser.StructureDocument('pos.xyz',source.replace('time_unit=fs',header)).frame(0);
+    return serialize(capture(frame,{selected:[0,1]}),{scope:'selected'});
+  };
+  const slice=new File([fragment('time_unit=fs')],'part.extxyz');
+  const standalone=await open([slice]);
+  assert.deepEqual((await standalone.store.get(0)).frame.pbc,[false,false,false]);
+  standalone.store.dispose();
+  const restored=await open([slice,cell(row(30,6)+row(28,4))]);
+  const pair=(await restored.store.get(0)).frame;
+  assert.deepEqual(pair.pbc,[true,true,true]);
+  assert.equal(pair.cell[0][0],4);
+  const measurement=await require('../plugin/web/series.js').analyze(restored.store,pair,[0,1],{kind:'geometry',last:1});
+  assert.ok(Math.abs(measurement.values[0]-.2)<1e-10);
+  assert.deepEqual(measurement.axis,[125]);
+  assert.equal(measurement.axisUnit,'fs');
+  restored.store.dispose();
+  const slab=new File([fragment('pbc="T T F"')],'slab.extxyz');
+  const explicit=await open([slab,cell(row(28,4))]);
+  assert.deepEqual((await explicit.store.get(0)).frame.pbc,[true,true,false]);
+  explicit.store.dispose();
 
   global.StructureHostFiles={call:async()=>({atoms:[{number:6,mass:13,type:'0',typeName:'CT',name:'C1',residue:'MOL',resid:2,charge:.25}],pbc:[true,true,false]})};
   const tpr=new File(['metadata tested independently with gmx dump'],'top.tpr');

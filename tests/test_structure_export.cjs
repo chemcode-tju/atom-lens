@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const {capture,serialize,blocks,hasVolume,filename,suggestedStem}=require('../plugin/web/structure-export.js');
 const parser=global.StructureParser=require('../plugin/web/parser.js');
 const geometry=require('../plugin/web/geometry.js');
+const {timeOf}=require('../plugin/web/series.js');
 const read=(text,name='frame.extxyz')=>new parser.StructureDocument(name,text).frame(0);
 
 // Reordered fields, mixed types, a missing float and nonorthogonal slab.
@@ -38,6 +39,33 @@ assert.deepEqual([...selected.fields.get('forces').data],[.1,.2,.3,2,3,4]);
 assert.ok(Number.isNaN(selected.fields.get('charge').data[1]));
 assert.equal(selected.info.energy,undefined);
 assert.deepEqual([selected.info.step,selected.info.time,selected.info.time_unit],['1000','5.4','ps']);
+
+// Exporting a fragment must not silently switch a trajectory from time to frame numbers.
+for(const unit of ['fs','ps','ns']){
+  const timed=read('2\nProperties=species:S:1:pos:R:3:id:I:1 time_'+unit+'=0.125 energy=-25 timestep=8\nCu 0 0 0 19\nO 1 0 0 7\n');
+  const subset=capture(timed,{selected:[1],visible:[0]});
+  for(const scope of ['all','selected','visible']){
+    const result=read(serialize(subset,{scope}));
+    assert.deepEqual(timeOf(result),{time:0.125,unit});
+    assert.equal(result.info.timestep,'8');
+    assert.equal(result.info.energy,scope==='all'?'-25':undefined);
+  }
+}
+const cp2k=read('2\n i = 125, time = 1.25D+2, E = -2.30d+2 time_unit=fs comment="/private/sample"\nCu 0 0 0\nO 1 0 0\n');
+const snapshot=capture(cp2k,{selected:[1]});
+for(const scope of ['all','selected']){
+  const text=serialize(snapshot,{scope}),result=read(text);
+  assert.match(text,/\bi=125\b/,'CP2K CELL pairing reads an unquoted integer step');
+  assert.deepEqual(timeOf(result),{time:125,unit:'fs'});
+  assert.equal(result.info.i,'125');
+  assert.equal(result.info.comment,undefined);
+  if(scope==='all')assert.equal(Number(result.info.E),-230);
+  else assert.equal(result.info.E,undefined);
+}
+const badTime=read('2\ntime_ps="2 3" time_fs=1D+ time_ns=1e999 time=/private/sample\nCu 0 0 0\nH 1 1 1\n');
+const badSlice=read(serialize(capture(badTime,{visible:[0]}),{scope:'visible'}));
+for(const key of ['time_ps','time_fs','time_ns','time'])assert.equal(badSlice.info[key],undefined);
+
 const visibleFrame=read(serialize(data,{scope:'visible'}));
 assert.deepEqual(visibleFrame.atoms.map(a=>a.id),['90','10','40']);
 const plain=read(serialize(data,{format:'xyz',scope:'visible'}),'frame.xyz');

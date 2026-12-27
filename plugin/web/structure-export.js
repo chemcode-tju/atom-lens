@@ -86,6 +86,15 @@
     return fields;
   }
 
+  function numericAttribute(text) {
+    // CP2K separates scalars with commas and can use Fortran exponents.
+    // Keep the original digits when writing a portable decimal or vector.
+    const normalized=text.replace(/,$/,'').replace(/[dD]/g,'e');
+    if(!/^[\d.eE+ \t-]+$/.test(normalized))return null;
+    const values=normalized.split(/\s+/);
+    return values.every(v=>v&&Number.isFinite(Number(v)))?values.join(' '):null;
+  }
+
   function extHeader(frame,fields,count,origin) {
     const {cell,info={}}=frame;
     const pbc=frame.pbc||[!!cell,!!cell,!!cell];
@@ -94,17 +103,26 @@
     const header=[];
     if(cell)header.push('Lattice="'+cell.map(v=>v.join(' ')).join(' ')+'"');
     header.push('Properties=species:S:1:pos:R:3'+fields.map(f=>':'+f.name+':'+f.type+':'+f.width).join(''));
-    header.push('pbc="'+Array.from(pbc,p=>p?'T':'F').join(' ')+'"');
+    // Without a cell the default is already nonperiodic. An explicit F F F
+    // would incorrectly override the defaults of a CELL file paired later.
+    if(cell||info.pbc!=null||pbc.some(Boolean))
+      header.push('pbc="'+Array.from(pbc,p=>p?'T':'F').join(' ')+'"');
     if(origin.some(v=>v!==0))header.push('cell_origin="'+origin.join(' ')+'"');
     // Preserve units and simulation time. Never attach a whole system's energy
     // or stress to a fragment. Do not leak free-form comments or file paths.
     for(const [key,value] of Object.entries(info)){
       if(!/^[a-z_][\w.-]*$/i.test(key)||/^(?:lattice|properties|pbc|cell_origin)$/i.test(key))continue;
       const text=String(value).trim();
-      const numeric=text.length&&text.split(/\s+/).every(v=>Number.isFinite(Number(v)));
-      if((numeric&&(count===frame.atoms.length||/^(?:step|time|timestep)$/i.test(key)))||
-          (/^(?:source_format|[\w.-]+_units?|units?)$/i.test(key)&&!/[\\\r\n"]/.test(text)))
+      const numeric=numericAttribute(text);
+      // The CP2K CELL readers match an unquoted step in the XYZ header.
+      if(key==='i'&&numeric!==null&&/^-?\d+$/.test(numeric)){
+        header.push('i='+numeric);
+      }else if(numeric!==null&&(count===frame.atoms.length||
+          (!numeric.includes(' ')&&/^(?:step|timestep|time(?:_fs|_ps|_ns)?)$/i.test(key)))){
+        header.push(key+'="'+numeric+'"');
+      }else if(/^(?:source_format|[\w.-]+_units?|units?)$/i.test(key)&&!/[\\\r\n"]/.test(text)){
         header.push(key+'="'+text+'"');
+      }
     }
     return header.join(' ');
   }
