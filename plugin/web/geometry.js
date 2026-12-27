@@ -47,8 +47,14 @@
     })};
   }
   function minimumImage(delta, cell, pbc, cutoff, prepared) {
+    if (!(cutoff>=0)) return null;
     if (!cell || !pbc?.some(Boolean)) return Math.hypot(...delta)<=cutoff ? delta : null;
-    const b=prepared||basis(cell,pbc), f=b.fractional(delta);
+    if (pbc.every(Boolean)) return searchImages(delta,pbc,cutoff,prepared||basis(cell,pbc));
+    const image=nearestImage(cell,pbc)(delta);
+    return dot(image,image)<=cutoff*cutoff+1e-10 ? image : null;
+  }
+  function searchImages(delta,pbc,cutoff,b) {
+    const f=b.fractional(delta);
     // Reciprocal-vector bounds include every lattice image within the cutoff,
     // including skewed cells where simply rounding fractional coordinates fails.
     const limits=f.map((x,i)=>pbc[i] ? [Math.ceil(x-cutoff*Math.hypot(...b.reciprocal[i])-1e-9),Math.floor(x+cutoff*Math.hypot(...b.reciprocal[i])+1e-9)] : [0,0]);
@@ -61,13 +67,24 @@
     return best;
   }
   function nearestImage(cell,pbc) {
-    const b=basis(cell,pbc),spacing=Math.min(...b.reciprocal.map((row,i)=>pbc[i]?1/Math.hypot(...row):Infinity));
+    // Complete a slab or wire with orthogonal unit vectors. Vacuum height
+    // and tilt cannot change which periodic translation is closest.
+    const partial=!pbc.every(Boolean);
+    const b=basis(partial?cell?.map((row,i)=>pbc[i]?row:[0,0,0]):cell,pbc);
+    const spacing=Math.min(...b.reciprocal.map((row,i)=>pbc[i]?1/Math.hypot(...row):Infinity));
     return delta=>{
       if(Math.hypot(...delta)<spacing/2)return delta;
-      const f=b.fractional(delta).map((x,i)=>pbc[i]?x-Math.round(x):x);
-      const v=b.cartesian(f),d=Math.hypot(...v);
-      if(d<spacing/2)return v;
-      return minimumImage(delta,cell,pbc,d+1e-9,b);
+      const f=b.fractional(delta);
+      const v=b.cartesian(f.map((x,i)=>pbc[i]?x-Math.round(x):0));
+      const d=Math.hypot(...v);
+      const best=d<spacing/2?v:searchImages(partial?v:delta,pbc,d+1e-9,b);
+      if(!partial)return best;
+      // Restore the perpendicular displacement before measuring or applying
+      // a cutoff. The added orthonormal directions are their own duals.
+      for(let i=0;i<3;i++)if(!pbc[i]&&f[i]!==0){
+        for(let j=0;j<3;j++)best[j]+=f[i]*b.reciprocal[i][j];
+      }
+      return best;
     };
   }
   const isHydrogen=a=>a.elem==='H'||a.elem==='D'||a.elem==='T';

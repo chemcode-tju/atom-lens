@@ -67,6 +67,19 @@ class PropertyReferenceTests(unittest.TestCase):
         np.testing.assert_allclose(values["values"], expected, atol=1e-8)
         np.testing.assert_allclose(values["axis"], np.arange(frames) * 0.2)
 
+    def test_slab_distance_keeps_nonperiodic_height_across_atom_reordering(self) -> None:
+        cell = [[2.56, 0, 0], [1.28, 2.217, 0], [0, 0, 110]]
+        slab = Atoms("CuOH", [[0, 0, 0], [2.26, 0.2, 75], [1, 0, 2]], cell=cell, pbc=[True, True, False])
+        slab.set_array("id", np.array([100, 201, 302]))
+        moved = slab.copy()
+        moved.positions[1] = [0.4, 0.2, 76]
+        write(self.path, [slab, moved[[2, 0, 1]]], format="extxyz")
+        for periodic in (False, True):
+            with self.subTest(periodic=periodic):
+                result = self.query("geometry", [1, 2], periodic=periodic)
+                expected = [atoms.get_distance(0, 1, mic=periodic) for atoms in (slab, moved)]
+                np.testing.assert_allclose(result["values"], expected, rtol=0, atol=1e-9)
+
     def test_shell_normalization_and_neighbor_identity(self) -> None:
         histogram = []
         groups = []
