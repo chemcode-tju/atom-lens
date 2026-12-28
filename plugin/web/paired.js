@@ -36,11 +36,22 @@ const StructurePaired = (() => {
     const attach=(text,index)=>{
       const first=text.indexOf('\n'), end=text.indexOf('\n',first+1);
       const header=text.slice(first+1,end).trim();
-      const match=header.match(/(?:^|[,\s])i\s*=\s*(-?\d+)\b/i);
-      if(!match)throw Error('Missing CP2K XYZ step (i = ...) at frame '+(index+1));
-      const step=Number(match[1]), lattice=table.get(step);
+      const info=StructureParser.attributes(header);
+      const marker=(info.i??info.I??'').split(',',1)[0].trim();
+      if(!/^-?\d+$/.test(marker))throw Error('Missing CP2K XYZ step (i = ...) at frame '+(index+1));
+      const step=Number(marker), lattice=table.get(step);
       if(!lattice)throw Error('No CELL row for CP2K XYZ step '+step);
-      return text.slice(0,first+1)+'Lattice="'+lattice.join(' ')+'" pbc="T T T" step='+step+' '+header+text.slice(end);
+      const additions=[];
+      if(info.Lattice!=null){
+        // Match cp2k_cell.py in Å, allowing for rounded output after Bohr conversion.
+        const embedded=info.Lattice.trim().split(/\s+/,10).map(v=>Number(v.replace(/[dD]/g,'e')));
+        const agrees=(x,y)=>Number.isFinite(x)&&Math.abs(x-y)<=Math.max(1e-6,1e-8*Math.max(Math.abs(x),Math.abs(y)));
+        if(embedded.length!==9||!embedded.every((x,k)=>agrees(x,lattice[k])))
+          throw Error('XYZ Lattice conflicts with CP2K CELL at step '+step+'. Check the CELL file or open XYZ alone.');
+      }else additions.push('Lattice="'+lattice.join(' ')+'"');
+      if(info.pbc==null)additions.push('pbc="T T T"');
+      if(info.step==null)additions.push('step='+step);
+      return additions.length?text.slice(0,first+1)+additions.join(' ')+' '+text.slice(first+1):text;
     };
     source.read=async index=>attach(await raw(index),index);
     source.seriesMany=StructureTrajectory.textBatch(file,source);

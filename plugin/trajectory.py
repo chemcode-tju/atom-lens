@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from itertools import repeat
 from pathlib import Path
-from typing import Any, BinaryIO
+from typing import Any, BinaryIO, Iterator
 import hashlib
 import os
 import re
@@ -43,14 +43,20 @@ _attributes = re.compile(rb"""(?:^|[^\w.-])([A-Za-z_][\w.-]*)\s*=\s*("(?:[^"\\]|
 _tokens = re.compile(rb""""(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|\S+""")
 
 
+def xyz_attributes(header: bytes) -> Iterator[tuple[bytes, bytes]]:
+    """Read top-level XYZ metadata without interpreting keys inside quoted comments."""
+    for attribute in _attributes.finditer(header):
+        value = attribute[2]
+        yield attribute[1], (value[1:-1] if value[:1] in b"\"'[{" else value)
+
+
 def xyz_shape(header: bytes) -> tuple[int, bool]:
     """Read only the row width and final column type. The renderer validates the full schema."""
     if b"roperties" in header:
-        for attribute in _attributes.finditer(header):
-            if attribute[1] not in (b"Properties", b"properties"):
+        for key, value in xyz_attributes(header):
+            if key not in (b"Properties", b"properties"):
                 continue
-            value = attribute[2]
-            fields = (value[1:-1] if value[:1] in b"\"'[{" else value).split(b":")
+            fields = value.split(b":")
             widths = fields[2::3]
             if not widths or len(fields) % 3 or any(not w.isdigit() or len(w) > 8 or not int(w) for w in widths):
                 break

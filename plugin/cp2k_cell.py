@@ -6,13 +6,12 @@ from pathlib import Path
 import math
 import re
 
-from trajectory import file_version
+from trajectory import file_version, xyz_attributes
 from file_snapshot import is_snapshot, open_snapshot
 from contextlib import contextmanager
 from typing import Iterator
 import io
 
-_step = re.compile(r"(?:^|[,\s])i\s*=\s*(-?\d+)\b")
 _units = re.compile(r"\bAx\s*\[([^\]]+)\]", re.I)
 
 
@@ -47,6 +46,38 @@ def _cells(path: Path, version: str) -> dict[int, str]:
     return result
 
 
+def paired_header(header: str, table: dict[int, str]) -> str:
+    """Reject conflicting cells before duplicate Lattice keys can mask a mismatched file."""
+    info = dict(xyz_attributes(header.encode("utf-8")))
+    marker = info.get(b"i", info.get(b"I", b"")).partition(b",")[0].strip()
+    if not re.fullmatch(rb"-?\d+", marker):
+        raise ValueError("Missing CP2K XYZ step (i = ...)")
+    step = int(marker)
+    if step not in table:
+        raise ValueError(f"No CELL row for CP2K XYZ step {step}")
+    additions = []
+    if b"Lattice" in info:
+        # Match paired.js after unit conversion, allowing rounded extxyz output.
+        try:
+            embedded = [float(v.replace(b"D", b"e").replace(b"d", b"e"))
+                        for v in info[b"Lattice"].split(None, 9)]
+        except ValueError:
+            embedded = []
+        if len(embedded) != 9 or not all(
+            math.isclose(x, float(y), rel_tol=1e-8, abs_tol=1e-6)
+            for x, y in zip(embedded, table[step].split())
+        ):
+            raise ValueError(f"XYZ Lattice conflicts with CP2K CELL at step {step}. "
+                             "Check the CELL file or open XYZ alone.")
+    else:
+        additions.append(f'Lattice="{table[step]}"')
+    if b"pbc" not in info:
+        additions.append('pbc="T T T"')
+    if b"step" not in info:
+        additions.append(f"step={step}")
+    return " ".join([*additions, header])
+
+
 def attach_cell(batch: dict, path: Path, version: str) -> None:
     if path.suffix.lower() != ".cell" or (not is_snapshot(version) and file_version(path.stat()) != version):
         raise ValueError("Invalid or changed CP2K CELL file; reopen both files.")
@@ -63,14 +94,7 @@ def attach_cell(batch: dict, path: Path, version: str) -> None:
             i += 1
             continue
         count = int(lines[i])
-        header = lines[i + 1]
-        match = _step.search(header)
-        if not match:
-            raise ValueError("Missing CP2K XYZ step (i = ...)")
-        step = int(match[1])
-        if step not in table:
-            raise ValueError(f"No CELL row for CP2K XYZ step {step}")
-        lines[i + 1] = f'Lattice="{table[step]}" pbc="T T T" step={step} {header}'
+        lines[i + 1] = paired_header(lines[i + 1], table)
         i += count + 2
     if not is_snapshot(version) and version != file_version(path.stat()):
         raise ValueError("CELL changed; reopen both files.")

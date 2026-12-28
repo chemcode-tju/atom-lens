@@ -60,6 +60,20 @@ function trrFrame(step,width,{coords=true,n=1}={}){
   assert.deepEqual((await explicit.store.get(0)).frame.pbc,[true,true,false]);
   explicit.store.dispose();
 
+  // An external CELL must not silently disagree with a previously saved cell.
+  const bohr=()=>cell('# Ax [bohr]\n28 0 8 0 0 1 6 0 0 0 10\n29 0 10 0 0 1 6 0 0 0 10\n');
+  const embedded='1\ni=28 step=28 Lattice="4.233418D0 0 0 0.529177 3.175063 0 0 0 5.291772" pbc="T T F"\nCu 0 0 0\n';
+  const ext=text=>new File([text],'saved.extxyz');
+  await assert.rejects(open([ext(embedded.replace('0.529177','0.1')),bohr()]),/Lattice.*CELL.*step 28/);
+  const checked=await open([ext(embedded+embedded.replaceAll('28','29')),bohr()]);
+  assert.equal((await checked.store.get(0)).text,embedded);
+  await checked.store.scan(()=>{});
+  await assert.rejects(checked.store.get(1),/Lattice.*CELL.*step 29/);
+  checked.store.dispose();
+  const quoted=await open([ext('1\ncomment="ignore i=29 Lattice=0" i = 28, time = 0\nCu 0 0 0\n'),bohr()]);
+  assert.equal((await quoted.store.get(0)).frame.info.step,'28');
+  quoted.store.dispose();
+
   global.StructureHostFiles={call:async()=>({atoms:[{number:6,mass:13,type:'0',typeName:'CT',name:'C1',residue:'MOL',resid:2,charge:.25}],pbc:[true,true,false]})};
   const tpr=new File(['metadata tested independently with gmx dump'],'top.tpr');
   const trr=(...parts)=>new File(parts,'sim.trr');

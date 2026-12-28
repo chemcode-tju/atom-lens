@@ -53,6 +53,27 @@ class IndexTests(unittest.TestCase):
                 read_frames({"_meta":{"openai/resource":{"path":str(path)}},
                              "arguments":{"offset":offset,"version":version,"indexOnly":True}})
 
+    def test_paired_cell_validates_embedded_lattice_before_publishing_batch(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "sim.cell"
+            path.write_text("# Ax [bohr]\n28 0 8 0 0 1 6 0 0 0 10\n29 0 10 0 0 1 6 0 0 0 10\n")
+            version = file_version(path.stat())
+            lattice = "4.233418D0 0 0 0.529177 3.175063 0 0 0 5.291772"
+            header = f'i=28 step=28 Lattice="{lattice}" pbc="T T F"'
+            valid = f"1\n{header}\nCu 0 0 0\n"
+            for other in (header.replace("28", "29"), header.replace("0.529177", "0.1")):
+                text = f"{valid}1\n{other}\nCu 0 0 0\n"
+                batch = {"text": text}
+                with self.assertRaisesRegex(ValueError, "Lattice.*CELL.*step"):
+                    attach_cell(batch, path, version)
+                self.assertEqual(batch["text"], text)
+            batch = {"text": valid}
+            attach_cell(batch, path, version)
+            self.assertEqual(batch["text"], valid)
+            quoted = {"text": '1\ncomment="ignore i=29 Lattice=0" i = 28, time = 0\nCu 0 0 0\n'}
+            attach_cell(quoted, path, version)
+            self.assertIn("step=28 ", quoted["text"])
+
     def test_cached_cell_is_keyed_by_step_and_version(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)/"run.cell"
