@@ -13,13 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-macOS-arm64.dmg"><strong>Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-macOS-x86_64.dmg"><strong>Mac · Intel</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-Windows-x64-Setup.exe"><strong>Windows · x64</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-Windows-arm64-Setup.exe"><strong>Windows · ARM64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.7/Atom-Lens-0.0.7-macOS-arm64.dmg"><strong>Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.7/Atom-Lens-0.0.7-macOS-x86_64.dmg"><strong>Mac · Intel</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.7/Atom-Lens-0.0.7-Windows-x64-Setup.exe"><strong>Windows · x64</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.7/Atom-Lens-0.0.7-Windows-arm64-Setup.exe"><strong>Windows · ARM64</strong></a>
 </p>
 <p align="center">
-  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.6">v0.0.6 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
+  <a href="README.md">English</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.7">v0.0.7 更新说明</a> · <a href="#快速安装">快速安装</a> · <a href="https://chemcode-tju.github.io/atom-lens/">功能图集</a>
 </p>
 
 <picture>
@@ -37,17 +37,16 @@
 - **查看蛋白质。** 打开 PDB 或 mmCIF，单独查看某条链，在卡通、丝带、Cα 主链与原子视图之间切换，逐帧比较多个构象。[查看蛋白质示例](docs/desktop.md#查看蛋白质)
 - **导出图像和动画。** 选择[光影](docs/desktop.md#原子光影)、晶胞边框颜色和线宽，导出透明 PNG、JPEG 或 PDF。安装 FFmpeg 后可把指定帧段导出为 GIF、MOV 或 MP4。
 
-### v0.0.6 新功能
+### v0.0.7 新功能
 
-- **直接粘贴 SSH 命令。** 也可以选择已保存的主机。远程查看器支持 Python 3.9 及以上版本。服务器没有 Python 时，可通过只读 SFTP 将所选文件下载到本地查看。
-- **单独管理智能体。** 在 **设置 → 插件管理** 选择运行位置，分别配置 Codex、Antigravity 或 DeepSeek Harness 的指定配置。[查看各客户端的能力](docs/mcp.md)
-- **查看还在运行的模拟。** 末帧未写完时保留前面的完整帧，并在总帧数旁给出提示。重新打开即可查看新增帧。
-- **排查连接问题。** 在 **关于** 中查看经过脱敏的诊断报告，确认内容后再选择是否分享。
+- **从图表回到结构。** 在本机或服务器上运行[分析脚本](docs/analysis-scripts.md)，点击 NEB 曲线或热力图查看对应构型。
+- **比较结构变化。** 自选参考点查看相对能量，或跳转到轨迹中发生[配位变化](docs/property-analysis.md#追踪配位事件)的时刻。
+- **整理工作区。** 用[垂直标签页](docs/desktop.md#垂直侧栏)按服务器分组，快速打开最近的结构，自选窗口主题。
 
 ### 轨迹查看与导出
 
 - 直接打开本地或远程的 **gzip 压缩轨迹**。先看首帧，文件所在主机在内存中建立索引，无需额外保存解压副本。
-- 点 **＋** 继续在当前主机打开，右键选择其他主机。把标签拖到另一个标签中央即可对比，拖到标签之间可排序。[文件与分屏](docs/desktop.md#文件与分屏)
+- 点 **＋** 在当前主机新建标签页，按住 Shift 点 **＋** 直接选文件，右键选择其他主机。把标签拖到另一个标签中央即可对比，拖到标签之间可排序。[文件与分屏](docs/desktop.md#文件与分屏)
 - **下载源文件** 保留原始内容和压缩格式。**导出结构** 可将当前帧的全部、已选或可见原子写成 extxyz、XYZ 或 POSCAR。[导出说明](docs/desktop.md#下载源文件与导出结构)
 - 打开 [Cu–CO–K 水溶液合成示例](examples/aqueous-interface.extxyz)，在 **显示 → 水分子 → 透明水层** 中隔着水层点选 K，或切回单个原子。[对比四种新光影](docs/images/atom-finishes.png)
 
@@ -55,16 +54,17 @@
 
 ## 结构分析
 
-**把自己的指标直接画在原子上。** 打开 [41 帧 Cu 样例](examples/property-wave.extxyz)，进入 **显示 → 属性与分析**。按 `charge` 着色，用 `local_order` 调整半径，用 `forces` 画箭头，把 `layer` 筛选为 `upper`。在直方图上拖选数值范围，可以[跟踪同一个原子](docs/images/analysis-charge.png)，也可以逐帧重新筛选。
+**把自己的指标直接画在原子上。** 打开 [41 帧 Cu 样例](examples/property-wave.extxyz)，进入 **分析 → 属性与分析**。按 `charge` 着色，用 `local_order` 调整半径，用 `forces` 画箭头，把 `layer` 筛选为 `upper`。在直方图上拖选数值范围，可以[跟踪同一个原子](docs/images/analysis-charge.png)，也可以逐帧重新筛选。
 
 [![按电荷着色、按局域指标调整大小、叠加力矢量的 Cu 表层](docs/images/analysis-properties.png)](docs/property-analysis.md)
 
-两个桌面安装包均提供分析工具和[新版 MCP 控制](docs/mcp.md)。打开**使用教程 → 跟踪运动，测量表面 → 打开合成示例**，即可跟着 C #37 观察跨晶胞运动，或[计算铜表面的溶剂可及面积](docs/paths-sasa.md)。
+在 **设置 → 使用教程 → 全部主题** 中选择 **点曲线，回看对应结构**，打开 CO 合成轨迹。在 **分析 → 分析脚本** 运行[CO 碳间距](plugin/recipes/co_distance.py)，点曲线最低点查看两个 CO 最接近时的结构。还可以[绘制三维路径、计算溶剂可及面积](docs/paths-sasa.md)，或通过 [MCP](docs/mcp.md) 控制视图。
 
 | 想看什么 | 怎么操作 |
 | --- | --- |
 | 哪一帧发生了键角变化？ | [按顺序选择 2–4 个原子](docs/property-analysis.md)，绘制距离、夹角或有符号二面角曲线，点击曲线跳转到相应帧。 |
 | 吸附物移动到了哪里？ | 用 [Cu 和 CO 合成示例](examples/path-sites.extxyz)选中 C #37，点 **路径**。查看跨胞连续的三维线，点最近邻色带回到相应帧。桌面版可保存 OBJ。 |
+| 哪些 Cu 近邻发生了变化？ | 在同一示例选中 C #37，打开 **曲线 → 配位事件**，选 Cu、2.5 Å、持续 2 帧。[点击第一条结果](docs/property-analysis.md#追踪配位事件)回看 160 fs 的结构。 |
 | 哪些表面能被探针接触？ | 在 **分析 → 表面** 选 Cu 和探针半径，[比较有无环境遮挡时的上表面](docs/paths-sasa.md)，查看逐原子贡献和 SASA 时间曲线。 |
 | 哪些原子发生了移动？ | 叠加并对齐多个结构，显示位移矢量。输入法向量或晶面指数查看截面。 |
 | 铜表面哪里发生重构？ | [按配位数着色](docs/images/analysis-copper.png)，点击直方图筛选位点，复制对应原子编号和坐标。 |
@@ -86,7 +86,7 @@
 
 ## 快速安装
 
-两个桌面安装包都自带基础运行环境。可以先打开 [water.xyz](examples/water.xyz)，也可以直接拖入计算目录。从 **设置 → 使用教程** 可重看图解。
+两个桌面安装包都自带基础运行环境。可以先打开 [water.xyz](examples/water.xyz)，也可以直接拖入计算目录。可随时从 **设置 → 使用教程** 查阅图文卡片。
 
 | 平台 | 安装方法 |
 | --- | --- |
@@ -95,7 +95,7 @@
 
 **更新应用**
 
-选择 **设置 → 检查更新… → 立即更新**（有新版时会出现红点提醒）。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.6 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
+选择 **设置 → 检查更新… → 立即更新**（有新版时会出现红点提醒）。如果旧版只提供下载选项，手动覆盖安装一次 v0.0.7 即可。[版本记录和 SHA-256 校验值](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
 <summary><strong>通过 SSH 打开远程结构</strong></summary>
@@ -162,4 +162,4 @@ python3 install.py
 
 ## 许可证
 
-源码采用 [MIT 许可证](LICENSE)。内置第三方组件许可见 [3Dmol.js](plugin/web/vendor/LICENSE-3Dmol.txt) 与 [Mol* XTC 解码器（MIT）](plugin/web/vendor/LICENSE-Molstar.txt)。
+源码采用 [MIT 许可证](LICENSE)。第三方组件许可见 [3Dmol.js](plugin/web/vendor/LICENSE-3Dmol.txt)、[Mol* XTC 解码器](plugin/web/vendor/LICENSE-Molstar.txt)、[Phosphor 图标](plugin/web/ui-icons.svg)、[Harness](plugin/web/vendor/Harness-LICENSE.txt) 和 [Chem-Agent](plugin/web/vendor/Chem-Agent-LICENSE.txt)。

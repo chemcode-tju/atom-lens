@@ -30,7 +30,7 @@ from snapshot import save_file
 from trajectory import is_trajectory_index
 from desktop_profiles import connection_key, endpoint_fields, maximum_remote_connections, normalize_profile, local_plugins, plugin_fields, plugin_python
 from remote_bootstrap import runtime_digest, runtime_files, standalone_digest
-from sftp_viewer import ReadOnlySFTP, SFTPViewer
+from sftp_viewer import ReadOnlySFTP, SFTPViewer, stage_analysis
 from ssh_transport import bootstrap_command, bootstrap_program, connection_error, ssh_command, ssh_environment
 
 
@@ -415,6 +415,36 @@ class DesktopSessions:
         finally:
             if candidate is not None:
                 candidate.close()
+
+    def analysis_connection(self, identifier: str) -> tuple[dict, dict, RPCClient | SFTPViewer]:
+        """Resolve a live session here. Scripts cannot supply a host, command or credentials."""
+        with self.lock:
+            item = self.connections.get(identifier)
+            if not item or not item["remote"] or item["client"].process.poll() is not None:
+                raise ValueError("连接已关闭，请重新连接服务器")
+            return item, dict(item["profile"]), item["client"]
+
+    def analysis_profile(self, identifier: str) -> dict:
+        _, profile, client = self.analysis_connection(identifier)
+        if profile.get("sftp") or isinstance(client, SFTPViewer):
+            raise ValueError("只读 SFTP 连接不能在服务器上运行脚本")
+        return profile
+
+    def analysis_input(self, identifier: str, path: str, destination: Path,
+                       names: list[str], cancelled: threading.Event) -> Path:
+        item, profile, client = self.analysis_connection(identifier)
+        shared = isinstance(client, SFTPViewer)
+        source = client.source if shared else ReadOnlySFTP(profile, interactive=True, timeout=60)
+        try:
+            with source.transaction(timeout=180):
+                result = stage_analysis(source, path, destination, names, cancelled)
+            with self.lock:
+                if self.connections.get(identifier) is not item:
+                    raise ValueError("连接已关闭，请重新连接服务器")
+            return result
+        finally:
+            if not shared:
+                source.close()
 
     def call(self, identifier: str, method: str, params: dict[str, Any]) -> dict[str, Any]:
         with self.lock:

@@ -16,8 +16,12 @@
         this.mode=mode;this.hover=null;this.draw();
       };
       const canvas=this.canvas;
-      canvas.onpointermove=e=>{if(this.result){this.hover=this.nearest(e);this.plot();}};
-      canvas.onpointerleave=()=>{this.hover=null;this.plot();};
+      canvas.onpointermove=e=>{
+        if(!this.result)return;
+        const index=this.nearest(e);
+        if(index!==this.hover){this.hover=index;this.plot();}
+      };
+      canvas.onpointerleave=()=>{if(this.hover!=null){this.hover=null;this.plot();}};
       canvas.onclick=e=>this.visit(this.nearest(e));
       canvas.onkeydown=e=>{
         if(!this.result)return;
@@ -30,7 +34,7 @@
         }
       };
       new ResizeObserver(()=>this.plot()).observe(canvas);
-      new MutationObserver(()=>this.plot()).observe(document.documentElement,{attributes:true,attributeFilter:['lang','data-theme']});
+      new MutationObserver(()=>this.plot()).observe(document.documentElement,{attributes:true,attributeFilter:['lang','data-theme','data-ui-palette']});
     }
     clear(){
       this.cancel();this.result=this.store=this.graph=this.positions=null;this.hover=null;this.message='';this.mode='rmsd';
@@ -118,7 +122,8 @@
       $('metric-align').disabled=this.busy||$('metric-mode').value==='raw';
       $('metric-reference').max=this.store.count;$('metric-stride').max=Math.max(1,this.store.count-1);
       $('metric-run').disabled=!complete||this.store.count<2;
-      $('metric-run').textContent=this.busy?'取消':r?'重新计算':'计算';
+      $('metric-run').querySelector('span').textContent=this.busy?'取消':r?'重新计算':'计算';
+      $('metric-run').querySelector('use').setAttribute('href',this.busy?'#i-close':'#i-compute');
       $('metric-copy').disabled=!r;
       const caption=id=>$(id).selectedOptions[0]?.textContent;
       $('metric-conditions').textContent=[caption('metric-mode'),$('metric-mode').value==='raw'?null:caption('metric-align'),
@@ -141,11 +146,13 @@
       if(!r||!c.clientWidth||!c.clientHeight)return;
       const w=c.clientWidth,h=c.clientHeight,ratio=window.devicePixelRatio||1;
       if(w<80||h<48)return;
-      c.width=Math.round(w*ratio);c.height=Math.round(h*ratio);
+      const width=Math.round(w*ratio),height=Math.round(h*ratio);
+      if(c.width!==width)c.width=width;
+      if(c.height!==height)c.height=height;
       const ctx=c.getContext('2d'),css=getComputedStyle(c);
       const text=css.color,muted=css.getPropertyValue('--muted').trim(),border=css.getPropertyValue('--border').trim();
       const rmsd=this.mode==='rmsd',values=this.data(),n=values.length,k=this.cursor();
-      const left=45,right=w-14,top=15,bottom=h-22;
+      const left=58,right=w-14,top=15,bottom=h-22;
       if(this.graph?.values!==values||this.graph.width!==w){
         this.graph={values,width:w,...StructureMetrics.trace(values,rmsd?r.axis:null,left,right)};
       }
@@ -153,7 +160,7 @@
       const y=v=>bottom-(bottom-top)*v/peak;
       const axis=i=>rmsd?r.axis[i]:i+1;
       this.positions=positions;
-      ctx.scale(ratio,ratio);ctx.font='11px '+css.fontFamily;
+      ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,w,h);ctx.font='11px '+css.fontFamily;
       ctx.lineWidth=1;ctx.strokeStyle=border;ctx.fillStyle=muted;ctx.textAlign='right';
       for(const v of [0,peak/2,peak]){
         const yy=y(v);
@@ -161,9 +168,12 @@
         ctx.fillText(format(v),left-7,yy+3);
       }
       const xname=rmsd?(r.timed?r.timeUnit||ui('时间'):ui(r.model?'模型':'帧')):ui('统计组序号');
-      ctx.textAlign='left';ctx.fillText('Å',6,top+3);ctx.fillText(format(axis(0)),left,h-5);
-      ctx.textAlign='right';if(n>1)ctx.fillText(format(axis(n-1)),right,h-5);
-      ctx.textAlign='center';ctx.fillText(xname,(right+left)/2,h-5);
+      const first=format(axis(0)),last=format(axis(n-1));
+      ctx.textAlign='left';ctx.fillText('Å',3,top+3);ctx.fillText(first,left,h-5);
+      ctx.textAlign='right';if(n>1)ctx.fillText(last,right,h-5);
+      if(ctx.measureText(xname).width+2*Math.max(ctx.measureText(first).width,ctx.measureText(last).width)+12<right-left){
+        ctx.textAlign='center';ctx.fillText(xname,(right+left)/2,h-5);
+      }
       ctx.strokeStyle=text;ctx.lineWidth=1.6;ctx.lineJoin='round';ctx.beginPath();
       for(const i of line)ctx.lineTo(this.positions[i],y(values[i]));
       ctx.stroke();

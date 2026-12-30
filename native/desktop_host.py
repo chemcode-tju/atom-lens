@@ -20,6 +20,8 @@ from connection import host_aliases
 from ssh_profiles import codex_hosts, default_config, local_path
 from desktop_backend import DesktopSessions, bootstrap, root
 from desktop_profiles import ProfileStore, ViewerPreferences, connection_key, normalize_profile, local_plugins, plugin_fields
+from desktop_recents import RecentStructures
+from analysis_library import AnalysisLibrary
 from desktop_updates import DesktopUpdates
 from diagnostics import DiagnosticLog, report_prompt
 from agent_setup import choose_plan, local_agent, setup_facts
@@ -27,7 +29,24 @@ from update_sync import UpdateSync
 from remote_bootstrap import codex_plugin_installed, find_codex, plugin_needs_link
 sys.path.insert(0, str(root / "plugin"))
 from server import localization_js, plugin_version, widget_html
+from path_access import is_structure_name
 from desktop_link import SharedTabs, bridge_route, request_limit
+
+
+def annotate_directory(page: dict) -> None:
+    """Give the desktop the same routing hints for SSH workers and read-only SFTP."""
+    if page.get("file"):
+        page["structure"] = is_structure_name(PurePosixPath(page["file"]).name)
+    for entry in page.get("entries", []):
+        if not entry.get("directory"):
+            entry["structure"] = is_structure_name(entry["name"])
+
+
+def local_analysis_file(value: str) -> bool:
+    """macOS allows selecting a directory and a file from the same native picker."""
+    path = Path(value).expanduser()
+    return (path.is_absolute() and not is_structure_name(path.name) and "archive" not in path.parts
+            and "archive" not in path.resolve().parts and path.is_file())
 
 
 class DesktopHost(ThreadingHTTPServer):
@@ -38,6 +57,10 @@ class DesktopHost(ThreadingHTTPServer):
         self.sessions = DesktopSessions()
         self.profiles = ProfileStore(profiles_path)
         self.preferences = ViewerPreferences(self.profiles.path.with_name("viewer.json"))
+        self.recents = RecentStructures(self.profiles.path.with_name("recent-structures.json"))
+        self.scripts = AnalysisLibrary(root / "plugin", self.profiles.path.with_name("analysis-scripts"),
+                                       remote_input=self.sessions.analysis_input,
+                                       remote_profile=self.sessions.analysis_profile)
         self.updates = DesktopUpdates(root / "desktop-release.json")
         self.diagnostics = DiagnosticLog(self.updates.metadata, plugin_version)
         self.sync = UpdateSync(root, self.profiles, self.sessions)
@@ -50,6 +73,12 @@ class DesktopHost(ThreadingHTTPServer):
         icons = (root / "plugin/web/ui-icons.svg").read_bytes()
         self.shell = ((root / "native/desktop.html").read_bytes()
                       .replace(b"<!--desktop-icons-->", icons)
+                      .replace(b"/*desktop-recents*/", (root / "native/recents.js").read_bytes())
+                      .replace(b"/*desktop-locations*/", (root / "native/locations.js").read_bytes())
+                      .replace(b"/*desktop-tabs*/", (root / "native/tabs.js").read_bytes())
+                      .replace(b"/*desktop-tour*/", (root / "native/tour.js").read_bytes())
+                      .replace(b"/*desktop-tab-styles*/", (root / "native/tabs.css").read_bytes())
+                      .replace(b"<!--scripts-->", (root / "native/analysis_scripts.html").read_bytes())
                       .replace(b"<!--about-->", (root / "native/about.html").read_bytes())
                       .replace(b"__ATOM_LENS_VERSION__", plugin_version.encode()))
         for client in plugin_fields:
@@ -148,6 +177,7 @@ class DesktopHost(ThreadingHTTPServer):
             self.updates.cleanup()
         if hasattr(self, "shared"):
             self.shared.close()
+        self.scripts.close()
         self.sessions.close()
         super().server_close()
 
@@ -164,6 +194,21 @@ class DesktopHost(ThreadingHTTPServer):
             if connection["session"] == session:
                 return connection
         raise ValueError("连接已关闭，请重新打开文件")
+
+    def analysis_file(self, connection: dict, arguments: dict) -> str | None:
+        """Resolve ambiguous single-file picks without opening a structure or copying data."""
+        path = arguments["path"]
+        if arguments.get("companions"):
+            return None
+        if not connection["remote"]:
+            return path if local_analysis_file(path) else None
+        if is_structure_name(PurePosixPath(path).name):
+            return None
+        # Pasted paths can also name calculation directories. Use the same
+        # metadata-only lookup as the server browser, including in SFTP mode.
+        page = self.sessions.call(connection["session"], "atomlens/list-directory",
+                                  {"path": path, "allowFile": True})
+        return page.get("file")
 
     def remember_opening(self, connection: dict, result: dict) -> None:
         selection = result.get("structuredContent") or {}
@@ -262,6 +307,17 @@ class DesktopHandler(BaseHTTPRequestHandler):
             sessions = self.server.sessions
             if route == "state":
                 result = {**sessions.state(), "preferences": self.server.viewer_preferences()}
+            elif route == "analysis-scripts":
+                if self.headers.get("Origin", self.server.origin) != self.server.origin:
+                    raise ValueError("Invalid origin")
+                result = self.server.scripts.call(request)
+            elif route == "recents":
+                if request.get("action") == "resolve":
+                    result = self.server.recents.resolve(request.get("id"), sessions.state()["connections"],
+                                                         self.server.profiles.list)
+                else:
+                    connection = self.server.connection(request["session"]) if request.get("action") == "record" else None
+                    result = self.server.recents.update(request, connection)
             elif route == "diagnostics":
                 result = self.server.diagnostics.snapshot()
                 result["prompt"] = report_prompt(result["report"], request.get("language") == "en")
@@ -289,8 +345,16 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 result = self.server.shared.sync(request)
             elif route == "player-pin":
                 result = self.server.preferences.update(playerPinned=request.get("pinned"))
+            elif route == "tab-layout":
+                result = self.server.preferences.update(tabPosition=request.get("tabPosition"),
+                                                        tabMode=request.get("tabMode"),
+                                                        tabGroupByHost=request.get("tabGroupByHost"),
+                                                        tabWidth=request.get("tabWidth"))
             elif route == "appearance":
-                result = self.server.preferences.update(mode=request.get("mode"), fontSize=request.get("fontSize"))
+                appearance = {"mode": request.get("mode"), "fontSize": request.get("fontSize")}
+                if "uiPalette" in request:
+                    appearance["uiPalette"] = request["uiPalette"]
+                result = self.server.preferences.update(**appearance)
             elif route == "path-example":
                 sample = "aqueous-interface.extxyz" if request.get("example") == "water" else "path-sites.extxyz"
                 result = {"path": str(root / "examples" / sample)}
@@ -382,6 +446,7 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 if previous and not request.get("updating"):
                     self.server.profiles.forget_connection((previous.get("profile") or {}).get("id"))
                 result = sessions.disconnect(request["session"])
+                self.server.scripts.close(request["session"])
             elif route == "rpc":
                 method = request["method"]
                 if method not in {"initialize", "ping", "tools/call", "resources/read", "resources/subscribe", "resources/unsubscribe", "atomlens/list-directory"}:
@@ -389,10 +454,16 @@ class DesktopHandler(BaseHTTPRequestHandler):
                 params = request.get("params", {})
                 if method == "tools/call" and params.get("name") == "open_structure_path" and params.get("arguments", {}).get("path"):
                     connection = self.server.connection(request["session"])
-                    result = sessions.call(request["session"], method, params)
-                    self.server.remember_opening(connection, result)
+                    analysis_file = self.server.analysis_file(connection, params["arguments"]) if request.get("offerAnalysis") else None
+                    if analysis_file:
+                        result = {"structuredContent": {"analysisFile": analysis_file}}
+                    else:
+                        result = sessions.call(request["session"], method, params)
+                        self.server.remember_opening(connection, result)
                 else:
                     result = sessions.call(request["session"], method, params)
+                    if method == "atomlens/list-directory":
+                        annotate_directory(result)
             else:
                 self.json_reply({"error": "Not found"}, 404)
                 return

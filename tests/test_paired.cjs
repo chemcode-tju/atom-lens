@@ -55,6 +55,31 @@ function trrFrame(step,width,{coords=true,n=1}={}){
   assert.deepEqual(measurement.axis,[125]);
   assert.equal(measurement.axisUnit,'fs');
   restored.store.dispose();
+  // Read through the playback queue, export a fragment, reopen with CELL,
+  // and read through the analysis queue after cache eviction.
+  const steps=[28,30,36,49],widths=[4,5,6,7];
+  const body=steps.map((step,k)=>source.replace('i = 28','I = '+step)
+    .replace('1.25D+2',String(step/2)).replace('3.9',String(widths[k]-.1)));
+  const variableCell=cell(steps.map((step,k)=>row(step,widths[k])).reverse().join(''));
+  const originalPair=await open([new File(body,'run.xyz'),variableCell]);
+  await originalPair.store.scan(()=>{});
+  originalPair.store.maxFrames=2;
+  const fragments=[];
+  for(const k of [3,0,2,1]){
+    const {frame}=await originalPair.store.get(k);
+    await originalPair.store.prefetch(k,k%2?-1:1);
+    fragments[k]=serialize(capture(frame,{selected:[0,1]}),{scope:'selected'});
+    assert.ok(!fragments[k].includes('E='));
+  }
+  originalPair.store.dispose();
+  const roundTrip=await open([new File(fragments,'selected.extxyz'),variableCell]);
+  await roundTrip.store.scan(()=>{});
+  const first=(await roundTrip.store.get(0)).frame;
+  const series=await require('../plugin/web/series.js').analyze(roundTrip.store,first,[0,1],{kind:'geometry'});
+  assert.deepEqual(series.axis,steps.map(step=>step/2));
+  assert.equal(series.axisUnit,'fs');
+  assert.ok(series.values.every(value=>Math.abs(value-.2)<1e-10));
+  roundTrip.store.dispose();
   const slab=new File([fragment('pbc="T T F"')],'slab.extxyz');
   const explicit=await open([slab,cell(row(28,4))]);
   assert.deepEqual((await explicit.store.get(0)).frame.pbc,[true,true,false]);

@@ -70,6 +70,32 @@ async function saveMedia(id,target,prefix){
 }
 let animationTicket=0;
 let animationHost=null,animationBusy=false,animationCancelled=false;
+// Use the encoder's frame selection and timing for the live readout too.
+function animationPlan(frameCount){
+  const start=Number($('animation-start').value)-1,end=Number($('animation-end').value)-1;
+  const stride=Number($('animation-stride').value);
+  const fps=Number($('animation-rate').value),speed=Number($('animation-speed').value);
+  if(![start,end,stride].every(Number.isSafeInteger)||start<0||end>=frameCount||end<start||stride<1)return null;
+  const rate=fps*speed/stride;
+  if(!Number.isFinite(rate)||rate<=0)return null;
+  // GIF encodes durations in centiseconds, capped here at 100 FPS.
+  const encodedRate=$('animation-format').value==='gif'?100/Math.max(1,Math.round(100/rate)):rate;
+  if(!(encodedRate>0))return null;
+  return {start,end,stride,encodedRate,total:Math.floor((end-start)/stride)+1};
+}
+function updateAnimationSummary(){
+  const plan=animationPlan(doc.count);
+  const summary=$('animation-summary');
+  if(!plan){summary.textContent='请填写有效的已加载帧范围、帧率和间隔';return;}
+  const duration=plan.total/plan.encodedRate;
+  const seconds=duration<.01?'<0.01':String(Number(duration.toFixed(2)));
+  const rate=Number(plan.encodedRate.toPrecision(4));
+  summary.textContent=plan.total===1?'单帧 · '+rate+' fps · '+seconds+' s':plan.total+' 帧 · '+rate+' fps · '+seconds+' s';
+}
+for(const field of ['start','end','stride','rate','speed','format']){
+  const control=$('animation-'+field);
+  control.addEventListener(control.tagName==='SELECT'?'change':'input',updateAnimationSummary);
+}
 $('animation-export').onclick=async()=>{
   if(!doc||!views)return;
   const data=views.scene.options.labData;
@@ -77,7 +103,9 @@ $('animation-export').onclick=async()=>{
   $('animation-freeze').parentElement.hidden=!(StructureSnapshot.hasScale(views.scene)||data?.sizeDomain||data?.arrowStats);
   animationHost=null;
   stop();$('animation-start').value=1;$('animation-end').value=doc.count;
+  $('animation-start').max=$('animation-end').max=doc.count;
   $('animation-rate').value=playback.fps;$('animation-stride').value=playback.step;
+  updateAnimationSummary();
   $('animation-name').value=$('filename').textContent.replace(/\.[^.]+$/,'').replace(/[^\p{L}\p{N}_ .()\-]/gu,'_')+'-trajectory';
   $('animation-result').textContent='';$('animation-dialog').showModal();
   const ticket=++animationTicket;
@@ -98,13 +126,10 @@ $('animation-dialog').addEventListener('cancel',event=>{if(animationBusy){event.
 $('animation-save').onclick=async()=>{
   const target=SaveTargets.selected('animation');
   if(animationBusy||!animationHost||!target)return;
-  const start=Number($('animation-start').value)-1,end=Number($('animation-end').value)-1,stride=Number($('animation-stride').value);
-  const fps=Number($('animation-rate').value),speed=Number($('animation-speed').value);
-  if(![start,end,stride].every(Number.isInteger)||start<0||end>=doc.count||end<start||stride<1||!(fps>0)){$('animation-result').textContent='请填写有效的已加载帧范围、帧率和间隔';return;}
+  const plan=animationPlan(doc.count);
+  if(!plan){$('animation-result').textContent='请填写有效的已加载帧范围、帧率和间隔';return;}
+  const {start,end,stride,encodedRate,total}=plan;
   const format=$('animation-format').value,name=$('animation-name').value+'.'+format;
-  const rate=fps*speed/stride;
-  // GIF stores centiseconds. Quantize explicitly instead of silently speeding up at >100 FPS.
-  const encodedRate=format==='gif'?100/Math.max(1,Math.round(100/rate)):rate;
   const exportDoc=doc,generation=readGeneration;
   let job;const settings=sceneSettings(),capture=views.captureScene();
   const edge=Number($('animation-edge').value);
@@ -115,7 +140,7 @@ $('animation-save').onclick=async()=>{
   animationBusy=true;animationCancelled=false;$('animation-save').disabled=true;$('animation-fields').disabled=true;$('animation-close').textContent='取消导出';
   try{
     job=await mediaCall({action:'begin',kind:'animation',name,fps:encodedRate});
-    let count=0,total=Math.floor((end-start)/stride)+1;
+    let count=0;
     const read=exportDoc.seriesReader?.(end,stride)??(i=>exportDoc.get(i));
     for(let index=start;index<=end;index+=stride){
       if(animationCancelled)throw Error('已取消导出');

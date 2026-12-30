@@ -13,13 +13,13 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-macOS-arm64.dmg"><strong>Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-macOS-x86_64.dmg"><strong>Mac · Intel</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-Windows-x64-Setup.exe"><strong>Windows · x64</strong></a> &nbsp; · &nbsp;
-  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.6/Atom-Lens-0.0.6-Windows-arm64-Setup.exe"><strong>Windows · ARM64</strong></a>
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.7/Atom-Lens-0.0.7-macOS-arm64.dmg"><strong>Mac · Apple Silicon</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.7/Atom-Lens-0.0.7-macOS-x86_64.dmg"><strong>Mac · Intel</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.7/Atom-Lens-0.0.7-Windows-x64-Setup.exe"><strong>Windows · x64</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/chemcode-tju/atom-lens/releases/download/v0.0.7/Atom-Lens-0.0.7-Windows-arm64-Setup.exe"><strong>Windows · ARM64</strong></a>
 </p>
 <p align="center">
-  <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.6">v0.0.6 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
+  <a href="README.zh-CN.md">简体中文</a> · <a href="https://github.com/chemcode-tju/atom-lens/releases/tag/v0.0.7">v0.0.7 release notes</a> · <a href="#quick-start">Quick start</a> · <a href="https://chemcode-tju.github.io/atom-lens/">Gallery</a>
 </p>
 
 <picture>
@@ -37,17 +37,16 @@
 - **Inspect proteins.** Isolate a chain, switch between cartoon, ribbon, Cα trace and atomic views, or step through models in PDB and mmCIF files. [See the protein view](docs/images/protein-4hhb.png)
 - **Export the view.** Choose a [lighting preset](docs/desktop.md#原子光影), edge color and line width. Save a transparent PNG, JPEG or PDF, or encode a frame range as GIF, MOV or MP4 with FFmpeg.
 
-### What’s new in v0.0.6
+### What’s new in v0.0.7
 
-- **Open a remote calculation with your SSH command.** Paste a command or pick a saved host. The viewer can use a remote Python 3.9+ runtime or download selected files through read-only SFTP.
-- **Manage agents separately.** Choose a computer and configure Codex, Antigravity or a specific DeepSeek Harness profile under **Settings → Manage Plugins**. [See what each client can do](docs/mcp.md)
-- **Inspect a running simulation.** When a writer stops partway through a frame, the viewer keeps the complete frames and marks the total. Reopen the file to see subsequent frames.
-- **Check a connection.** Open **About** to review a redacted diagnostic report before sharing it.
+- **Go from plots to structures.** Run [analysis scripts](docs/analysis-scripts.md) locally or on a server. Click an NEB curve or a heatmap to inspect the matching structures.
+- **Compare structures.** Choose a reference point for relative energies or jump to [coordination changes](docs/property-analysis.md#追踪配位事件) along a trajectory.
+- **Organize your workspace.** Group [vertical tabs by server](docs/desktop.md#垂直侧栏), reopen recent structures and choose a window theme.
 
 ### Working with trajectories
 
 - Open **gzip trajectories** directly over SSH or locally. The first frame appears while the host indexes the compressed stream in memory. No uncompressed copy is created.
-- Use **+** on the current host or right-click it to choose another. Drag a tab onto another to compare two runs. Drag between tabs to reorder them.
+- Click **+** for a new tab on the current host, Shift-click to pick a file or right-click to switch hosts. Drag one tab onto another to compare two runs. Drag between tabs to reorder them.
 - **Download original** keeps the bytes and compression. **Export structure** writes all, selected or visible atoms from the current frame as Extended XYZ, XYZ or POSCAR.
 - [Try the synthetic Cu–CO–K interface](examples/aqueous-interface.extxyz) in **Display → Water → Water gel**. Pick potassium through the translucent water layer or switch back to individual atoms. [Compare four new finishes](docs/images/atom-finishes.png)
 
@@ -55,16 +54,17 @@
 
 ## Structure analysis
 
-**Bring your own atom properties.** Open the [41-frame Cu demo](examples/property-wave.extxyz), then choose **Display → Properties & analysis**. Set color to `charge`, size to `local_order`, arrows to `forces` and filter `layer` to `upper`. Drag across the histogram to narrow the range. [Track one atom over time](docs/images/analysis-charge.png) or reapply a filter at every frame.
+**Bring your own atom properties.** Open the [41-frame Cu demo](examples/property-wave.extxyz), then choose **Analysis → Properties & analysis**. Set color to `charge`, size to `local_order`, arrows to `forces` and filter `layer` to `upper`. Drag across the histogram to narrow the range. [Track one atom over time](docs/images/analysis-charge.png) or reapply a filter at every frame.
 
 [![A Cu layer colored by charge, sized by a custom property and annotated with force vectors](docs/images/analysis-properties.png)](docs/property-analysis.md)
 
-Both installers include the analysis tools and [MCP controls](docs/mcp.md). Open the motion and surface tutorial to follow C #37 across a periodic boundary in a synthetic trajectory, or [measure the solvent-accessible area of the copper slab](docs/paths-sasa.md).
+Open **Settings → Getting Started → All topics** to browse the illustrated cards. In **Click a point to revisit its frame**, open the synthetic CO example and run [CO pair distance](plugin/recipes/co_distance.py) from **Analysis → Analysis scripts**. Click the minimum to see the closest approach. You can also [trace atoms in 3D and measure solvent-accessible area](docs/paths-sasa.md) or [control the viewer via MCP](docs/mcp.md).
 
 | Question | Try this |
 | --- | --- |
 | When did a bond angle change? | [Select 2–4 atoms in order](docs/property-analysis.md), plot distance, angle or signed dihedral and click the curve to revisit a frame. |
 | Where did the adsorbate go? | Open the [Cu + CO example](examples/path-sites.extxyz), select C #37 and click **Paths**. Follow the 3D line across cell edges, click a nearest-Cu change to revisit a frame, or save the line as OBJ on desktop. |
+| When did Cu neighbors change? | Select C #37 in the same example. Choose **Plot → Coordination events**, set Cu, 2.5 Å and 2 frames, then [jump to the first change at 160 fs](docs/property-analysis.md#追踪配位事件). |
 | How much surface is accessible? | In **Analysis → Surface**, choose Cu and a probe radius. Compare the [upper face with and without surrounding atoms](docs/paths-sasa.md), inspect per-atom areas and plot SASA over time. |
 | Which atoms moved? | Align reference structures, map displacement and cut the view with a plane normal or Miller indices. |
 | Where did the surface reconstruct? | [Color Cu by coordination](docs/images/analysis-copper.png), then click a histogram bar to isolate one group or copy its atom IDs and coordinates. |
@@ -86,7 +86,7 @@ The highlights use O–H geometry. Adsorbed OH can also match. At an interface, 
 
 ## Quick start
 
-Both installers include the runtime for basic viewing. Open [water.xyz](examples/water.xyz) or drop a calculation folder into the app. Replay the tour from **Settings → Getting Started**.
+Both installers include the runtime for basic viewing. Open [water.xyz](examples/water.xyz) or drop a calculation folder into the app. Reopen the cards at any time from **Settings → Getting Started**.
 
 | Platform | Installation |
 | --- | --- |
@@ -95,7 +95,7 @@ Both installers include the runtime for basic viewing. Open [water.xyz](examples
 
 **Updating**
 
-Choose **Settings → Check for Updates… → Update Now** (a red dot notifies you when a new release is out). If an older build only offers a browser download, install v0.0.6 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
+Choose **Settings → Check for Updates… → Update Now** (a red dot notifies you when a new release is out). If an older build only offers a browser download, install v0.0.7 manually once. [Releases and SHA-256 checksums](https://github.com/chemcode-tju/atom-lens/releases)
 
 <details>
 <summary><strong>Open a file over SSH</strong></summary>
@@ -164,4 +164,4 @@ The following guides are available in Chinese.
 
 ## License
 
-Source code is licensed under the [MIT License](LICENSE). Third-party licenses cover [3Dmol.js](plugin/web/vendor/LICENSE-3Dmol.txt) and the [Mol* XTC decoder (MIT)](plugin/web/vendor/LICENSE-Molstar.txt).
+Source code is licensed under the [MIT License](LICENSE). Third-party notices cover [3Dmol.js](plugin/web/vendor/LICENSE-3Dmol.txt), the [Mol* XTC decoder](plugin/web/vendor/LICENSE-Molstar.txt), [Phosphor Icons](plugin/web/ui-icons.svg), [Harness](plugin/web/vendor/Harness-LICENSE.txt) and [Chem-Agent](plugin/web/vendor/Chem-Agent-LICENSE.txt).

@@ -26,6 +26,7 @@ from file_snapshot import binary_read_flags
 import gmx_topology
 from gzip_trajectory import GzipError, gzip_extensions, gzip_prefix, trajectory_suffix
 from path_access import StructurePaths, is_vasp_grid
+from trajectory import file_version
 
 
 def safe_path(path: Path) -> Path:
@@ -113,6 +114,8 @@ def files_in(directory: Path) -> list[Path]:
 
 def format_of(path: Path) -> str | None:
     name, suffix = path.name.lower(), trajectory_suffix(path)
+    if name.endswith(".lens.json"):
+        return "Atom Lens analysis"
     if suffix == ".gz":
         return None
     if name.endswith((".xyz.gz", ".extxyz.gz")) and not prefix(path, 256).strip():
@@ -369,11 +372,11 @@ def open_selection(selected: StructurePaths, value: str | None, companions: list
     if path.is_dir() and any(fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC"} or item.name.upper() == "XDATCAR" for item, fmt in entries):
         # A run directory can contain hundreds of diagnostic PDB snapshots.
         # Keep trajectories as the default; individual snapshots remain directly openable.
-        entries = [(item, fmt) for item, fmt in entries if fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "XYZ", "ASE", "VASP grid"}
+        entries = [(item, fmt) for item, fmt in entries if fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "XYZ", "ASE", "VASP grid", "Atom Lens analysis"}
                    or item.name.upper() == "XDATCAR"]
     if path.is_dir() and any(re.search(r"-pos-\d+\.xyz(?:\.gz)?$", item.name, re.I) for item, _ in entries):
         entries = [(item, fmt) for item, fmt in entries if re.search(r"-pos-\d+\.xyz(?:\.gz)?$", item.name, re.I)
-                   or fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "ASE", "VASP grid"} or item.name.upper() == "XDATCAR"]
+                   or fmt in {"LAMMPS dump", "GROMACS TRR", "GROMACS XTC", "ASE", "VASP grid", "Atom Lens analysis"} or item.name.upper() == "XDATCAR"]
     if len(entries) > candidate_limit:
         raise ValueError("目录中有超过 32 个结构，请选择更具体的目录或轨迹路径。")
     choices = []
@@ -387,7 +390,9 @@ def open_selection(selected: StructurePaths, value: str | None, companions: list
                 raise ValueError("轨迹与配套文件的组合超过 32 组，请选择更具体的路径。")
             file = selected.open(str(primary))["file"]
             if fmt == "LAMMPS dump":
-                file["companions"] = [{"name": item.name + ".metadata.in", "path": str(item), "metadataText": metadata_text(item)} for item in paired]
+                file["companions"] = [{"name": item.name + ".metadata.in", "path": str(item),
+                                       "sourceVersion": file_version(item.stat()), "metadataText": metadata_text(item)}
+                                      for item in paired]
             else:
                 file["companions"] = [selected.open(str(item), companion=True)["file"] for item in paired]
             names = "、".join(os.path.relpath(item, directory) if item.parent != directory else item.name for item in paired)

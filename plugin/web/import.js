@@ -13,6 +13,7 @@
     return null;
   }
   async function classify(file) {
+    if (/\.lens\.json$/i.test(file.name)) return 'linked';
     if (/\.(lammpstrj|dump)\.gz$/i.test(file.name)) return 'lammps-dump-text';
     if (/\.(?:ext)?xyz\.gz$/i.test(file.name)) return 'local';
     if (/\.gz$/i.test(file.name)) throw Error('gzip 仅支持 .lammpstrj.gz、.dump.gz、.xyz.gz 和 .extxyz.gz。');
@@ -69,6 +70,11 @@
     const primary=candidates[0],file=primary.file;
     const selectedFormat=files.length===1 && format!=='auto'?format:primary.format;
     const other=files.filter(item=>item!==file);
+    if(selectedFormat==='linked'){
+      if(other.length)throw Error('请单独打开分析结果文件');
+      const linked=typeof module!=='undefined'&&module.exports?require('./linked-data'):root.StructureLinkedData;
+      return linked.open(file);
+    }
     if (['trr','xtc'].includes(primary.format) || (other.length && !selectedFormat.startsWith('lammps'))) {
       const paired=await StructurePaired.open(primary,other);
       if(paired)return {name:file.name,...paired};

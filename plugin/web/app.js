@@ -145,13 +145,17 @@ function stop() {
   ++playbackGeneration; cancelAnimationFrame(timer); timer = null; timelineSeek=null;resumeWhenVisible=false;doc?.setPlayback?.(frameIndex,false);displayPlayback(false); }
 function updateTimeline() {
   if (!doc) return;
-  $("timeline").max = doc.count - 1; if(!timelineSeek)$("timeline").value = frameIndex; $("timeline").disabled = doc.count < 2;
-  $("frame-number").max = doc.count;
-  if(!timelineSeek?.finishing&&document.activeElement!==$("frame-number"))$("frame-number").value = frameIndex + 1;
-  const slider=$("timeline");
+  const slider=$("timeline"),field=$("frame-number");
+  if(Number(slider.max)!==doc.count-1)slider.max=doc.count-1;
+  if(!timelineSeek)slider.value=frameIndex;
+  if(slider.disabled!==(doc.count<2))slider.disabled=doc.count<2;
+  if(Number(field.max)!==doc.count)field.max=doc.count;
+  if(!timelineSeek?.finishing&&document.activeElement!==field)field.value=frameIndex+1;
   const fraction=doc.count>1 ? Number(slider.value)/(doc.count-1) : 0;
-  slider.style?.setProperty("--played", (fraction*100)+"%");
+  slider.parentElement?.style?.setProperty("--played", String(fraction));
   const total = String(doc.count) + (streamComplete ? "" : "+");
+  // The document and range use zero-based offsets. Expose the visible frame number.
+  slider.setAttribute?.("aria-valuetext",`${Number(slider.value)+1} / ${total}`);
   const countChanged=$("frame-total").textContent!==total;
   const tailHint=doc.source?.incompleteGzip?'gzip 数据尚未写完或已截断，仅显示完整帧。请重新打开以读取新增帧。':
     doc.source?.incompleteTail?'轨迹末帧尚未写完，仅显示完整帧。请重新打开以读取新增帧。':'';
@@ -249,7 +253,10 @@ function updateSelection(refreshControls = true) {
   describeSelection(atoms,selection);
   analysis?.selectionInfo();
   $("clear-selection").disabled=!selection.length;
-  if(refreshControls && $("view-menu").open)syncDisplayControls();
+  if(refreshControls && $("view-menu").open){
+    syncDisplayControls();
+    displayGroups.sync();
+  }
 }
 function selectionChanged() {
   stop();
@@ -324,8 +331,13 @@ function populateElements(){
       return button;
     }));
   }
+  // The swatches identify the element preset, independent of UI themes.
+  const colors=StructureAppearance.palette(atomDefaults.palette,$3Dmol.elementColors);
   for(const button of list.children){
-    const mask=elements.get(button.textContent);
+    const elem=button.textContent;
+    const mask=elements.get(elem);
+    const color=colors[elem==='D'||elem==='T'?'H':elem]??0xff1493;
+    button.style.setProperty('--element-color','#'+color.toString(16).padStart(6,'0'));
     button.setAttribute('aria-pressed',mask===3?'mixed':String(mask===1));
   }
 }
@@ -400,6 +412,8 @@ function discardDocument() {
   setupProtein(null);
   doc?.dispose(); doc=null; activeRecord=null; frameData=null; navigationTarget=null; navigationTask=null;
   document.body.classList.remove("has-structure");
+  $("analysis-menu").open=false;
+  $("analysis-menu").hidden=true;
   $("drift-settings").disabled = true;
   inspector?.clear();
 }
@@ -415,8 +429,11 @@ async function showDocument(store,generation) {
   if(!StructureGeometry.hasPeriodicCell(record.frame))$("wrap").checked=false;
   analysis.setup(store,record.frame);
   $("ion-controls").hidden=!!record.frame.protein||!elements.has("O")||!(elements.has("H")||elements.has("D")||elements.has("T"));
+  displayGroups.setup(elements);
   document.body.classList.add("has-structure");$("drift-settings").disabled=false;
+  $("analysis-menu").hidden=false;
   frameIndex=0;streamComplete=store.complete;render(true,true);status('');loading=false;player.show();
+  if(store.linked)analysis.open('linked');
   if(record.frame.volume){analysis.open('volume');views.setOrientation('perspective');}
   if(desktopTabs)send('atomlens/first-frame',{});
   // Render the first frame before starting any background index batch.
@@ -520,6 +537,11 @@ window.addEventListener("message", event => {
   if(message.method==='atomlens/player-pin'&&desktopTabs){player.setPinned(message.params?.pinned===true);return;}
   if(message.method==='atomlens/toggle-controls'&&desktopTabs){player.toggle();return;}
   if(message.method==='atomlens/import'&&desktopTabs){openStructure(message.params.files);return;}
+  if(message.method==='atomlens/remote-analysis'&&desktopTabs){
+    const {name,report}=message.params;
+    openStructure([{name}],'auto',report);
+    return;
+  }
   if(message.method==='atomlens/language'&&desktopLanguage){StructureI18n.setLanguage(message.params?.language);return;}
   if(message.method==='atomlens/visibility'){
     comparisonView=Boolean(message.params?.comparison);
@@ -726,6 +748,41 @@ analysis=inspector.analysis=new StructureAnalysis.Panel(inspector,{
   },
   go,stop,render,status,scheduleRender
 });
+// Desktop reads a snapshot through the same decoder and immutable source as playback.
+window.atomLensAnalysis={
+  available(){return !!doc&&!!frameData&&doc.complete&&!loading;},
+  indexing(){return !!doc&&!doc.complete;},
+  summary(){return this.available()?{count:doc.count,selected:selection.length}:null;},
+  serverInput(){
+    if(!this.available()||pickedFile||!fileRef?.path||$("import-format").value!=="auto")return null;
+    const inputs=[fileRef,...(fileRef.companions||[])];
+    if(inputs.some(f=>!f.path||!f.sourceVersion))return null;
+    return {initial:frameIndex,files:inputs.map(f=>({path:f.path,version:f.sourceVersion,
+      metadata:typeof f.metadataText==='string'}))};
+  },
+  capture(stride=1){
+    if(!this.available())throw Error('请先打开已完成索引的轨迹');
+    stop();
+    const store=doc,generation=readGeneration,initial=frameData,indices=selection.slice(),count=doc.count;
+    const read=store.seriesReader?.(count-1,stride)??(index=>store.get(index));
+    const valid=()=>doc===store&&generation===readGeneration&&count===store.count;
+    return {
+      valid,count,selection:indices.map(i=>i+1),
+      async read(index){
+        if(!valid())throw Error('轨迹已切换，请重新分析');
+        const {frame}=await read(index);
+        const remapped=StructureSelection.remap(initial,frame,indices);
+        if(remapped.length!==indices.length)throw Error('无法跨帧跟踪所选原子');
+        return StructureLinkedData.record(frame,index,remapped);
+      },
+      attach(report){
+        if(!valid())throw Error('轨迹已切换，请重新分析');
+        analysis.linked.install(StructureLinkedData.validate(report,count),store);
+        analysis.open('linked');
+      }
+    };
+  }
+};
 for(const [kind,color] of Object.entries(StructureWaterIons.colors)){
   $("ion-"+kind).parentElement.style.setProperty("--mark","#"+color.toString(16).padStart(6,"0"));
 }
@@ -794,7 +851,7 @@ request("ui/initialize", { protocolVersion: "2026-01-26", appInfo: { name: "Atom
     if(desktopTabs&&result?.hostCapabilities?.atomLensShareTab)StructureViewerSync.enableSharing();
     if(desktopTabs&&result?.hostCapabilities?.atomLensSavePaths){
       $('lab-path-obj').dataset.native='true';
-      $('lab-path-obj').textContent='保存 OBJ…';
+      StructureLabCharts.note('path-obj','保存 OBJ…','#i-download');
       $('lab-path-obj').title='保存当前显示的三维路径';
     }
     if(!desktopTabs){
@@ -809,7 +866,7 @@ document.addEventListener('atomlens-language-change',event=>{
   if(desktopLanguage)send('atomlens/language',{language:event.detail});
 });
 
-async function openStructure(files, format = $("import-format").value) {
+async function openStructure(files, format = $("import-format").value, remoteReport = null) {
   const file = files[0];
   pickedFile=true;fileRef=null;
   const generation = ++readGeneration;
@@ -831,10 +888,12 @@ async function openStructure(files, format = $("import-format").value) {
   $("source-panel").hidden = true; $("source-toggle").hidden = /\.traj$/i.test(file.name);
   $("filename").removeAttribute("data-empty-title"); $("filename").textContent = file.name; $("import-note").textContent=""; status("");
   try {
-    const imported = await StructureImport.open(files, {format,progress:gridProgress(generation)});
+    const imported = remoteReport ? StructureLinkedData.remote(file.name,remoteReport,
+      number=>request('atomlens/analysis-frame',{number}),()=>send('atomlens/analysis-release',{})) :
+      await StructureImport.open(files, {format,progress:gridProgress(generation)});
     if (generation !== readGeneration) { imported.store.dispose(); return; }
     $("filename").textContent = imported.name;
-    originalPick = files.find(item=>item.name===imported.name) || null;
+    originalPick = remoteReport ? null : files.find(item=>item.name===imported.name) || null;
     $("source-toggle").hidden = /\.traj$/i.test(imported.name);
     await showDocument(imported.store, generation);
     if (generation !== readGeneration) return;
@@ -843,12 +902,14 @@ async function openStructure(files, format = $("import-format").value) {
     return {name: imported.name};
   } catch (error) {
     if (generation !== readGeneration) return;
+    if(remoteReport&&!doc)send('atomlens/analysis-release',{});
     discardDocument();
     status(error.message, true);
     return {name: file.name, error: error.message};
   } finally { if (generation === readGeneration) loading = false; }
 }
 $("open-empty").onclick = $("open-file").onclick = () => $("file-picker").click();
+$("start-path").onclick = () => $("open-path").click();
 $("file-picker").onchange = () => {
   const files = Array.from($("file-picker").files); $("file-picker").value = "";
   if (files.length) openStructure(files);
@@ -950,6 +1011,7 @@ $("path-load").onclick=async()=>{
     const args={path,companions:$("companion-paths").value.split(/\r?\n/).map(stripQuotes).filter(Boolean)};
     const result=desktopTabs?await request('atomlens/open-path',args):await request('tools/call',{name:'open_structure_path',arguments:args});
     if(result.isError)throw Error(result.content?.find(c=>c.text)?.text||'打开失败');
+    if(desktopTabs&&result.structuredContent?.analysisFile){$("path-dialog").close();return;}
     if(!result.structuredContent?.file && !result.structuredContent?.choices)throw Error('未返回结构文件');
     $("path-dialog").close();
     if(!desktopTabs){
@@ -1004,6 +1066,74 @@ $("discovery-open").onclick=()=>{
   if(choice){$("discovery-dialog").close();mountSelection(choice.file,discoveredSession);}
 };
 
+// Folds are local to this view and document. Collapsing a section must never
+// reset its settings or change the scene, playback, or selection.
+const displayGroups=(()=>{
+  const card=$('view-card');
+  const buttons=[...card.querySelectorAll('.display-fold')];
+  const body=button=>$(button.getAttribute('aria-controls'));
+  const toggleFor=id=>card.querySelector('[aria-controls="'+id+'"]');
+  const atoms=toggleFor('atom-display'),scene=toggleFor('scene-display'),water=toggleFor('water-display');
+  let selected=false,canBond=false;
+  function reveal(section){
+    if(!$('view-menu').open)return;
+    requestAnimationFrame(()=>{
+      if(!$('view-menu').open||!section.getClientRects().length)return;
+      const area=card.getBoundingClientRect(),target=section.getBoundingClientRect();
+      // Scroll only this menu. Keep the heading available when the section
+      // itself is taller than the remaining space in a split pane.
+      const offset=Math.min(target.top-area.top-8,target.bottom-area.bottom+8);
+      if(offset>0)card.scrollTop+=offset;
+    });
+  }
+  function expand(button,open){
+    body(button).hidden=!open;
+    button.setAttribute('aria-expanded',String(open));
+  }
+  function available(button,enabled){
+    if(button.disabled===!enabled)return;
+    button.disabled=!enabled;
+    expand(button,enabled);
+    if(!enabled)button.removeAttribute('aria-expanded');
+  }
+  function sync(){
+    const local=selection.length>0;
+    if(local!==selected){
+      selected=local;
+      atoms.querySelector('.display-symbol use').setAttribute('href',local?'#i-cursor':'#i-model');
+      expand(atoms,true);
+      card.scrollTop=0;
+    }
+    const cell=$('cell'),wrap=$('wrap'),bonds=$('hbonds');
+    cell.parentElement.hidden=cell.disabled;
+    wrap.parentElement.hidden=wrap.disabled;
+    bonds.parentElement.hidden=!canBond&&!bonds.checked;
+    available(scene,!cell.disabled||!wrap.disabled||!bonds.parentElement.hidden);
+    available(water,!$('ion-controls').hidden||!$('solvent-options').hidden);
+  }
+  function setup(elements){
+    canBond=['H','D','T'].some(e=>elements.has(e))&&['O','N','F'].some(e=>elements.has(e));
+    for(const button of buttons){button.disabled=false;expand(button,true);}
+    $('cell-repeat').open=$('cell-edges').open=false;
+    card.scrollTop=0;
+  }
+  for(const button of buttons)button.addEventListener('click',()=>{
+    expand(button,body(button).hidden);
+    if(!body(button).hidden)reveal(button.closest('.display-section'));
+  });
+  for(const section of [$('cell-edges'),$('cell-repeat')])section.addEventListener('toggle',()=>{
+    if(section.open)reveal(section);
+  });
+  $('solvent-mode').addEventListener('change',()=>{
+    sync();
+    if(!$('solvent-options').hidden){
+      expand(water,true);
+      reveal($('solvent-field'));
+    }
+  });
+  $('ion-enabled').addEventListener('change',()=>{if($('ion-enabled').checked)reveal($('ion-controls'));});
+  return {setup,sync};
+})();
 const headerMenus = [...document.querySelectorAll(".header-menu,.bottom-menu")];
 // Only the controls fade. The scene, playback and camera keep their current state.
 function installPlayer(stage,bar) {
@@ -1087,7 +1217,8 @@ $('timeline').addEventListener('pointermove',event=>{
   const x=Math.min(rect.width-6,Math.max(6,event.clientX-rect.left));
   const fraction=(x-6)/Math.max(1,rect.width-12);
   const preview=$('scrub-label');
-  preview.textContent=String(1+Math.round(fraction*(doc.count-1)));
+  const label=String(1+Math.round(fraction*(doc.count-1)));
+  if(preview.textContent!==label)preview.textContent=label;
   preview.style.left=x+'px';
 });
 $('timeline').addEventListener('pointerleave',()=>{$('scrub-label').textContent='';});
@@ -1095,7 +1226,10 @@ $("compact-inspector").onclick=()=>inspector.open($("structure-inspector").hidde
 for (const menu of headerMenus) {
   menu.addEventListener("toggle", () => {
     if(menu.open){
-      if(menu===$("view-menu"))syncDisplayControls();
+      if(menu===$("view-menu")){
+        syncDisplayControls();
+        displayGroups.sync();
+      }
       for(const other of headerMenus)if(other!==menu)other.open=false;
     }
   });
@@ -1134,18 +1268,24 @@ window.addEventListener("keydown", event => {
     }
   }
 });
-const themeControls = {mode: $("theme-mode"), fontSize: $("theme-size")};
+const themeModes = document.querySelectorAll("#theme-mode input");
 function syncThemeControls() {
   const settings = chemistryTheme.read();
-  themeControls.mode.value = settings.mode;
-  themeControls.fontSize.value = String(settings.fontSize);
+  for (const option of themeModes) option.checked = option.value === settings.mode;
+  $("theme-palette").value = settings.uiPalette;
+  $("theme-sample").dataset.sample = settings.uiPalette;
+  $("theme-size").value = String(settings.fontSize);
 }
-for (const control of Object.values(themeControls)) control.onchange = () => {
-  chemistryTheme.save({mode:themeControls.mode.value,fontSize:Number(themeControls.fontSize.value)});
+for (const option of themeModes) option.onchange = () => {
+  if (option.checked) chemistryTheme.save({mode:option.value});
 };
+$("theme-palette").onchange = event => chemistryTheme.save({uiPalette:event.target.value});
+$("theme-size").onchange = event => chemistryTheme.save({fontSize:Number(event.target.value)});
 syncThemeControls();
-document.addEventListener('atomlens-theme-change',event=>views?.setDark(event.detail.dark));
+document.addEventListener('atomlens-theme-change',event=>{
+  syncThemeControls();
+  views?.setDark(event.detail.dark);
+});
 window.addEventListener('storage',event=>{
-  if(event.key==='chemistry.appearance')syncThemeControls();
   if(!desktopTabs&&event.key==='atomLens.playerPinned')player.setPinned(event.newValue==='true');
 });

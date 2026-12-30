@@ -122,7 +122,7 @@ function deliverPaths(paths) {
 async function choosePaths(action, directory) {
   const properties = action === 'openFiles' ? ['openFile', 'multiSelections'] : ['openDirectory'];
   const titles = {
-    openFiles: text('打开结构文件', 'Open Structure Files'),
+    openFiles: text('打开文件', 'Open Files'),
     openFolder: text('打开结构目录', 'Open Structure Folder'),
     chooseDirectory: text('选择保存目录', 'Choose Export Folder'),
   };
@@ -199,6 +199,7 @@ function registerBridge(preferences) {
       case 'setLanguage':
         if (['en', 'zh-CN'].includes(params.language) && language !== params.language) {
           language = params.language;
+          setWorkspaceMenu(window);
           fs.mkdirSync(path.dirname(preferences), {recursive: true});
           fs.writeFileSync(preferences, language, 'utf8');
         }
@@ -224,6 +225,80 @@ function registerBridge(preferences) {
   });
 }
 
+function workspaceShortcut(input) {
+  if (input.type !== 'keyDown' || input.alt || input.isComposing) return;
+  const key = input.key?.toLowerCase();
+  if (!input.shift && (input.control || input.meta)) {
+    if (key === 'o') return 'open';
+    if (key === 'k') return 'servers';
+  }
+  if (!input.control || input.meta) return;
+  if (key === 'tab') return input.shift ? 'previous' : 'next';
+  if (key === 't') return input.shift ? 'reopen' : 'new';
+  if (input.shift) return key === 'a' ? 'search' : key === 'l' ? 'fold' : undefined;
+  if (key === 'w') return 'close';
+  if (/^[1-9]$/.test(key)) return key;
+}
+
+function canUseWorkspace(owner) {
+  return owner === window && ready && !stopping && !updateInProgress && !owner.isDestroyed() &&
+    owner.isEnabled() && owner.isFocused() && !owner.webContents.isDestroyed() && owner.webContents.getURL() === baseURL;
+}
+
+async function runWorkspaceAction(owner, action) {
+  if (!canUseWorkspace(owner)) return;
+  try {
+    const shouldClose = await owner.webContents.executeJavaScript(`(async () => {
+      const action = ${JSON.stringify(action)};
+      const selector = CSS.supports('selector(:modal)') ? 'dialog:modal' : 'dialog[open]';
+      if (document.querySelector(selector) || Array.from(document.querySelectorAll('iframe')).some(
+        frame => frame.getClientRects().length && frame.contentDocument?.querySelector(selector))) return false;
+      if (action === 'open') { window.atomLensOpenLocal(); return false; }
+      if (action === 'servers') { window.atomLensShowServers(); return false; }
+      const handled = await window.atomLensTabAction?.(action);
+      return action === 'close' && handled === false;
+    })()`);
+    // A stale renderer, a missing bridge or an exception must never close a workspace.
+    if (shouldClose === true && canUseWorkspace(owner)) owner.close();
+  } catch (error) {
+    if (!owner.isDestroyed()) console.warn('Workspace shortcut failed', error.message);
+  }
+}
+
+function onWorkspaceInput(owner, event, input) {
+  const action = workspaceShortcut(input);
+  if (!action) return;
+  // Own the keystroke once, even while the key is held down or an iframe has focus.
+  event.preventDefault();
+  if (!input.isAutoRepeat) void runWorkspaceAction(owner, action);
+}
+
+function setWorkspaceMenu(owner) {
+  const command = (action, label, accelerator) => ({
+    label, accelerator, registerAccelerator: false, click: () => runWorkspaceAction(owner, action),
+  });
+  owner.setMenu(Menu.buildFromTemplate([
+    {label: text('文件(&F)', '&File'), submenu: [
+      command('new', text('新建标签页', 'New Tab'), 'Ctrl+T'),
+      command('open', text('打开…', 'Open…'), 'Ctrl+O'),
+      command('servers', text('服务器…', 'Servers…'), 'Ctrl+K'),
+      {type: 'separator'},
+      command('close', text('关闭标签页', 'Close Tab'), 'Ctrl+W'),
+    ]},
+    {label: text('标签页(&T)', '&Tabs'), submenu: [
+      command('reopen', text('重新打开关闭的标签页', 'Reopen Closed Tab'), 'Ctrl+Shift+T'),
+      command('search', text('搜索标签页…', 'Search Tabs…'), 'Ctrl+Shift+A'),
+      {type: 'separator'},
+      command('next', text('下一个标签页', 'Next Tab'), 'Ctrl+Tab'),
+      command('previous', text('上一个标签页', 'Previous Tab'), 'Ctrl+Shift+Tab'),
+      {type: 'separator'},
+      command('vertical', text('切换垂直标签页', 'Toggle Vertical Tabs')),
+      command('fold', text('展开或收起侧栏', 'Expand or Collapse Sidebar'), 'Ctrl+Shift+L'),
+    ]},
+  ]));
+  owner.setMenuBarVisibility(false);
+}
+
 async function createWindow() {
   language = app.getLocale().startsWith('zh') ? 'zh-CN' : 'en';
   const preferences = path.join(app.getPath('userData'), 'language.txt');
@@ -242,7 +317,7 @@ async function createWindow() {
   Menu.setApplicationMenu(null);
   window = new BrowserWindow({
     title: 'Atom Lens', ...windowBounds, minWidth: 640, minHeight: 480,
-    icon: path.join(resourceRoot, 'AtomLens.ico'), show: false,
+    icon: path.join(resourceRoot, 'AtomLens.ico'), show: false, autoHideMenuBar: true,
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#151517' : '#ffffff',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, sandbox: true,
@@ -275,13 +350,8 @@ async function createWindow() {
   });
   contents.on('will-frame-navigate', event => { if (!localResource(event.url)) event.preventDefault(); });
   contents.setWindowOpenHandler(() => ({action: 'deny'}));
-  contents.on('before-input-event', (event, input) => {
-    if (!ready || input.type !== 'keyDown' || !(input.control || input.meta) || input.alt || input.shift || input.isAutoRepeat) return;
-    const shortcut = {o: 'atomLensOpenLocal', k: 'atomLensShowServers'}[input.key.toLowerCase()];
-    if (!shortcut) return;
-    event.preventDefault();
-    void contents.executeJavaScript(`window.${shortcut}()`);
-  });
+  setWorkspaceMenu(window);
+  contents.on('before-input-event', onWorkspaceInput.bind(null, window));
   window.once('ready-to-show', () => setTimeout(presentWorkspace, 6000));
   await contents.loadURL(baseURL);
 }

@@ -15,11 +15,12 @@
     let name=input.replace(/[\u0000-\u001f\u007f<>:"/\\|?*]/g,'_').replace(/^[. ]+|[. ]+$/g,'')||'structure';
     // A custom dump name can end in an executable suffix. Save its bytes
     // as plain text, preserving known structure names and compound suffixes.
-    if(!/^(?:POSCAR|CONTCAR|XDATCAR|CHG|CHGCAR|CHGDIFF|AECCAR[012]|PARCHG|LOCPOT|ELFCAR|dump|data)(?:[_ -][A-Za-z0-9_+-]+)*$|\.(?:(?:ext)?xyz|dump|lammpstrj)(?:\.gz)?$|\.(?:vasp|traj|gro|data|lmp|lammps|trr|xtc|pdb|cif|mmcif|chg|chgcar|chgdiff|parchg|locpot|elfcar|txt)$/i.test(name))
+    if(!/^(?:POSCAR|CONTCAR|XDATCAR|CHG|CHGCAR|CHGDIFF|AECCAR[012]|PARCHG|LOCPOT|ELFCAR|dump|data)(?:[_ -][A-Za-z0-9_+-]+)*$|\.(?:(?:ext)?xyz|dump|lammpstrj)(?:\.gz)?$|\.(?:vasp|traj|gro|data|lmp|lammps|trr|xtc|pdb|cif|mmcif|chg|chgcar|chgdiff|parchg|locpot|elfcar|txt|lens\.json)$/i.test(name))
       name+='.txt';
     if(/^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(name))name='_'+name;
     const encoder=new TextEncoder();
     if(encoder.encode(name).length>220){
+      if(/\.lens\.json$/i.test(name))return 'analysis.lens.json';
       const tail=name.match(/(?:\.[a-z0-9]+)?(?:\.gz)?$/i)[0];
       name='structure'+tail;
     }
@@ -114,10 +115,10 @@
   function saveOriginal(progress){return transfer(originalName(sourceName()),original,progress);}
   function saveStructure(name,text,progress){
     if(!(typeof text==='string'||text instanceof Blob)||typeof name!=='string'||originalName(name)!==name||
-       !/\.(?:xyz|extxyz|vasp)$/i.test(name))throw Error('无效的结构文件名');
+       !/\.(?:xyz|extxyz|vasp|lens\.json)$/i.test(name))throw Error('无效的结构文件名');
     return transfer(name,()=>fromBlob(text instanceof Blob?text:new Blob([text])),progress);
   }
-  const api={capabilities,saveOriginal,saveStructure,cancel,sourceName};
+  const api={capabilities,canSave:()=>nativeSave||hostDownload,saveOriginal,saveStructure,cancel,sourceName};
   if(typeof module!=='undefined'&&module.exports)module.exports=api;
   else root.StructureDownloads=api;
 })(globalThis);

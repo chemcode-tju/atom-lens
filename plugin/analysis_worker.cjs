@@ -56,10 +56,26 @@ async function source(file,previewIndex=false){
   if(files.some(f=>!f))throw Error('This format requires a mounted Atom Lens session.');
   return (await importer.open(files)).store;
 }
-async function main({file,reference,args}){
+async function capture(store,snapshot){
+  const {count,selection,initial,first,last,stride}=snapshot;
+  await store.scan(()=>{});
+  if(store.count!==count)throw Error('Trajectory changed. Reopen it before analyzing.');
+  const {record}=require('./web/linked-data');
+  const base=(await store.get(initial)).frame,indices=selection.map(i=>i-1);
+  const read=store.seriesReader(count-1,stride);
+  for(let i=first-1;i<last;i+=stride){
+    const {frame}=await read(i);
+    const mapped=StructureSelection.remap(base,frame,indices);
+    if(mapped.length!==indices.length)throw Error('无法跨帧跟踪所选原子');
+    await request('tools/call',{name:'script-record',arguments:record(frame,i,mapped)});
+  }
+  send({result:{count}});
+}
+async function main({file,reference,args,snapshot}){
   const store=await source(file,!args.analysis&&args.indexAll==null);
   let referenceStore;
   try{
+    if(snapshot)return await capture(store,snapshot);
     const target=query.requiredFrames(args);
     if(target===Infinity)await store.scan(()=>{});
     else while(!store.complete&&target>store.count)await store.source.advance(Math.min(4096,target-store.count));

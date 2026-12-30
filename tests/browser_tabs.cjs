@@ -9,7 +9,7 @@ const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..');
 const read=name=>fs.readFileSync(path.join(root,name),'utf8');
 const output=path.join(root,'output/playwright/tabs');
-const shell=read('native/desktop.html').replace('<!--desktop-icons-->',read('plugin/web/ui-icons.svg'));
+const shell=require('./desktop_source.cjs').replace('<!--desktop-icons-->',read('plugin/web/ui-icons.svg'));
 const assets={
   'theme.css':read('plugin/web/theme.css'),
   'theme.js':read('plugin/web/theme.js'),
@@ -26,6 +26,7 @@ async function fixture(route){
   if(name==='guide')return route.fulfill({json:{seen:true}});
   if(name==='update-check')return route.fulfill({json:{update:false}});
   if(name==='startup')return route.fulfill({json:{}});
+  if(name==='profiles')return route.fulfill({json:{profiles:[]}});
   if(name==='location')return route.fulfill({json:{directory:'/home/'+request.postDataJSON().session}});
   if(name==='rpc'){
     const {session,method,params}=request.postDataJSON();
@@ -84,6 +85,10 @@ async function verify(page){
   assert.deepEqual(await order(),['1','2','3']);
   assert.deepEqual(await page.locator('.tab-host').allTextContents(),['hpc2','hpc3']);
   assert.equal(await page.locator('#tab-strip #tab-layout').count(),0);
+  // The iframe can be ready before ResizeObserver has reported the new
+  // titlebar geometry to the macOS bridge after the last tab was inserted.
+  await page.waitForFunction(()=>window.dragArea?.left===$('titlebar-space').getBoundingClientRect().left,
+    undefined,{timeout:3000});
   assert(await page.evaluate(()=>dragArea.left>=$('new-tab').getBoundingClientRect().right));
   for(const mode of ['dark','light']){
     await page.evaluate(value=>chemistryTheme.apply({mode:value}),mode);
@@ -111,7 +116,7 @@ async function verify(page){
   await screenshot('pair',430);
   await page.mouse.up();
   assert.deepEqual(await layout(),['side','3','2','2']);
-  assert.equal(await page.locator('#desktop-host').inputValue(),'hpc2');
+  assert.equal(await page.locator('#desktop-host').getAttribute('value'),'hpc2');
   // Opening a location cannot replace an existing tab or either pane on cancel.
   const add=page.locator('#new-tab'),files=page.locator('#files');
   await add.click({button:'right'});
@@ -123,7 +128,7 @@ async function verify(page){
   await page.locator('#browser-locations [value=hpc2]').click();
   await files.getByText('hpc2.xyz').waitFor();
   await page.keyboard.press('Escape');
-  await add.click();
+  await add.click({modifiers:['Shift']});
   await files.getByText('hpc2.xyz').waitFor();
   await page.locator('#browser-folder').click();
   await page.locator('.structure-choices').waitFor();
@@ -136,10 +141,11 @@ async function verify(page){
   await page.keyboard.press('Enter');
   await files.getByText('hpc3.xyz').waitFor();
   await page.locator('#browser-close').click();
-  await page.locator('#desktop-host').selectOption('hpc3');
+  await page.locator('#desktop-host').click();
+  await page.locator('#location-options [value=hpc3]').click();
   await files.getByText('hpc3.xyz').waitFor();
   await page.locator('#browser-close').click();
-  assert.equal(await page.locator('#desktop-host').inputValue(),'hpc2');
+  assert.equal(await page.locator('#desktop-host').getAttribute('value'),'hpc2');
   assert.deepEqual(await layout(),['side','3','2','2']);
   assert.deepEqual(await order(),['3','1','2']);
   const divider=page.locator('#divider');
@@ -148,6 +154,7 @@ async function verify(page){
   await name(2).click({button:'right'});
   assert.equal(await page.locator('#compare-tab').inputValue(),'3');
   await screenshot('menu',270);
+  await page.locator('#tab-arrange').click();
   await page.locator('#split-swap').click();
   assert.deepEqual(await layout(),['side','2','3','2']);
   await drag(3,panes,.5,.05);
@@ -162,6 +169,7 @@ async function verify(page){
   assert(!await page.locator('#tab-layout').isVisible());
   assert.deepEqual(await layout(),['single','2','2']);
   await name(1).click({button:'right'});
+  await page.locator('#tab-arrange').click();
   await page.locator('#split-stack').click();
   assert.deepEqual(await layout(),['stack','1','2','1']);
   await drag(2,panes,.5);
@@ -184,6 +192,7 @@ async function verify(page){
   assert(!await page.locator('#tab-drag').isVisible());
   await name(1).focus();
   await page.keyboard.press('Shift+F10');
+  await page.locator('#tab-arrange').click();
   await page.locator('#split-close').click();
   assert.deepEqual(await layout(),['single','1','1']);
   await page.keyboard.press('Control+Shift+ArrowRight');
@@ -207,7 +216,7 @@ async function verify(page){
     }},location.origin);
   });
   await page.waitForFunction(()=>activeViewer().label==='dropped.xyz');
-  assert.equal(await page.locator('#desktop-host').inputValue(),'local');
+  assert.equal(await page.locator('#desktop-host').getAttribute('value'),'local');
   assert.deepEqual(errors,[]);
 }
 

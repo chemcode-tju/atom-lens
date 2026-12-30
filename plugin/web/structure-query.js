@@ -27,7 +27,7 @@
   // trajectory is being indexed. Never scan a long run just to read frame 1.
   function requiredFrames(args,current=1){
     const spec=args.analysis;
-    const series=['property','geometry','trails','rdf','rmsd','rmsf','sasaSeries'].includes(spec?.kind);
+    const series=S.kinds.includes(spec?.kind);
     if(args.indexAll||series&&spec.last==null)return Infinity;
     return Math.max(args.frame??current,spec?.reference??1,series?spec.last:1);
   }
@@ -94,6 +94,16 @@
   }
   function pack(result,args){
     const {kind,label,axisName,axisUnit,unit,samples,dr,bulk,pair}=result;
+    if(kind==='coordinationEvents'){
+      const {source,events,first,last,periodic,cutoff,neighbor,minFrames,timed,timeUnit,pending}=result;
+      const atom=i=>({index:i+1,id:bounded(source.atoms[i].id),element:source.atoms[i].elem});
+      const changes=list=>list.slice(0,64).map(c=>({...atom(c.index),count:c.count}));
+      const {total,offset,items}=page(events,args,64);
+      return {kind,first,last,samples,cutoff,neighbor,periodic,minFrames,timed,timeUnit,pending,total,offset,
+        events:items.map(row=>({frame:row.index+1,confirmedFrame:row.index+minFrames,time:row.time,
+          center:atom(row.center),before:row.before,after:row.after,gained:changes(row.gained),lost:changes(row.lost),
+          truncated:row.gained.length>64||row.lost.length>64}))};
+    }
     if(kind==='trails'){
       const sample=page(result.frames,args,Math.max(1,Math.floor(2048/result.points.length)));
       const slice=p=>p.slice(sample.offset,sample.offset+sample.items.length);
@@ -131,7 +141,13 @@
       throw Error('A selected group requires a non-empty selection.');
     // A streaming/conversion store can use an internal parser name such as preview.extxyz.
     const meta={name:bounded(hooks.sourceName||store.name),frame:frameNumber,...frameCounts(store),matched:ids.length};
-    if(!spec)return {...meta,...inspect(frame,ids,args,context)};
+    if(!spec){
+      if(store.linked){
+        const linked=node?require('./linked-data'):root.StructureLinkedData;
+        meta.linkedAnalysis=linked.summary(store.linked,frameNumber);
+      }
+      return {...meta,...inspect(frame,ids,args,context)};
+    }
     const entries=(items,extra={})=>({...meta,kind,...extra,...page(items,args)});
     if(kind==='sasa'){
       const scope=spec.scope??(args.selection?'selected':'all');
@@ -195,6 +211,7 @@
         Array.from(local.members,one);
       return entries(items,{unit:'Å',members:local.members.size,cutoff:spec.cutoff??5,periodic:periodicSearch});
     }
+    if(kind==='coordinationEvents'&&!args.selection&&!hooks.selected)throw Error('Select the central atoms to track.');
     if(['trails','geometry'].includes(kind)&&!args.selection&&!hooks.selected)throw Error('Provide the atom selection in measurement order.');
     const rms=kind==='rmsd'||kind==='rmsf';
     const standard=rms&&frame.protein?(M.scope(frame,'ca').length?'ca':'backbone'):'all';

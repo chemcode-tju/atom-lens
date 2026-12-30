@@ -6,9 +6,10 @@ job_timeout_seconds = 300
 max_response_bytes = 1_048_576
 preview_index_bytes = 524_288
 
+from contextlib import closing
 from pathlib import Path
 from threading import Timer
-from typing import Any
+from typing import Any, Iterator
 import json
 import os
 import shutil
@@ -91,6 +92,17 @@ def node_runtime() -> str:
 
 
 def process_query(job: dict[str, Any], paths: StructurePaths) -> dict[str, Any]:
+    """Run a single query and close the reader before returning its result."""
+    with closing(_responses(job, paths, streaming=False)) as responses:
+        return next(responses)
+
+
+def frame_records(job: dict[str, Any], paths: StructurePaths) -> Iterator[dict[str, Any]]:
+    """Yield one record per selected frame, acknowledging it only when the script asks for more."""
+    yield from _responses(job, paths, streaming=True)
+
+
+def _responses(job: dict[str, Any], paths: StructurePaths, *, streaming: bool) -> Iterator[dict[str, Any]]:
     """Bridge snapshot-aware frame reads without retaining entire trajectories."""
     node = node_runtime()
     worker = Path(__file__).resolve().with_name("analysis_worker.cjs")
@@ -98,7 +110,8 @@ def process_query(job: dict[str, Any], paths: StructurePaths) -> dict[str, Any]:
                           stderr=subprocess.PIPE, text=True, encoding="utf-8",
                           creationflags=hidden_console) as process:
         assert process.stdin and process.stdout and process.stderr
-        watchdog = Timer(job_timeout_seconds, process.kill)
+        limit = 64 * 1024 * 1024 if streaming else max_response_bytes
+        watchdog = Timer(1800 if streaming else job_timeout_seconds, process.kill)
         watchdog.daemon = True
         watchdog.start()
         try:
@@ -106,21 +119,27 @@ def process_query(job: dict[str, Any], paths: StructurePaths) -> dict[str, Any]:
             while True:
                 process.stdin.write(json.dumps(payload, ensure_ascii=False, allow_nan=False) + "\n")
                 process.stdin.flush()
-                line = process.stdout.readline(max_response_bytes + 1)
+                line = process.stdout.readline(limit + 1)
                 if not line:
                     if not watchdog.is_alive():
                         raise ValueError("Analysis timed out. Use a shorter range or a larger stride.")
                     diagnostic = process.stderr.read(4096).strip().splitlines()
                     cause = next((line for line in diagnostic if "Error:" in line), "Check the Node.js runtime.")
                     raise ValueError(f"Analysis stopped. {cause[:240]}")
-                if len(line.encode("utf-8")) > max_response_bytes:
+                if len(line.encode("utf-8")) > limit:
                     raise ValueError("Response too large. Reduce limit or the number of requested fields.")
                 request = json.loads(line)
                 if "result" in request:
-                    return request["result"]
+                    if not streaming:
+                        yield request["result"]
+                    return
                 if "error" in request:
                     raise ValueError(request["error"])
-                payload = {"id": request["id"], "data": read_part(paths, request)}
+                if streaming and request.get("name") == "script-record":
+                    yield request["args"]
+                    payload = {"id": request["id"], "data": {}}
+                else:
+                    payload = {"id": request["id"], "data": read_part(paths, request)}
         finally:
             watchdog.cancel()
             if process.poll() is None:

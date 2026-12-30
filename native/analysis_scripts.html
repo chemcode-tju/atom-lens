@@ -1,0 +1,510 @@
+<style>
+#scripts{width:760px;padding:0;overflow:hidden;background:var(--glass-dialog)}
+#scripts[open]{display:flex;flex-direction:column}
+#scripts .sheet-heading{border-bottom:1px solid var(--border)}
+#scripts .script-body{display:grid;grid-template-columns:minmax(178px,31%) minmax(0,1fr);min-height:0;height:min(466px,65vh)}
+#scripts[data-input=file] .script-body{height:auto;min-height:min(238px,52vh);max-height:min(466px,64vh)}
+#scripts[data-input=file] #scripts-list{min-height:0}
+#scripts-list{background:color-mix(in srgb,var(--control-fill) 68%,transparent);padding:4px 9px 12px;overflow:auto}
+#scripts-list h3{font-size:11px;font-weight:560;color:var(--muted);margin:12px 10px 5px}
+#scripts-list button{display:flex;align-items:center;width:100%;text-align:left;background:transparent;box-shadow:none;border:none;height:36px;padding:0 10px;gap:8px;font-weight:460;margin:1px 0}
+#scripts-list button:hover{background:var(--button-hover)}
+#scripts-list [aria-pressed=true]{background:var(--ui-accent-soft);font-weight:590;color:var(--ui-accent)}
+#scripts-list button span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#script-unmatched{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0;padding:20px;gap:8px;text-align:center}
+#script-unmatched .icon{width:28px;height:28px;color:var(--ui-accent)}
+#script-file-name{max-width:100%;overflow-wrap:anywhere;font-size:15px;font-weight:570}
+#script-unmatched p{max-width:34ch;margin:0;line-height:1.55;color:var(--muted)}
+#scripts-list button[data-match=true] .icon{color:var(--ui-accent)}
+#scripts-main #script-current .script-host{max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scripts .icon{flex:none;width:16px;height:16px}
+#scripts-list .icon{color:var(--ui-accent)}
+#scripts-main{min-width:0;overflow:auto;padding:20px 22px}
+#scripts-main h3{font-size:18px;margin:0;letter-spacing:-.02em;overflow-wrap:anywhere;flex:1}
+#script-version{font-size:11px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:85px;color:var(--muted);font-variant-numeric:tabular-nums}
+#script-description{color:var(--muted);line-height:1.5;margin:6px 0 16px;overflow-wrap:anywhere}
+#script-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(138px,100%),1fr));gap:8px 14px}
+#script-form label{margin:0;overflow-wrap:anywhere;font-size:12px}
+#script-form input{display:block;margin-top:5px;width:100%;min-width:0;box-sizing:border-box;padding:6px 9px;background:var(--control-fill);border-color:var(--glass-edge);font-variant-numeric:tabular-nums}
+#script-input{margin-bottom:16px}
+#script-local{margin-top:12px}
+#script-input .script-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:7px}
+#script-label{font-size:12px;font-weight:560;margin:0;overflow-wrap:anywhere;min-width:0}
+#script-locations{display:flex;align-items:center;max-width:75%;min-width:0;gap:2px;background:var(--control-inset);padding:3px;border-radius:var(--radius-control)}
+#script-locations button{display:flex;align-items:center;gap:5px;min-width:0;min-height:25px;padding:3px 9px;border:0;box-shadow:none;background:transparent;color:var(--muted);border-radius:var(--radius-small);font-size:12px}
+#script-locations .icon{width:14px;height:14px}
+#script-locations span{max-width:106px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#script-locations button:hover{background:var(--button-hover);color:var(--text)}
+#script-locations button[aria-pressed=true]{box-shadow:var(--segment-shadow);color:var(--ui-accent);background:var(--raised);font-weight:550}
+#script-path{flex:1;min-width:0;text-overflow:clip}
+#script-browse{flex:none}
+#script-execution{margin-top:14px}
+#script-execution .script-heading{margin:0;font-size:12px;font-weight:560}
+#script-destination{display:flex;background:var(--control-inset);border-radius:var(--radius-control);padding:3px;gap:2px}
+#script-destination button{display:flex;align-items:center;gap:6px;min-height:26px;padding:3px 10px;color:var(--muted);font-size:12px;box-shadow:none;background:transparent;border:0;border-radius:var(--radius-small)}
+#script-destination .icon{width:14px;height:14px}
+#script-destination button:hover{background:var(--button-hover)}
+#script-destination button[aria-pressed=true]{color:var(--ui-accent);background:var(--raised);box-shadow:var(--segment-shadow);font-weight:560}
+#script-transfer{margin:7px 0 0;color:var(--muted);font-size:11.5px;line-height:1.55;overflow-wrap:anywhere}
+#script-transfer summary{display:list-item;padding:1px 0;color:var(--muted)}
+#script-transfer code{display:block;margin:5px 0 0;font:11px/1.6 var(--font-code)}
+#script-current{background:var(--ui-accent-soft);color:var(--text);padding:10px 12px;border-radius:var(--radius-inner);font-size:12px;overflow-wrap:anywhere}
+#script-current .icon{color:var(--ui-accent)}
+#script-source{margin-top:14px}
+#script-current>.script-hint{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+#script-range{margin-top:8px}
+#script-range .row label{flex:1;min-width:0;font-size:12px;margin:0}
+#script-range input{display:block;box-sizing:border-box;width:100%;margin-top:5px;padding:6px 9px;background:var(--control-fill);border-color:var(--glass-edge)}
+#scripts summary{cursor:pointer;font-size:12px;color:var(--ui-accent);padding:6px 0}
+#scripts pre{font:11px/1.52 var(--font-code);background:var(--control-fill);white-space:pre-wrap;overflow-wrap:anywhere;padding:10px;border-radius:var(--radius-inner);user-select:text;-webkit-user-select:text;margin:3px 0}
+#script-review{line-height:1.55;font-size:12px}
+#script-review label{display:flex;gap:5px;align-items:flex-start}
+#scripts .actions{border-top:1px solid var(--border);flex:none;margin:0;padding:12px var(--sheet-inset)}
+#scripts-status{flex:1;min-width:0;overflow-wrap:anywhere;overflow:auto;max-height:64px;color:var(--muted);font-size:12px;white-space:pre-line;user-select:text;-webkit-user-select:text}
+#scripts-status.error{color:var(--danger,#d46a45)}
+#script-run{min-width:92px}
+#scripts-agent{gap:6px;display:flex;align-items:center;background:none;border:none;box-shadow:none;color:var(--ui-accent);padding-inline:7px;font-size:12px}
+#scripts-agent:hover{background:var(--button-hover)}
+#scripts [hidden]{display:none!important}
+@media(max-width:580px){
+ #scripts .script-body{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:min(530px,68vh)}
+ #scripts-list{max-height:105px;padding:4px 8px}
+ #scripts-list button{display:inline-flex;width:auto;max-width:100%}
+ #scripts-list h3{display:none}
+ #scripts-main{padding:14px}
+ #scripts-status{order:-1;flex-basis:100%}
+}
+</style>
+<dialog id="scripts" aria-labelledby="scripts-heading">
+ <header class="sheet-heading">
+  <svg class="icon" aria-hidden="true"><use href="#i-analysis"/></svg>
+  <h2 id="scripts-heading" tabindex="-1" autofocus>分析脚本</h2>
+  <button id="scripts-agent"><svg class="icon" aria-hidden="true"><use href="#i-copy"/></svg>复制 Agent 指令</button>
+  <button class="sheet-icon" id="scripts-close" title="关闭" aria-label="关闭"><svg class="icon" aria-hidden="true"><use href="#i-close"/></svg></button>
+ </header>
+ <div class="script-body">
+  <nav id="scripts-list" aria-label="脚本库"></nav>
+  <section id="script-unmatched" hidden>
+   <svg class="icon" aria-hidden="true"><use href="#i-document"/></svg>
+   <strong id="script-file-name" data-no-i18n></strong>
+   <p>没有匹配的脚本。请选择可读取此文件的脚本，或导入新脚本。</p>
+  </section>
+  <section id="scripts-main">
+   <div class="row"><h3 id="script-name" data-no-i18n></h3><span id="script-version" data-no-i18n></span><button id="script-remove" class="sheet-icon" title="移除脚本" aria-label="移除脚本" hidden><svg class="icon" aria-hidden="true"><use href="#i-trash"/></svg></button></div>
+   <p id="script-description"></p>
+   <div id="script-input">
+    <div id="script-current" class="row"></div>
+    <details id="script-range"><summary>帧范围与步长</summary>
+     <div class="row">
+      <label>起始帧<input id="script-first" type="number" required min="1" step="1"></label>
+      <label>结束帧<input id="script-last" type="number" required min="1" step="1"></label>
+      <label>步长<input id="script-stride" type="number" required min="1" step="1"></label>
+     </div>
+    </details>
+    <div id="script-local">
+     <div class="script-heading"><label for="script-path" id="script-label"></label>
+      <div id="script-locations" role="group" aria-label="数据来源"></div>
+     </div>
+     <div class="row"><input id="script-path" type="text" autocomplete="off" spellcheck="false" placeholder="选择或粘贴本机路径">
+      <button class="sheet-action" id="script-browse"><svg class="icon" aria-hidden="true"><use href="#i-folder-open"/></svg>浏览</button></div>
+    </div>
+    <div id="script-execution" hidden>
+     <div class="script-heading"><span>运行位置</span>
+      <div id="script-destination" role="group" aria-label="运行位置">
+       <button id="script-server"><svg class="icon" aria-hidden="true"><use href="#i-servers"/></svg>服务器</button>
+       <button id="script-desktop"><svg class="icon" aria-hidden="true"><use href="#i-folder"/></svg>本地</button>
+      </div>
+     </div>
+     <div id="script-transfer"></div>
+    </div>
+   </div>
+   <form id="script-form"></form>
+   <div id="script-review" hidden>
+    <label><input type="checkbox" id="script-trust"><span>我已审阅并信任此脚本。运行时它能以我的权限访问本机文件和网络。</span></label>
+   </div>
+   <details id="script-source"><summary>查看 Python 源码</summary><pre id="script-code" data-no-i18n></pre></details>
+  </section>
+ </div>
+ <div class="actions">
+  <button id="script-import"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg><span>导入脚本</span></button>
+  <input type="file" id="script-file" accept=".py" hidden>
+  <span role="status" id="scripts-status"></span>
+  <button id="script-cancel" hidden>取消</button>
+  <button class="primary" id="script-run" disabled><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span>运行分析</span></button>
+ </div>
+</dialog>
+<script>
+(()=>{
+ const modal=$('scripts'),browse=$('script-browse'),path=$('script-path'),form=$('script-form'),list=$('scripts-list');
+ const run=$('script-run'),cancel=$('script-cancel'),source=$('script-source'),code=$('script-code');
+ const call=(action,params={})=>api('analysis-scripts',{action,...params});
+ let context,selected,review,operation,items=[],epoch=0,waitIndex,reading=false,inputSession,preset;
+ let beforeReview,preferLocal=false;
+ const locations=$('script-locations');
+ const acceptsFile=item=>item.mode==='file'||!!item.companion;
+ const filePicker=()=>preset?.kind==='file';
+ // Recommendations are hints, not access grants. Never read the file to rank scripts.
+ function matchesInput(item){
+  if(!filePicker()||!acceptsFile(item)||!preset.path)return false;
+  const name=fileLabel(preset.path).toLowerCase();
+  return (item.file_patterns||(item.companion?[item.companion]:[])).some(pattern=>{
+   const text=pattern.toLowerCase();
+   if(text.startsWith('*'))return name.endsWith(text.slice(1));
+   if(text.endsWith('*'))return name.startsWith(text.slice(0,-1));
+   return name===text;
+  });
+ }
+ function updatePreset(){
+  path.title=path.value;
+  if(!preset||!selected||review)return;
+  if(filePicker()&&acceptsFile(selected)){
+   preset={kind:'file',session:inputSession,path:path.value.trim()};
+   renderLibrary();
+  }
+ }
+ const needsPath=()=>selected.mode!=='trajectory'||!!selected.companion;
+ const canStage=()=>selected.mode!=='directory'||!!selected.remote_files;
+ const eligible=c=>!c.remote||!c.profile?.sftp||canStage();
+ const remoteSession=()=>needsPath()&&inputSession!==localSession()?inputSession:'';
+ const computeSession=()=>selected.mode==='trajectory'?context?.session:remoteSession();
+ function serverAvailable(){
+  const server=connectionFor(computeSession());
+  return server?.remote&&!server.profile?.sftp&&(selected.mode!=='trajectory'||
+   ((!selected.companion||server.session===inputSession)&&!!viewer()?.serverInput?.()));
+ }
+ const remoteExecution=()=>serverAvailable()&&(!preferLocal||!canStage());
+ function renderExecution(){
+  const server=connectionFor(computeSession()),input=connectionFor(remoteSession());
+  const remote=remoteExecution(),block=$('script-execution'),hint=$('script-transfer');
+  block.hidden=!server?.remote&&!input?.remote;
+  $('script-destination').hidden=!serverAvailable();
+  $('script-desktop').hidden=!canStage();
+  $('script-server').setAttribute('aria-pressed',String(!!remote));
+  $('script-desktop').setAttribute('aria-pressed',String(!remote));
+  const name=server?.profile?.name||server?.host;
+  run.querySelector('span').textContent=review?'添加到脚本库':remote?'在服务器运行':input?.remote?'下载并分析':'运行分析';
+  if(block.hidden)return;
+  const message=remote?translated(selected.mode==='trajectory'?'在服务器读取轨迹，仅传回图表数据。':'原文件留在服务器，查看时按需获取结构。'):
+    translated(input?.profile?.sftp||server?.profile?.sftp?'只读 SFTP 无法执行脚本。下载所选数据，在本机分析。':
+    selected.mode==='trajectory'&&server?.remote&&viewer()?.available()&&!viewer().serverInput?.()?
+      '当前视图仅支持本机分析。如需远程运行，请重新连接 SSH 并打开原轨迹。':
+    selected.mode==='trajectory'&&!serverAvailable()?'本机分析当前轨迹。远程运行需要同一台服务器上的轨迹和配套文件。':
+    input?.remote?'只读传输，在本机分析，完成后清除临时文件。':'在本机逐帧读取并分析。');
+  hint.textContent=remote?name+' · '+message:message;
+  if(input?.remote&&selected.remote_files&&!remote){
+   const details=document.createElement('details'),summary=document.createElement('summary'),names=document.createElement('code');
+   summary.textContent=message;names.textContent=selected.remote_files.join('  ·  ');names.setAttribute('data-no-i18n','');
+   details.append(summary,names);hint.replaceChildren(details);
+  }
+ }
+ $('script-server').onclick=()=>{preferLocal=false;say();renderExecution();};
+ $('script-desktop').onclick=()=>{preferLocal=true;say();renderExecution();};
+ function switchSource(session){
+  if(session===inputSession||!connectionFor(session))return;
+  inputSession=session;preferLocal=false;path.value='';updatePreset();say();renderSources();ready();
+ }
+ window.atomLensRefreshSources=()=>{
+  if(!modal.open||!selected||!needsPath())return;
+  if(remoteSession()&&!connectionFor(inputSession)){
+   inputSession=localSession();path.value='';updatePreset();say('连接已关闭，请重新连接服务器',true);
+  }
+  renderSources();ready();
+ };
+ window.atomLensResizeSources=()=>{
+  if(modal.open&&selected&&needsPath()&&needsSwitcher(state.connections,true)!==(locations.dataset.compact==='true')){
+   renderSources();ready();
+  }
+ };
+ function renderSources(){
+  const remote=remoteSession(),directory=selected.mode==='directory';
+  const sources=state.connections.filter(eligible);
+  locations.hidden=sources.length<2;
+  renderLocations(locations,remote||localSession(),sources,switchSource);
+  $('script-label').textContent=selected.companion||translated(directory?'输入目录':'输入文件');
+  path.placeholder=translated(remote?'选择或粘贴服务器路径':'选择或粘贴本机路径');
+  renderExecution();
+ }
+ // Remember successful parameters within this window, never data paths or selections.
+ const recent=new Map(),settings=new Map();
+ const localized=(item,key)=>StructureI18n.language==='en'?item[key]:item[key+'_zh']||item[key];
+ const viewer=()=>context?.frame?.contentWindow?.atomLensAnalysis;
+ const say=(message='',error=false)=>{
+  $('scripts-status').textContent=message;
+  $('scripts-status').classList.toggle('error',error);
+ };
+ function ready(){
+  const busy=reading||!!operation;
+  run.hidden=!selected;
+  run.disabled=busy||!selected||(review?!$('script-trust').checked:
+    (selected.mode==='trajectory'&&!viewer()?.available())||(needsPath()&&!path.value.trim()));
+  cancel.hidden=reading||(!review&&!operation);
+  for(const item of [browse,$('script-import'),path,$('script-remove'),...$('script-destination').children,...locations.children,...$('script-range').querySelectorAll('input'),...list.querySelectorAll('button'),...form.elements])
+   item.disabled=busy;
+ }
+ function choose(item,pending=''){
+  clearInterval(waitIndex);
+  if(pending)beforeReview=selected;
+  $('script-unmatched').hidden=true;
+  $('scripts-main').hidden=false;
+  selected=item;review=pending;
+  const current=item.mode==='trajectory';
+  $('script-version').textContent='v'+item.version;
+  $('script-name').textContent=localized(item,'title');
+  $('script-description').textContent=localized(item,'description');
+  $('script-description').toggleAttribute('data-no-i18n',!item.bundled);
+  for(const button of list.querySelectorAll('button'))button.setAttribute('aria-pressed',String(!review&&button.dataset.digest===item.digest));
+  $('script-input').hidden=!!review;$('script-local').hidden=!needsPath();$('script-current').hidden=!current;
+  if(!eligible(connectionFor(inputSession)||{}))inputSession=localSession();
+  if(needsPath())renderSources();else renderExecution();
+  const summary=viewer()?.summary();
+  $('script-range').hidden=!current||!summary;$('script-range').open=false;
+  $('script-first').value=$('script-stride').value=1;
+  $('script-last').value=summary?.count||1;
+  if(current&&!review&&!summary&&viewer()?.indexing()){
+   waitIndex=setInterval(()=>{
+    if(!modal.open||!viewer()?.indexing())clearInterval(waitIndex);
+    if(modal.open&&viewer()?.available())choose(item);
+   },500);
+  }
+  const hint=document.createElement('span');hint.className='script-hint';
+  if(summary)hint.textContent=summary.count+' '+translated('帧')+(summary.selected?' · '+summary.selected+' '+translated('已选原子'):'');
+  $('script-current').replaceChildren(fileIcon('path'),summary?'当前轨迹':'请先打开已完成索引的轨迹',hint);
+  if(current&&item.companion&&summary&&context?.label){
+   const tab=document.createElement('span');tab.className='script-host';tab.setAttribute('data-no-i18n','');
+   tab.textContent=context.label;tab.title=context.label;$('script-current').insertBefore(tab,hint);
+  }
+  $('script-review').hidden=!review;$('script-trust').checked=false;
+  $('script-remove').hidden=item.bundled||!!review;
+  const compatible=filePicker()?acceptsFile(item):item.mode==='directory';
+  path.value=compatible&&preset?.session===inputSession?preset.path:'';
+  path.title=path.value;
+  if(path.value)path.scrollLeft=path.scrollWidth;
+  form.replaceChildren();form.hidden=!!review;
+  for(const param of item.parameters){
+   const label=document.createElement('label'),input=document.createElement('input');
+   const labelText=param.name.replaceAll('_',' ');
+   const key=labelText.charAt(0).toUpperCase()+labelText.slice(1);
+   label.textContent=localized(param,'label')||key;
+   label.setAttribute('data-no-i18n','');
+   input.type='number';input.name=param.name;input.required=true;
+   input.step=param.integer?'1':'any';input.value=(!review&&settings.has(item.digest)?settings.get(item.digest)[param.name]:null)??param.default;label.append(input);form.append(label);
+  }
+  code.textContent=review||'';source.open=!!review;
+  $('scripts-main').scrollTop=0;
+  say(review?item.digest.slice(0,12):'');ready();
+ }
+ function renderLibrary(){
+  list.replaceChildren();
+  const groups=filePicker()?[
+   ['推荐脚本',matchesInput],
+   ['文件脚本',s=>s.mode==='file'&&!matchesInput(s)],
+   ['与当前轨迹配对',s=>s.companion&&!matchesInput(s)&&viewer()?.available()]
+  ]:[
+   ['我的脚本',s=>!s.bundled],['文件与目录',s=>s.bundled&&s.mode!=='trajectory'],['当前轨迹',s=>s.bundled&&s.mode==='trajectory']
+  ];
+  for(const [heading,filter] of groups){
+   const group=items.filter(filter);
+   if(!group.length)continue;
+   const h=document.createElement('h3');h.textContent=heading;list.append(h);
+   for(const item of group){
+    const button=document.createElement('button'),name=document.createElement('span');
+    name.textContent=localized(item,'title');name.setAttribute('data-no-i18n','');
+    button.append(fileIcon({trajectory:'path',file:'document',directory:'folder'}[item.mode]),name);
+    button.dataset.digest=item.digest;button.dataset.id=item.analysis_id;button.title=item.title+' · '+item.version+' · '+item.digest.slice(0,8);
+    button.dataset.match=String(matchesInput(item));
+    button.setAttribute('aria-pressed',String(!review&&item.digest===selected?.digest));
+    button.onclick=()=>choose(item);list.append(button);
+   }
+  }
+ }
+ function chooseDefault(prefer){
+  const last=items.find(s=>s.digest===prefer);
+  if(last)return choose(last);
+  if(filePicker()){
+   const matches=items.filter(matchesInput);
+   const item=matches.find(s=>s.digest===recent.get('file-input'))||matches[0];
+   if(item)return choose(item);
+   clearInterval(waitIndex);selected=null;review='';path.value='';
+   $('scripts-main').hidden=true;$('script-unmatched').hidden=false;
+   const name=$('script-file-name');
+   name.textContent=fileLabel(preset.path);name.title=preset.path;
+   for(const button of list.querySelectorAll('button'))button.setAttribute('aria-pressed','false');
+   say();ready();return;
+  }
+  const preferred=viewer()?.available()?'trajectory':'file';
+  const item=(preset&&items.find(s=>s.remote_files))||items.find(s=>s.digest===recent.get(preferred))||items.find(s=>s.mode===preferred)||items[0];
+  if(item)choose(item);
+  else say('导入 Python 脚本后即可运行。');
+ }
+ async function refresh(prefer){
+  const tag=++epoch,response=await call('list');
+  if(tag!==epoch||!modal.open)return;
+  items=response.scripts;
+  if(filePicker()&&items.some(item=>item.digest===prefer&&!acceptsFile(item)))preset=null;
+  renderLibrary();chooseDefault(prefer);
+ }
+ window.atomLensScripts=async (target,input=null)=>{
+  if(modal.open||context)return;
+  preset=input;inputSession=input?.session||target?.session||currentConnection().session;
+  modal.dataset.input=input?.kind||'';
+  context=target;selected=null;review='';list.replaceChildren();run.disabled=true;say();
+  beforeReview=null;preferLocal=false;$('script-unmatched').hidden=true;
+  $('scripts-main').hidden=true;
+  $('script-import').disabled=true;
+  run.querySelector('span').textContent='运行分析';
+  modal.showModal();
+  const loading=refresh(),tag=epoch;
+  try{await loading;}catch(error){if(tag===epoch)say(error.message,true);}
+  if(tag===epoch&&modal.open)ready();
+ };
+ source.ontoggle=async()=>{
+  if(!source.open||code.textContent||!selected)return;
+  const digest=selected.digest;
+  try{
+   const result=await call('source',{digest});
+   if(digest===selected?.digest)code.textContent=result.source;
+  }catch(error){say(error.message,true);}
+ };
+ path.oninput=()=>{updatePreset();ready();};$('script-trust').onchange=ready;
+ browse.onclick=async()=>{
+  try{
+   const session=remoteSession(),item=selected;
+   if(session){
+    if(!connectionFor(session))throw Error(translated('连接已关闭，请重新连接服务器'));
+    return await showBrowser(session,{directory:item.mode==='directory',accept:value=>{
+     if(!modal.open||item!==selected||session!==inputSession)return;
+     path.value=value;path.scrollLeft=path.scrollWidth;updatePreset();say();ready();
+    }});
+   }
+   const result=await native(selected.mode==='directory'&&windowsBridge?'openFolder':'openFiles');
+   if(result.paths?.length&&modal.open&&selected===item&&!remoteSession()){path.value=result.paths[0];updatePreset();ready();}
+  }catch(error){say(error.message,true);}
+ };
+ $('script-import').onclick=()=>$('script-file').click();
+ $('script-file').onchange=async event=>{
+  const tag=epoch,file=event.target.files[0];event.target.value='';
+  if(!file||reading||operation||!modal.open)return;
+  // A slow file read must never leave the previous script runnable.
+  reading=true;ready();
+  try{
+   if(file.size>256*1024)throw Error('脚本大小不能超过 256 KiB');
+   const text=await file.text();
+   if(tag!==epoch||!modal.open)return;
+   const item=await call('inspect',{source:text});
+   if(tag===epoch&&modal.open&&!operation)choose(item,text);
+  }catch(error){if(tag===epoch&&modal.open)say(error.message,true);}
+  finally{if(tag===epoch){reading=false;ready();}}
+ };
+ $('script-remove').onclick=async()=>{
+  try{await call('remove',{digest:selected.digest});await refresh();}
+  catch(error){say(error.message,true);}
+ };
+ async function transfer(task,capture,{first,last,stride}){
+  let frames=[],size=0;
+  for(let i=first-1;i<last;i+=stride){
+   if(operation!==task)return;
+   const frame=await capture.read(i);
+   size+=JSON.stringify(frame).length;frames.push(frame);
+   if(size>1024*1024||frames.length>=64||i+stride>=last){
+    if(operation!==task)return;
+    say(translated('正在读取轨迹')+'  '+(i+1)+' / '+last);
+    await call('append',{job:task.job,frames});
+    frames=[];size=0;
+   }
+  }
+ }
+ async function execute(){
+  if(operation||!selected||run.disabled||(!review&&!form.reportValidity()))return;
+  const task=operation={};ready();
+  try{
+   const digest=selected.digest;
+   if(review){
+    await call('install',{source:review,digest,reviewed:$('script-trust').checked});
+    if(operation===task){await refresh(digest);say('脚本已添加');}
+    return;
+   }
+   const parameters=Object.fromEntries(Array.from(form.elements,el=>[el.name,el.valueAsNumber]));
+   const sampling={first:$('script-first').valueAsNumber,last:$('script-last').valueAsNumber,stride:$('script-stride').valueAsNumber};
+   const capture=selected.mode==='trajectory'?viewer().capture(sampling.stride):null;
+   if(capture&&(!Object.values(sampling).every(Number.isSafeInteger)||sampling.first<1||sampling.first>sampling.last||
+      sampling.last>capture.count||sampling.stride<1))throw Error(translated('请检查起始帧、结束帧和步长'));
+   say('正在分析…');
+   const remote=remoteExecution(),session=remote?computeSession():remoteSession();
+   if(!!remote!==($('script-server').getAttribute('aria-pressed')==='true')){
+    renderExecution();
+    throw Error(translated('运行位置已变更，请核对后再次运行。'));
+   }
+   if(session&&!connectionFor(session))throw Error(translated('连接已关闭，请重新连接服务器'));
+   const trajectory=remote&&capture?{...viewer().serverInput(),session}:undefined;
+   const response=await call('begin',{digest,parameters,...sampling,session,execution:remote?'server':'local',trajectory,
+     path:path.value.trim(),count:capture?.count||0,selection:capture?.selection||[]});
+   task.job=response.job;
+   if(capture&&!remote)await transfer(task,capture,sampling);
+   if(operation!==task)return;
+   say(remote?'正在服务器上分析…':session?'正在读取服务器数据并分析…':'正在分析…');
+   const report=await call('run',{job:task.job});
+   task.job=null;
+   const handle=report.frameHandle;delete report.frameHandle;
+   if(operation!==task||(remote&&!connectionFor(session))){
+    if(handle)call('release',{job:handle,session}).catch(()=>{});
+    if(operation===task)throw Error(translated('连接已关闭，请重新连接服务器'));
+    return;
+   }
+   if(capture)capture.attach(report);
+   else{
+    const host=session&&connectionFor(session);
+    // The viewer reports File.name back to the tab after parsing. Keep only a short
+    // source hint in the transient name. No absolute path goes into the report.
+    const parts=path.value.trim().split('/').filter(Boolean).slice(-2);
+    const name=host?[host.profile?.name||host.host,...parts].map(s=>s.replace(/[<>:"/\\|?*\x00-\x1f]/g,'_').slice(0,45)).join(' · '):selected.analysis_id;
+    if(handle)addStructure(session,name,null,'atomlens/remote-analysis',{name,report},null,handle);
+    else addDropped([new File([JSON.stringify(report)],name+'.lens.json',{type:'application/json'})],localSession());
+   }
+   settings.set(digest,parameters);
+   if(filePicker())recent.set('file-input',digest);
+   recent.set(capture?'trajectory':'file',digest);
+   modal.close();
+  }catch(error){if(operation===task)say(error.message,true);}
+  finally{
+   if(task.job)call('cancel',{job:task.job}).catch(()=>{});
+   if(operation===task){operation=null;ready();}
+  }
+ }
+ function stop(){
+  const task=operation;
+  operation=null;
+  if(task?.job)call('cancel',{job:task.job}).catch(()=>{});
+  say();ready();
+ }
+ cancel.onclick=()=>{if(operation)stop();else if(review)chooseDefault(beforeReview?.digest);else modal.close();};
+ run.onclick=execute;
+ form.onsubmit=event=>{event.preventDefault();execute();};
+ $('scripts-close').onclick=()=>modal.close();
+ modal.onclose=()=>{
+  epoch++;reading=false;clearInterval(waitIndex);stop();context=null;preset=null;beforeReview=null;review='';code.textContent='';path.value='';
+ };
+ window.atomLensScriptPrompt=(task='')=>{
+  const request=task||(StructureI18n.language==='en'?'Write a reusable local Atom Lens analysis script. Ask me about my observable and input first.':
+   '请先和我确认数据和分析目标，再写一份可复用的 Atom Lens 分析脚本，交付单个 .py 文件和测试结果。');
+  return request+'\nAtom Lens analysis v1 · Python standard library, no network, no side effects, no CLI. '+
+   'Use literal top-level strings analysis_id (lowercase dotted ID), title, version, mode ("trajectory", "file" or "directory"), description. '+
+   'from atomlens_analysis import Analysis. Define analyze(ctx: Analysis, bins: int = 24) -> None. Numeric defaults become controls. '+
+   'For trajectory use for f in ctx.frames(): f has number (original one-based frame; may be strided), positions (Å), ids, elements, selection (one-based, remapped), info, fields (each has flat data,width,type), cell, pbc. '+
+   'For files/folders read ctx.path (Path) yourself and use the returned ref = ctx.add_frame(symbols,positions,cell,pbc). '+
+   'For file inputs or trajectory companions declare file_patterns = "OUTCAR *.outcar" using your actual filenames, separated by spaces. Use at most one * at either end. Only a hint for the file picker. '+
+   'SSH analyses run next to the data. Stream large inputs and keep plots compact. For optional local downloads of remote folders declare remote_files = "neb.dat #/POSCAR" (literal basenames, # is a numbered child). A trajectory script may declare companion = "COLVAR" to require ctx.companion (Path). '+
+   'Call ctx.line(title,x_label,y_label,x,y,links), ctx.scatter(same args), ctx.histogram2d(title,x_label,y_label,x,y,links,bins) or ctx.heatmap(title,x_label,y_label,color_label,x_edges,y_edges,values,links). '+
+   'One explicit link per point/cell = one-based frame, list of frames, or None. Flat heatmap ordered by increasing y then x. Label units. Test nonuniform/repeated points, missing data and frame mapping. Never infer frame numbers from x. '+
+   'See plugin/atomlens_analysis.py and docs/analysis-scripts.md in chemcode-tju/atom-lens if available.';
+ };
+ $('scripts-agent').onclick=async()=>{
+  const contract=window.atomLensScriptPrompt();
+  try{await navigator.clipboard.writeText(contract);say('已复制，请粘贴给 Agent');}
+  catch{
+   say(contract);
+   const selection=window.getSelection(),range=document.createRange();
+   range.selectNodeContents($('scripts-status'));selection.removeAllRanges();selection.addRange(range);
+  }
+ };
+})();
+</script>

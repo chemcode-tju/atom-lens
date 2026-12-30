@@ -25,6 +25,20 @@ def is_vasp_grid(name: str) -> bool:
         r"|\.(?:chgcar|chg|chgdiff|parchg|locpot|elfcar)$", name, re.I))
 
 
+def is_structure_name(filename: str) -> bool:
+    """Check the primary-file name without probing a local or remote filesystem."""
+    name = filename.lower()
+    if name.endswith(".gz"):
+        return name.endswith(gzip_extensions)
+    return (name.endswith(".lens.json") or is_vasp_grid(name)
+            or name in {"dump", "data", "poscar", "contcar", "xdatcar"}
+            or name.startswith(("data.", "dump.", "dump_", "dump-"))
+            or Path(filename).suffix.lower() in {
+                ".xyz", ".extxyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump",
+                ".lammps", ".lmp", ".data", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc",
+            })
+
+
 class StructurePaths:
     """Bind bounded reads to opaque handles for paths selected by the user or agent."""
 
@@ -41,11 +55,12 @@ class StructurePaths:
         if name.endswith(".gz") and not name.endswith(gzip_extensions):
             raise ValueError("gzip 仅支持 .lammpstrj.gz、.dump.gz、.xyz.gz 和 .extxyz.gz。")
         known_companion = companion and (name in {"in", "log", "data"} or name.startswith(("in.", "log.", "data.", "in_", "log_", "data_", "in-", "log-", "data-")) or path.suffix.lower() in {".in", ".inp", ".init", ".settings", ".log", ".cell", ".tpr", ".top", ".itp"})
-        if not known_companion and not name.endswith(gzip_extensions) and not is_vasp_grid(name) and name not in {"dump", "data"} and not name.startswith(("data.", "dump.", "dump_", "dump-")) and path.name.upper() not in {"POSCAR", "CONTCAR", "XDATCAR"} and path.suffix.lower() not in {".xyz", ".extxyz", ".traj", ".vasp", ".gro", ".lammpstrj", ".dump", ".lammps", ".lmp", ".data", ".pdb", ".cif", ".mmcif", ".svtraj", ".trr", ".xtc"}:
+        if not known_companion and not is_structure_name(path.name):
             raise ValueError("不支持该结构文件名。")
         try:
             resolved = path.resolve(strict=True)
-            if not stat.S_ISREG(resolved.stat().st_mode):
+            info = resolved.stat()
+            if not stat.S_ISREG(info.st_mode):
                 raise ValueError("只能打开普通结构文件。")
         except FileNotFoundError as error:
             raise ValueError(f"当前主机 {socket.gethostname()} 上没有此文件：{path}") from error
@@ -54,7 +69,7 @@ class StructurePaths:
         if len(self.files) > max_open_files:
             del self.files[next(iter(self.files))]
         return {"host": socket.gethostname(), "file": {"name": path.name, "path": str(path),
-                "resourceUri": f"structure-viewer://selected/{token}", "token": token}}
+                "sourceVersion": file_version(info), "resourceUri": f"structure-viewer://selected/{token}", "token": token}}
 
     def bind(self, params: dict[str, Any]) -> dict[str, Any]:
         """Only explicit known tokens may replace native host file metadata."""

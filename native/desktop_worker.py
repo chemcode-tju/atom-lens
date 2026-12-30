@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 import base64
 import json
 import os
+import stat
 import sys
 import threading
 
@@ -51,8 +52,17 @@ def directory_page(arguments: dict[str, Any]) -> dict[str, Any]:
             except OSError:
                 continue
     entries.sort(key=lambda item: (not item["directory"], item["name"].casefold()))
-    return {"path": str(path), "parent": str(path.parent),
-            "entries": entries[offset:offset + directory_page_size],
+    visible = entries[offset:offset + directory_page_size]
+    if arguments.get("includeSizes") is True:
+        for item in visible:
+            if not item["directory"]:
+                try:
+                    info = Path(item["path"]).lstat()
+                    if not stat.S_ISLNK(info.st_mode):
+                        item["size"] = info.st_size
+                except OSError:
+                    pass
+    return {"path": str(path), "parent": str(path.parent), "entries": visible,
             "next": offset + directory_page_size if offset + directory_page_size < len(entries) else None,
             "truncated": truncated}
 

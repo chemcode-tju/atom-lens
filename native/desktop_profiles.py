@@ -161,11 +161,23 @@ class ViewerPreferences(LocalSettingsFile):
     @staticmethod
     def validated(values: dict[str, Any]) -> dict[str, Any]:
         result: dict[str, Any] = {}
-        for key in ("playerPinned", "automaticUpdates"):
+        for key in ("playerPinned", "automaticUpdates", "tabGroupByHost"):
             if isinstance(values.get(key), bool):
                 result[key] = values[key]
         if values.get("mode") in ("system", "light", "dark") and values.get("fontSize") in (14, 16, 18, 20):
             result.update(mode=values["mode"], fontSize=values["fontSize"])
+        if values.get("uiPalette") in (
+            "prism", "graphite", "ocean", "jade", "pine", "iris", "amber", "clay", "rose",
+            "github", "tokyo-night", "catppuccin", "nord", "solarized", "atom-one",
+        ):
+            result["uiPalette"] = values["uiPalette"]
+        if values.get("tabPosition") in ("top", "left"):
+            result["tabPosition"] = values["tabPosition"]
+        if values.get("tabMode") in ("collapsed", "hover", "pinned"):
+            result["tabMode"] = values["tabMode"]
+        width = values.get("tabWidth")
+        if type(width) is int and 168 <= width <= 384:
+            result["tabWidth"] = width
         return result
 
     def update(self, **changes: Any) -> dict[str, Any]:

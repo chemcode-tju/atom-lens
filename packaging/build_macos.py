@@ -115,8 +115,10 @@ def populate_app(root: Path, app: Path, archive: Path, staging: Path, arch: str)
     native.mkdir()
     shutil.copytree(root / "native/brands", native / "brands", ignore=ignore)
     for filename in ("install_helper.py", "connection.py", "broker.py", "desktop_host.py", "desktop_backend.py",
-                     "ssh_profiles.py", "ssh_transport.py", "sftp_viewer.py", "diagnostics.py", "agent_setup.py", "about.html",
-                     "desktop_worker.py", "desktop_profiles.py", "desktop_updates.py", "update_sync.py", "remote_bootstrap.py", "desktop.html"):
+                     "ssh_profiles.py", "ssh_transport.py", "sftp_viewer.py", "diagnostics.py", "agent_setup.py", "analysis_scripts.html", "analysis_library.py", "about.html",
+                     "remote_analysis.py", "analysis_executor.py", "analysis_compute.py",
+                     "desktop_worker.py", "desktop_profiles.py", "desktop_recents.py", "recents.js",
+                     "tabs.js", "locations.js", "tour.js", "tabs.css", "desktop_updates.py", "update_sync.py", "remote_bootstrap.py", "desktop.html"):
         shutil.copy2(root / "native" / filename, native / filename)
     (resources / "design").mkdir(exist_ok=True)
     shutil.copy2(root / "design/app-icon.png", resources / "design/app-icon.png")

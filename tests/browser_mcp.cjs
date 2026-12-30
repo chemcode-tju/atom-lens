@@ -3,13 +3,25 @@
 'use strict';
 const {chromium}=require('playwright');
 const fs=require('node:fs'),path=require('node:path');
-const {spawn}=require('node:child_process');
+const {execFileSync,spawn}=require('node:child_process');
 const {createInterface}=require('node:readline');
 const assert=require('node:assert/strict');
 const root=process.cwd();
 const out=path.join(root,'output/playwright/analysis');
 const fixture=path.join(root,'examples/property-wave.extxyz');
 const movies=process.env.ATOM_LENS_TEST_MOVIE==='1';
+// In the optional movie suite, check the file on disk independently of the encoder.
+function verifyMovie(summary,outcome){
+  const filename=path.join(out,path.basename(outcome));
+  const [stream]=JSON.parse(execFileSync('ffprobe',['-v','error','-select_streams','v:0','-show_entries',
+    'stream=nb_frames,avg_frame_rate,duration','-of','json',filename],{encoding:'utf8'})).streams;
+  const [a,b]=stream.avg_frame_rate.split('/').map(Number);
+  const match=summary.match(/^(\d+) frames · ([\d.]+) fps · ([\d.]+) s$/);
+  assert(match,summary);
+  assert.equal(Number(match[1]),Number(stream.nb_frames));
+  assert.equal(Number(match[2]),Number((a/b).toPrecision(4)));
+  assert(Math.abs(Number(match[3])-Number(stream.duration))<=.0051,summary);
+}
 const server=spawn('python3',['plugin/server.py'],{cwd:root,stdio:['pipe','pipe','inherit']});
 const jobs=new Map();
 let id=0;
@@ -99,6 +111,56 @@ async function verifyRepeats(page,frame,control,send){
     }finally{renderer.render=submit;}
   });
   assert.equal(passes,1);
+}
+async function verifyWorkbench(page,frame){
+  await frame.click('#inspector-close');
+  await frame.click('#analysis-menu>summary');
+  assert(await frame.isVisible('#analysis-menu [data-analysis=metrics] svg'));
+  assert(await frame.isHidden('#analysis-menu [data-analysis=sequence]'));
+  assert(await frame.isHidden('#analysis-menu [data-analysis=volume]'));
+  await frame.click('#analysis-menu [data-analysis=workbench]');
+  assert(await frame.isHidden('#analysis-card'));
+  const toolbar=frame.locator('#lab-nav');
+  await toolbar.locator('[data-lab="map"]').focus();
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await frame.evaluate(()=>document.activeElement.dataset.lab),'plot');
+  assert(await frame.isVisible('#lab-plot'));
+  await page.keyboard.press('End');
+  assert(await frame.isVisible('#lab-slice'));
+  await page.keyboard.press('ArrowRight');
+  assert(await frame.isVisible('#lab-map'));
+  assert.equal(await toolbar.locator('[aria-pressed=true]').count(),1);
+  assert.equal(await toolbar.locator('[tabindex="0"]').count(),1);
+  // Keyboard brushing uses the same exact sample bounds as a pointer drag.
+  const hist=frame.locator('#lab-hist');
+  await frame.selectOption('#lab-distribution','charge');
+  await hist.press('Home');await hist.press('Shift+ArrowRight');
+  assert(await frame.isVisible('#lab-bin-preview'));
+  const [a,b]=await frame.evaluate(()=>analysis.workbench.bins.filter(bin=>bin.count));
+  await hist.press('Enter');
+  assert.equal(await frame.inputValue('#lab-filter'),'charge');
+  assert.equal(Number(await frame.inputValue('#lab-min')),a.min);
+  assert.equal(Number(await frame.inputValue('#lab-max')),b.max);
+  assert.equal(await frame.evaluate(()=>views.visibleIndices.length),a.count+b.count);
+  assert(await frame.isVisible('#lab-select svg'));
+  await hist.press('Escape');
+  assert.equal(await frame.inputValue('#lab-filter'),'');
+  assert.equal(await frame.evaluate(()=>views.visibleIndices.length),60);
+  assert(await frame.isHidden('#lab-select svg'));
+  await frame.selectOption('#lab-distribution','layer');
+  await hist.press('End');await hist.press('Enter');
+  assert.equal(await frame.inputValue('#lab-filter'),'layer');
+  assert.equal(await frame.evaluate(()=>views.visibleIndices.length),30);
+  await hist.press('Escape');
+  await frame.selectOption('#lab-distribution','charge');
+  const box=await hist.boundingBox();
+  await page.mouse.move(box.x+3,box.y+15);await page.mouse.down();
+  await page.mouse.move(box.x+box.width*.42,box.y+15,{steps:4});await page.mouse.up();
+  assert.equal(await frame.inputValue('#lab-filter'),'charge');
+  await hist.dblclick();
+  assert.equal(await frame.inputValue('#lab-filter'),'');
+  assert(await frame.isVisible('#lab-nav'));
+  assert.equal(await frame.evaluate(()=>frameIndex),0);
 }
 async function checkIncompleteFrame(frame,shot) {
   const first='1\nlabel="设置"\nCu 1 2 3\n';
@@ -225,11 +287,14 @@ async function main(){
       assert.equal(await frame.inputValue('#animation-directory'),out);
       assert.equal(await frame.inputValue('#animation-edge'),'1920');
       assert(await frame.isChecked('#animation-legend'));
+      const summary=await frame.textContent('#animation-summary');
+      assert.equal(summary,'21 frames · 10 fps · 2.1 s');
       await shot('mcp-movie-settings');
       await frame.click('#animation-save');
       await frame.waitForFunction(()=>!animationBusy&&$('animation-result').textContent,null,{timeout:120000});
       const outcome=await frame.textContent('#animation-result');
       assert(outcome.includes(out),outcome);
+      verifyMovie(summary,outcome);
       console.log('MP4',path.basename(outcome));
       await frame.click('#animation-close');
       assert.equal(await frame.evaluate(()=>frameIndex),10);
@@ -242,6 +307,18 @@ async function main(){
     const direct=await call('analyze_structure',{path:fixture,selection:{indices:[1,2,8]},analysis:{kind:'geometry'}});
     const plot=(await send('analyze_structure',{analysis:{kind:'geometry'}})).structuredContent.result;
     assert.deepEqual(plot.values,direct.structuredContent.values);assert.equal(plot.frame,11);
+    // A cached trace must pick up a new palette without changing its samples.
+    const recolored=await frame.evaluate(async()=>{
+      const original=chemistryTheme.read(),chart=$('lab-curve');
+      const csv=()=>StructureSeries.csv(analysis.workbench.result);
+      const before=chart.toDataURL(),samples=csv();
+      try{
+        chemistryTheme.apply({...original,uiPalette:original.uiPalette==='jade'?'rose':'jade'});
+        await new Promise(requestAnimationFrame);
+        return {changed:chart.toDataURL()!==before,sameData:csv()===samples};
+      }finally{chemistryTheme.apply(original);}
+    });
+    assert.deepEqual(recolored,{changed:true,sameData:true});
     const pair={kind:'geometry',pairs:[[1,2]],first:1,last:41,step:10};
     const short=(await send('analyze_structure',{analysis:pair,show:false})).structuredContent.result;
     assert.deepEqual(short.frames,[1,11,21,31,41]);
@@ -288,6 +365,7 @@ async function main(){
     const paused=(await control({playback:{play:false}})).structuredContent.state;
     assert.equal(paused.playback.play,false);
     await control({frame:1,layout:'single',panel:'map',coordination:{enabled:false},mapping:{color:{field:'charge'}}});
+    await verifyWorkbench(page,frame);
     await frame.click('#lab-reset');
     await page.waitForTimeout(900);
     const final=(await call('get_structure_state',{session})).structuredContent;
@@ -325,6 +403,8 @@ async function main(){
       wrap:true,cell:false,orientation:'xy',fit:true});
     await frame.click('#trail-selection');
     await frame.waitForFunction(()=>analysis.workbench.trail?.frames.length===41&&!analysis.workbench.busy);
+    assert.equal(await frame.getAttribute('#lab-path-obj use','href'),'#i-copy');
+    assert.equal(await frame.getAttribute('#lab-path-csv use','href'),'#i-copy');
     await frame.click('#clear-selection');
     await frame.click('#lab-path-focus');
     const pathScene=(await control({frame:20})).structuredContent.state;
@@ -389,6 +469,39 @@ async function main(){
     assert.equal(await frame.evaluate(()=>analysis.workbench.surface),null);
     assert(await frame.isDisabled('#lab-surface-csv'));
 
+    // A real path query and a mounted session must agree on time, identities,
+    // persistence and onset. Seeking the event must keep the selection alive.
+    const sitePath=path.resolve('examples/path-sites.extxyz');
+    const eventSpec={kind:'coordinationEvents',neighbor:'Cu',cutoff:2.5,minFrames:2};
+    const eventCenters={indices:[37]};
+    const directEvents=await call('analyze_structure',{path:sitePath,selection:eventCenters,analysis:eventSpec});
+    assert(!directEvents.isError,directEvents.content?.[0].text);
+    assert.deepEqual(directEvents.structuredContent.events.map(e=>[e.frame,e.time]),[[17,160],[22,210],[35,340],[41,400]]);
+    const sites=await call('open_structure_path',{path:sitePath,scene:{orientation:'xz',selection:eventCenters}});
+    session=sites.structuredContent.session;
+    await page.evaluate(params=>document.querySelector('iframe').contentWindow.postMessage(
+      {jsonrpc:'2.0',method:'ui/notifications/tool-result',params},location.origin),sites);
+    await ack(sites);
+    const eventView=(await send('analyze_structure',{analysis:eventSpec})).structuredContent;
+    assert.deepEqual(eventView.result.events,directEvents.structuredContent.events);
+    assert.equal(await frame.inputValue('#lab-kind'),'coordinationEvents');
+    const rows=frame.locator('#lab-event-list .lab-event');
+    assert.equal(await rows.count(),4);
+    assert.match(await rows.first().innerText(),/160 fs/);
+    await rows.first().click();
+    await frame.waitForFunction(()=>frameIndex===16&&!loading);
+    await frame.locator('#lab-event-list [aria-current=true]').waitFor();
+    assert.equal(await rows.first().getAttribute('aria-current'),'true');
+    assert.deepEqual(await frame.evaluate(()=>selection.slice()),[36]);
+    await shot('mcp-events');
+    await frame.click('#lab-run');
+    await frame.waitForFunction(()=>!analysis.workbench.busy&&analysis.workbench.result?.events?.length===4);
+    await rows.nth(1).click();
+    await frame.waitForFunction(()=>frameIndex===21);
+    await frame.click('#clear-selection');
+    assert.equal(await rows.count(),0);
+    assert(await frame.isDisabled('#lab-run'));
+
     // Exercise the shared widget with mobile protons. The last frame has
     // no visible atom model, just the translucent water and unit cell.
     const edges={color:'#08ad72',width:.12,dashed:true};
@@ -429,10 +542,12 @@ async function main(){
         first:1,last:3,step:1,fps:2,freeze:false}});
       await frame.waitForFunction(()=>animationHost?.directory);
       await frame.selectOption('#animation-destination','server');
+      const protonSummary=await frame.textContent('#animation-summary');
       await frame.click('#animation-save');
       await frame.waitForFunction(()=>!animationBusy&&$('animation-result').textContent,null,{timeout:120000});
       const movie=await frame.textContent('#animation-result');
       assert(movie.includes(out),movie);
+      verifyMovie(protonSummary,movie);
       await frame.click('#animation-close');
       assert.equal(await frame.evaluate(()=>frameIndex),2);
       assert.equal(await frame.evaluate(()=>views.solvent.count),4);
@@ -558,10 +673,12 @@ async function main(){
           first:1,last:3,step:1,fps:3,freeze:false}});
         await frame.waitForFunction(()=>animationHost?.directory);
         await frame.selectOption('#animation-destination','server');
+        const mixedSummary=await frame.textContent('#animation-summary');
         await frame.click('#animation-save');
         await frame.waitForFunction(()=>!animationBusy&&$('animation-result').textContent,null,{timeout:120000});
         const movie=await frame.textContent('#animation-result');
         assert(movie.includes(out),movie);
+        verifyMovie(mixedSummary,movie);
         console.log('Mixed-cell MP4',path.basename(movie));
         await frame.click('#animation-close');
         assert.equal(await frame.evaluate(()=>frameIndex),2);

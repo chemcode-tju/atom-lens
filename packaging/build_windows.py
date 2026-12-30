@@ -83,9 +83,11 @@ def populate_application(root: Path, app: Path, python_archive: Path, arch: str)
     for filename in ("LICENSE", "install.py", ".agents/plugins/marketplace.json", "examples/water.xyz",
                      "examples/path-sites.extxyz", "examples/aqueous-interface.extxyz",
                      "native/connection.py", "native/desktop_host.py", "native/desktop_backend.py",
+                     "native/remote_analysis.py", "native/analysis_executor.py", "native/analysis_compute.py",
                      "native/ssh_profiles.py", "native/ssh_transport.py", "native/sftp_viewer.py",
-                     "native/desktop_worker.py", "native/desktop_profiles.py", "native/desktop_updates.py", "native/update_sync.py", "native/remote_bootstrap.py",
-                     "native/desktop.html", "native/diagnostics.py", "native/agent_setup.py", "native/about.html", "design/app-icon.png"):
+                     "native/desktop_worker.py", "native/desktop_profiles.py", "native/desktop_recents.py", "native/recents.js",
+                     "native/tabs.js", "native/locations.js", "native/tour.js", "native/tabs.css", "native/desktop_updates.py", "native/update_sync.py", "native/remote_bootstrap.py",
+                     "native/desktop.html", "native/diagnostics.py", "native/agent_setup.py", "native/analysis_scripts.html", "native/analysis_library.py", "native/about.html", "design/app-icon.png"):
         destination = viewer / filename
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(root / filename, destination)

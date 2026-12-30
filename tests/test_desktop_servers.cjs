@@ -17,6 +17,7 @@ class Element {
   showModal(){this.open=true;}
   close(){this.open=false;if(this.onclose)setImmediate(this.onclose);}
   focus(){}
+  scrollIntoView(){}
 }
 const elements=new Map();
 const element=id=>{
@@ -111,14 +112,15 @@ const context=vm.createContext({
     return {ok,json:async()=>structuredClone(result)};
   }
 });
-const shell=fs.readFileSync(path.join(__dirname,'../native/desktop.html'),'utf8');
+const shell=require('./desktop_source.cjs');
 const source=shell.match(/<script>([\s\S]*?)<\/script>/)[1];
 vm.runInContext(source,context);
 const run=code=>vm.runInContext(code,context);
 const settle=()=>new Promise(resolve=>setImmediate(resolve));
 const changeLocation=session=>{
-  const host=element('desktop-host');host.value=session;
-  return host.onchange({target:host});
+  element('desktop-host').getBoundingClientRect=()=>({right:800,bottom:34});
+  element('desktop-host').onclick({currentTarget:element('desktop-host'),preventDefault(){}});
+  return element('location-options').children.find(button=>button.value===session).onclick();
 };
 const locationButton=(session,id='browser-locations')=>element(id).children.find(button=>button.value===session);
 const clickTab=viewer=>element('tabs').children.find(tab=>tab.dataset.id===viewer.id).children[0].onclick();
@@ -163,38 +165,11 @@ async function checkMacTitlebar(){
   assert.equal(context.window.atomLensTitlebar,undefined,'A standard window needs no macOS inset');
   await checkMacTitlebar();
   assert.equal(run('activeViewer().session'),'local','The local viewer opens before the SSH restore responds');
-  const steps=element('guide-steps');
-  steps.children=Array.from(shell.matchAll(/<article([^>]*)>/g),match=>({
-    id:match[1].match(/id="([^"]+)"/)?.[1]
-  }));
-  assert.equal(steps.children.length,10);
-  context.window.atomLensGuide();
-  assert.equal(element('guide-codex-install').hidden,true);
-  for(let i=0;i<3;i++)element('guide-next').onclick();
-  assert.equal(steps.children[3].id,'guide-selection');
-  assert.equal(element('guide-path-example').hidden,false);
-  assert.equal(element('guide-path-example').textContent,'打开水层示例');
-  element('guide-next').onclick();
-  assert.equal(steps.children[4].id,'guide-analysis');
-  assert.equal(element('guide-codex-install').hidden,true);
-  element('guide-next').onclick();
-  assert.equal(steps.children[5].id,'guide-properties');
-  assert.equal(element('guide-codex-install').hidden,true);
-  element('guide-next').onclick();
-  assert.equal(steps.children[6].id,'guide-paths');
-  assert.equal(element('guide-path-example').hidden,false);
-  assert.equal(element('guide-codex-install').hidden,true);
-  element('guide-next').onclick();
-  assert.equal(steps.children[7].id,'guide-keys');
-  assert.equal(element('guide-path-example').hidden,true);
-  assert.equal(element('guide-codex-install').hidden,true);
-  element('guide-next').onclick();
-  assert.equal(steps.children[8].id,'guide-codex');
-  assert.equal(element('guide-codex-install').hidden,false);
-  assert.equal(element('guide-servers').hidden,true);
-  element('guide-next').onclick();
-  assert.equal(element('guide-codex-install').hidden,true);
-  assert.equal(element('guide-servers').hidden,false);
+  const cards=[...shell.matchAll(/<article id="guide-([a-z]+)"/g)].map(m=>m[1]);
+  assert.deepEqual(cards,[...new Set(cards)]);
+  for(const topic of ['welcome','workspace','servers','selection','properties','paths','events','scripts','curve','library','codex','keys'])
+    assert(cards.includes(topic),'Missing guide card '+topic);
+  assert(!shell.includes('id="quick-tour"')&&!cards.includes('player'));
   await context.window.atomLensOpenPaths(['/tmp/early-local.xyz']);
   const restored={host:'hpc3',remote:true,session:'hpc3',profile:initialProfiles[0]};
   connections.push(restored);finishStartup({restoreProfiles:[initialProfiles[0],initialProfiles[1]]});
@@ -215,16 +190,16 @@ async function checkMacTitlebar(){
   assert.equal(calls.filter(c=>c.body.method==='atomlens/list-directory').length,0,'Ignore late location responses');
   run('closeViewer(activeViewer())');
   element('ssh-config').value='/tmp/ssh-config';
-  await run('loadServers()');
-  assert.equal(element('server-list').value,'','Opening the list must not preselect a host');
+  await run('window.atomLensShowServers()');
+  assert.equal(run('serverSelection'),'','Opening the list must not preselect a host');
   assert.equal(calls.filter(c=>c.route==='connect'||c.route==='bootstrap').length,0);
-  element('server-list').value='saved:first';element('server-list').onchange();await settle();
+  element('server-list').children.find(row=>row.value==='saved:first').onclick();await settle();
   assert.equal(element('ssh-python').value,'/env/a/python3');
   await run("serverAction('connect')");
   assert.match(element('connection-status').textContent,/hpc3/);
   assert.equal(element('server-status').textContent,'','Do not retain a connecting status after success');
   const connectionCalls=calls.filter(c=>c.route==='connect').length;
-  element('server-list').value='saved:second';element('server-list').onchange();await settle();
+  element('server-list').children.find(row=>row.value==='saved:second').onclick();await settle();
   assert.equal(element('ssh-python').value,'/env/b/python3');
   assert.equal(calls.filter(c=>c.route==='connect').length,connectionCalls,'Selecting must not reconnect');
   assert.match(element('connection-status').textContent,/hpc3/,'Selection must not change the current connection label');
@@ -302,7 +277,7 @@ async function checkMacTitlebar(){
   assert.equal(locationButton('hpc2').attributes['aria-pressed'],'true');
   assert.equal(element('desktop-host').value,'local');
   assert.equal(calls.filter(c=>c.route==='activate').length,0);
-  run("selected.add('/hpc2/active.xyz');updateFileActions()");
+  run("selected.set('/hpc2/active.xyz','structure');updateFileActions()");
   assert.equal(element('browser-open').disabled,false);
   await locationButton('hpc3').onclick();
   assert.equal(run('selected.size'),0,'Selections never leak between servers');
@@ -324,9 +299,9 @@ async function checkMacTitlebar(){
   element('browser-close').onclick();
   clickTab(remoteView);
   assert.equal(run('activeViewer()'),remoteView,'Returning to a server preserves its iframe and frame/camera state');
-  await element('new-tab').onclick();
+  await element('new-tab').onclick({shiftKey:true});
   await settle();
-  assert.equal(element('directory').value,'/hpc2','+ starts on the active tab, even after a queued close event');
+  assert.equal(element('directory').value,'/hpc2','Shift + starts on the active tab, even after a queued close event');
   assert.equal(run('browserSession'),'hpc2');
   const resumeEditing=delayNext('rpc','hpc2');
   const slowDirectory=run("listDirectory('/hpc2/subfolder')");
@@ -408,7 +383,7 @@ async function checkMacTitlebar(){
   assert.equal(run('activeViewer().label'),'remote.xyz');
   assert.equal(element('desktop-host').value,'hpc3');
   assert.equal(element('browser-dialog').open,false);
-  element('server-list').value='codex:0';element('server-list').onchange();
+  element('server-list').children.find(row=>row.value==='codex:0').onclick();
   assert.equal(element('ssh-host').value,'me@lab');
   assert.equal(element('ssh-port').value,'2201');
   assert.equal(element('ssh-identity').value,'/tmp/my key');

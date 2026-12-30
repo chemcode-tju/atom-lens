@@ -65,9 +65,13 @@ async function verify(page,base,home) {
     await button.hover();
     const contrasts=await button.evaluate(element=>{
       const style=getComputedStyle(element);
+      // Computed colors may be rgb() or color(srgb ...) for mixed accents.
+      const pixel=document.createElement('canvas').getContext('2d',{willReadFrequently:true});
       const luminance=value=>{
-        const [r,g,b]=value.match(/[\d.]+/g).slice(0,3).map(s=>{
-          const n=Number(s)/255;
+        pixel.fillStyle=value;
+        pixel.fillRect(0,0,1,1);
+        const [r,g,b]=Array.from(pixel.getImageData(0,0,1,1).data).slice(0,3).map(channel=>{
+          const n=channel/255;
           return n<=.04045?n/12.92:Math.pow((n+.055)/1.055,2.4);
         });
         return .2126*r+.7152*g+.0722*b;
@@ -91,6 +95,11 @@ async function verify(page,base,home) {
   await menu.click();
   await page.frameLocator('iframe:visible').first().locator('#manage-plugins').click();
   await dialog.locator('#plugin-check:enabled').waitFor();
+  assert(await dialog.locator('#plugins-title').evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Tab');
+  assert(await dialog.locator('#plugin-close').evaluate(el=>
+    el.matches(':focus-visible')&&getComputedStyle(el).outlineStyle!=='none'),'Keyboard focus must remain visible');
+  await page.keyboard.press('Shift+Tab');
   const choices=await page.locator('#plugin-location option').allTextContents();
   assert(choices.some(label=>label.includes('fixture-direct')));
   assert(choices.some(label=>label.includes('fixture-codex')));

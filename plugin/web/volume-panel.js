@@ -9,6 +9,9 @@
     constructor(app){
       this.app=app;this.canvas=$('volume-map');
       new ResizeObserver(()=>this.paint()).observe(this.canvas);
+      document.addEventListener('atomlens-theme-change',()=>{
+        if(this.transform?.profile)this.paint();
+      });
       $('volume-channel').onchange=()=>{this.channel();this.position();this.refresh();};
       $('volume-axis').onchange=()=>{this.position();this.refresh();};
       $('volume-view').onchange=()=>this.draw();
@@ -30,7 +33,7 @@
     clear(){
       this.frame=this.transform=null;
       clearTimeout(this.copyTimer);
-      $('volume-copy').textContent='复制数据';
+      $('volume-copy').querySelector('span').textContent='复制数据';
       this.canvas.width=this.canvas.height=0;
     }
     block(){
@@ -193,9 +196,9 @@
       }
       const message=await StructureAnalysis.copy(lines.join('\n'));
       if(!this.frame||this.block()!==block)return;
-      $('volume-copy').textContent=message;
+      $('volume-copy').querySelector('span').textContent=message;
       clearTimeout(this.copyTimer);
-      this.copyTimer=setTimeout(()=>{$('volume-copy').textContent='复制数据';},1600);
+      this.copyTimer=setTimeout(()=>{$('volume-copy').querySelector('span').textContent='复制数据';},1600);
     }
     probe(e){
       if(!this.transform||!this.frame)return;

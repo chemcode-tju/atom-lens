@@ -6,7 +6,7 @@ const fs=require('node:fs');
 const path=require('node:path');
 const vm=require('node:vm');
 
-const source=fs.readFileSync(path.join(__dirname,'../native/desktop.html'),'utf8');
+const source=require('./desktop_source.cjs');
 const viewers=new Map(['a','b','c'].map(id=>[id,{id,label:'run.xyz',session:id}]));
 const children=Array.from(viewers.keys(),(id,i)=>({
   dataset:{id},scrollIntoView(){},

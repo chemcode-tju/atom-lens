@@ -13,6 +13,26 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     return [[NSUserDefaults.standardUserDefaults stringForKey:AtomLensLanguageKey] isEqualToString:@"en"] ? en : zh;
 }
 
+static NSString *AtomLensTabShortcut(NSEvent *event) {
+    if (event.type != NSEventTypeKeyDown) return nil;
+    NSEventModifierFlags flags = event.modifierFlags & (NSEventModifierFlagCommand |
+        NSEventModifierFlagControl | NSEventModifierFlagShift | NSEventModifierFlagOption | NSEventModifierFlagFunction);
+    NSString *key = event.charactersIgnoringModifiers.lowercaseString;
+    if (flags == NSEventModifierFlagCommand) {
+        if ([key isEqual:@"t"]) return @"new";
+        if ([key isEqual:@"w"]) return @"close";
+        if (key.length == 1 && [@"123456789" containsString:key]) return key;
+    } else if (flags == (NSEventModifierFlagCommand | NSEventModifierFlagShift)) {
+        if ([key isEqual:@"t"]) return @"reopen";
+        if ([key isEqual:@"a"]) return @"search";
+        if ([key isEqual:@"l"]) return @"fold";
+    } else if ([key isEqual:@"\t"] || [key isEqual:@"\x19"]) { // AppKit backtab
+        if (flags == NSEventModifierFlagControl) return @"next";
+        if (flags == (NSEventModifierFlagControl | NSEventModifierFlagShift)) return @"previous";
+    }
+    return nil;
+}
+
 // Cache the empty space between tabs and tools. Waiting for a JavaScript
 // mouseDown callback loses the original event on quick drags.
 @interface AtomLensWebView : WKWebView
@@ -75,8 +95,9 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 }
 @end
 
-@interface AtomLensDesktop : NSObject <NSApplicationDelegate, NSWindowDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
+@interface AtomLensDesktop : NSObject <NSApplicationDelegate, NSWindowDelegate, NSMenuItemValidation, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate>
 @property NSWindow *window;
+@property id tabShortcutMonitor;
 @property AtomLensWebView *web;
 @property NSPopover *playbackPopover;
 @property NSTask *backend;
@@ -145,6 +166,62 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
 - (void)showAboutAtomLens:(id)sender {
     [self runWorkspaceCommand:@"window.atomLensAbout?.()"];
 }
+- (BOOL)canUseTabActions {
+    return self.ready && self.presented && self.web && NSApp.keyWindow == self.window && !self.updateInProgress &&
+        !self.window.attachedSheet && !NSApp.modalWindow && !self.playbackPopover.shown;
+}
+- (void)dispatchTabAction:(NSString *)action {
+    if (![self canUseTabActions]) return;
+    AtomLensWebView *source = self.web;
+    // Only an explicit false for Close Tab means there are no tabs left.
+    // A missing bridge, failed script or callback from an old window must not close it.
+    [source callAsyncJavaScript:
+        @"const selector = CSS.supports('selector(:modal)') ? 'dialog:modal' : 'dialog[open]';"
+         "if (document.querySelector(selector) || Array.from(document.querySelectorAll('iframe')).some("
+         "f => f.getClientRects().length && f.contentDocument?.querySelector(selector))) return false;"
+         "const handled = await window.atomLensTabAction?.(action);"
+         "return action === 'close' && handled === false;"
+        arguments:@{@"action":action} inFrame:nil inContentWorld:WKContentWorld.pageWorld
+        completionHandler:^(id shouldClose, NSError *error) {
+            if (!error && [shouldClose isEqual:@YES] && self.web == source && [self canUseTabActions])
+                [self.window performClose:nil];
+        }];
+}
+- (void)installTabShortcuts {
+    // AppKit may offer key equivalents to the menu before the WKWebView or window.
+    // Consume them once, only in our own workspace. Never observe other apps.
+    __weak AtomLensDesktop *owner = self;
+    self.tabShortcutMonitor = [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskKeyDown handler:^NSEvent *(NSEvent *event) {
+        NSWindow *workspace = owner.window;
+        if (!workspace || NSApp.keyWindow != workspace || (event.window && event.window != workspace)) return event;
+        NSString *action = AtomLensTabShortcut(event);
+        if (!action) return event;
+        if (!event.isARepeat) [owner dispatchTabAction:action];
+        return nil;
+    }];
+}
+- (BOOL)validateMenuItem:(NSMenuItem *)item {
+    if (item.action != @selector(performTabMenu:)) return YES;
+    if ([item.representedObject isEqual:@"close"] && NSApp.keyWindow && NSApp.keyWindow != self.window)
+        return !NSApp.modalWindow && !NSApp.keyWindow.sheetParent;
+    return [self canUseTabActions];
+}
+- (void)performTabMenu:(NSMenuItem *)item {
+    NSEvent *event = NSApp.currentEvent;
+    if (event.type == NSEventTypeKeyDown && event.isARepeat) return;
+    if ([item.representedObject isEqual:@"close"] && NSApp.keyWindow != self.window) {
+        [NSApp.keyWindow performClose:item];
+        return;
+    }
+    [self dispatchTabAction:item.representedObject];
+}
+- (void)addTabAction:(NSString *)action to:(NSMenu *)menu title:(NSString *)title
+                 key:(NSString *)key modifiers:(NSEventModifierFlags)modifiers {
+    NSMenuItem *item = [menu addItemWithTitle:title action:@selector(performTabMenu:) keyEquivalent:key];
+    item.keyEquivalentModifierMask = modifiers;
+    item.representedObject = action;
+    item.target = self;
+}
 - (void)createMenus {
     NSMenu *bar = [NSMenu new];
     NSMenuItem *application = [NSMenuItem new]; [bar addItem:application];
@@ -155,9 +232,13 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     [appMenu addItem:[NSMenuItem separatorItem]];
     [appMenu addItemWithTitle:AtomLensText(@"退出 Atom Lens", @"Quit Atom Lens") action:@selector(terminate:) keyEquivalent:@"q"];
     NSMenuItem *file = [NSMenuItem new]; [bar addItem:file]; file.submenu = [[NSMenu alloc] initWithTitle:AtomLensText(@"文件", @"File")];
+    [self addTabAction:@"new" to:file.submenu title:AtomLensText(@"新建标签页", @"New Tab") key:@"t" modifiers:NSEventModifierFlagCommand];
     [file.submenu addItemWithTitle:AtomLensText(@"打开…", @"Open…") action:@selector(openDocument:) keyEquivalent:@"o"];
     [file.submenu addItemWithTitle:AtomLensText(@"服务器…", @"Servers…") action:@selector(showServers:) keyEquivalent:@"k"];
-    [file.submenu addItemWithTitle:AtomLensText(@"关闭窗口", @"Close Window") action:@selector(performClose:) keyEquivalent:@"w"];
+    [file.submenu addItem:[NSMenuItem separatorItem]];
+    [self addTabAction:@"close" to:file.submenu title:AtomLensText(@"关闭标签页", @"Close Tab") key:@"w" modifiers:NSEventModifierFlagCommand];
+    [file.submenu addItemWithTitle:AtomLensText(@"关闭窗口", @"Close Window") action:@selector(performClose:) keyEquivalent:@""];
+    [file.submenu addItem:[NSMenuItem separatorItem]];
     NSMenuItem *capture = [file.submenu addItemWithTitle:AtomLensText(@"截取窗口…", @"Save Window Screenshot…")
         action:@selector(captureWindow:) keyEquivalent:@"s"];
     capture.keyEquivalentModifierMask = NSEventModifierFlagCommand | NSEventModifierFlagShift;
@@ -165,6 +246,17 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     for (NSArray *item in @[@[@"撤销",@"Undo",@"undo:",@"z"],@[@"剪切",@"Cut",@"cut:",@"x"],@[@"拷贝",@"Copy",@"copy:",@"c"],@[@"粘贴",@"Paste",@"paste:",@"v"],@[@"全选",@"Select All",@"selectAll:",@"a"]]) {
         [edit.submenu addItemWithTitle:AtomLensText(item[0], item[1]) action:NSSelectorFromString(item[2]) keyEquivalent:item[3]];
     }
+    NSMenuItem *tabs = [bar addItemWithTitle:AtomLensText(@"标签页", @"Tabs") action:nil keyEquivalent:@""];
+    tabs.submenu = [[NSMenu alloc] initWithTitle:tabs.title];
+    NSEventModifierFlags commandShift = NSEventModifierFlagCommand | NSEventModifierFlagShift;
+    [self addTabAction:@"reopen" to:tabs.submenu title:AtomLensText(@"重新打开关闭的标签页", @"Reopen Closed Tab") key:@"t" modifiers:commandShift];
+    [self addTabAction:@"search" to:tabs.submenu title:AtomLensText(@"搜索标签页…", @"Search Tabs…") key:@"a" modifiers:commandShift];
+    [tabs.submenu addItem:[NSMenuItem separatorItem]];
+    [self addTabAction:@"next" to:tabs.submenu title:AtomLensText(@"下一个标签页", @"Next Tab") key:@"\t" modifiers:NSEventModifierFlagControl];
+    [self addTabAction:@"previous" to:tabs.submenu title:AtomLensText(@"上一个标签页", @"Previous Tab") key:@"\t" modifiers:NSEventModifierFlagControl | NSEventModifierFlagShift];
+    [tabs.submenu addItem:[NSMenuItem separatorItem]];
+    [self addTabAction:@"vertical" to:tabs.submenu title:AtomLensText(@"切换垂直标签页", @"Toggle Vertical Tabs") key:@"" modifiers:0];
+    [self addTabAction:@"fold" to:tabs.submenu title:AtomLensText(@"展开或收起侧栏", @"Expand or Collapse Sidebar") key:@"l" modifiers:commandShift];
     NSMenuItem *help = [bar addItemWithTitle:AtomLensText(@"帮助", @"Help") action:nil keyEquivalent:@""];
     help.submenu = [[NSMenu alloc] initWithTitle:help.title];
     [help.submenu addItemWithTitle:AtomLensText(@"使用教程", @"Getting Started") action:@selector(showGuide:) keyEquivalent:@""];
@@ -177,6 +269,8 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskResizable | NSWindowStyleMaskMiniaturizable | NSWindowStyleMaskFullSizeContentView
         backing:NSBackingStoreBuffered defer:NO];
     self.window.title = @"Atom Lens"; self.window.minSize = NSMakeSize(620, 440);
+    self.window.tabbingMode = NSWindowTabbingModeDisallowed;
+    [self installTabShortcuts];
     self.window.sharingType = NSWindowSharingReadOnly;
     self.window.titlebarAppearsTransparent = YES;
     self.window.titleVisibility = NSWindowTitleHidden;
@@ -202,6 +296,9 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     self.web.translatesAutoresizingMaskIntoConstraints = NO;
     self.web.navigationDelegate = self; self.web.UIDelegate = self;
     [self.window.contentView addSubview:self.web];
+    // Give the empty web view focus before AppKit can pick the first
+    // toolbar button. Space should control the trajectory on first open.
+    [self.window makeFirstResponder:self.web];
     NSView *layout = self.window.contentView;
     [NSLayoutConstraint activateConstraints:@[
         [self.web.topAnchor constraintEqualToAnchor:layout.topAnchor],
@@ -506,6 +603,7 @@ NSString *AtomLensText(NSString *zh, NSString *en) {
     return NSTerminateNow;
 }
 - (void)applicationWillTerminate:(NSNotification *)notification {
+    if (self.tabShortcutMonitor) [NSEvent removeMonitor:self.tabShortcutMonitor];
     [self releaseStructureSaves];
     [self.input.fileHandleForWriting closeFile];
     // Closing stdin lets the host release local and SSH child processes.

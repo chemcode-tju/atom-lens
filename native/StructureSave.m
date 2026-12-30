@@ -50,7 +50,7 @@ static BOOL ValidNumber(NSNumber *number) {
         return NO;
     NSString *pattern = @"(?i)^(?:POSCAR|CONTCAR|XDATCAR|CHG|CHGCAR|CHGDIFF|AECCAR[012]|PARCHG|LOCPOT|ELFCAR|dump|data)(?:[_ -][A-Za-z0-9_+-]+)*$"
                          "|\\.(?:(?:ext)?xyz|dump|lammpstrj)(?:\\.gz)?$"
-                         "|\\.(?:vasp|traj|gro|data|lmp|lammps|trr|xtc|pdb|cif|mmcif|chg|chgcar|chgdiff|parchg|locpot|elfcar|txt)$";
+                         "|\\.(?:vasp|traj|gro|data|lmp|lammps|trr|xtc|pdb|cif|mmcif|chg|chgcar|chgdiff|parchg|locpot|elfcar|txt|lens\\.json)$";
     return [name rangeOfString:pattern options:NSRegularExpressionSearch].location != NSNotFound;
 }
 

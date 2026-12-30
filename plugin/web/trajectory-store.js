@@ -17,7 +17,7 @@
       const frame=new StructureParser.StructureDocument(this.vaspPreview?'POSCAR':'preview.extxyz',text).frame(0);
       return typeof StructureTopology==='undefined'?frame:StructureTopology.decorate(frame,this.source);
     }
-    put(index,text,decode=true,keep=null) {
+    record(index,text,decode=true) {
       const frame=decode?this.decode(text):null;
       if(frame&&this.source.modelNumbers)frame.modelNumber=this.source.modelNumbers[index];
       const atomCount=frame?frame.atoms.length:this.vaspPreview?text.split(/\r?\n/,7)[6].trim().split(/\s+/).reduce((sum,n)=>sum+Number(n),0):Number(text.slice(0,text.indexOf('\n')).trim());
@@ -27,7 +27,10 @@
       for(const {data} of frame?.fields?.values()||[]){
         columns+=256+(data.byteLength??data.length*32);
       }
-      const bytes=text.length*2+atomCount*512+columns+1024,record={frame,text,bytes};
+      return {frame,text,bytes:text.length*2+atomCount*512+columns+1024};
+    }
+    put(index,text,decode=true,keep=null) {
+      const record=this.record(index,text,decode),{bytes}=record;
       if(keep){
         // Atom counts can change within a batch. Only foreground reads may
         // exceed the budget; never evict the playhead to admit a neighbor.
@@ -44,9 +47,16 @@
       }
       return record;
     }
+    finishRead(index,text){
+      if(this.disposed)throw Error('结构文件已关闭');
+      // A caller that joined a prefetch may still need its result after a
+      // seek. Return it, but don't give it the new playhead's cache budget.
+      return this.requested===index?this.put(index,text):this.record(index,text);
+    }
     async get(index) {
       if(this.disposed)throw Error('结构文件已关闭');
       if(!Number.isInteger(index)||index<0||index>=this.count)throw Error('帧尚未索引或超出范围');
+      this.requested=index;
       const job=this.prefetchJob;
       if(job&&!job.window.has(index))job.stale=true;
       const record=this.cache.get(index);
@@ -57,13 +67,13 @@
       if(job?.targets.includes(index)){
         await job.task;
         if(this.disposed)throw Error('结构文件已关闭');
-        if(this.cache.has(index))return this.get(index);
+        if(this.requested===index&&this.cache.has(index))return this.get(index);
         // The requested frame may have been too large for speculative caching.
         const text=job.texts?.[index-job.start];
-        if(text!==undefined)return this.put(index,text);
+        if(text!==undefined)return this.finishRead(index,text);
       }
       if(!this.pending.has(index)) {
-        const task=this.source.read(index).then(text=>{if(this.disposed)throw Error('结构文件已关闭');return this.put(index,text);}).finally(()=>this.pending.delete(index));
+        const task=this.source.read(index).then(text=>this.finishRead(index,text)).finally(()=>this.pending.delete(index));
         this.pending.set(index,task);
       }
       return this.pending.get(index);
@@ -102,7 +112,7 @@
     }
     setPlayback(index,playing){this.playhead=index;this.playing=playing;}
     prefetch(index,step=1) {
-      if(this.source.decode||this.disposed||!this.active||this.prefetchJob||this.pending.size||this.maxFrames<2)return;
+      if(this.source.onDemand||this.source.decode||this.disposed||!this.active||this.prefetchJob||this.pending.size||this.maxFrames<2)return;
       const largest=Math.max(1024,...[...this.cache.values()].map(record=>record.bytes));
       // Retain room for the displayed frame. A large structure never turns
       // read-ahead into an unbounded trajectory download.

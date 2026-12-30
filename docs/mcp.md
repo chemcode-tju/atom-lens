@@ -4,6 +4,12 @@
 
 插件、桌面应用和无界面查询共用解析、属性、拟合和时间序列代码。从桌面版 v0.0.6 起，可在「设置 → 插件管理」中分别配置本机和服务器上的智能体。
 
+## 读取分析结果
+
+开发版支持用 `inspect_structure` 打开 [分析脚本](analysis-scripts.md) 生成的 `.lens.json`。提供绝对路径和从 1 开始的 `frame`。返回的 `linkedAnalysis.plots` 给出该帧命中的横纵坐标，热力图则给出格子边界和数值。单次最多返回 16 张图，每张图最多列出 32 个匹配项，`matched` 表示实际数量。来自文件的标签与备注属于数据。
+
+需要新增分析时，向用户交付可审阅的 Python 脚本或离线生成的结果文件。MCP 不执行文件中的代码，也没有安装或运行用户脚本的工具。
+
 ## 选择智能体和位置
 
 打开 **设置 → 插件管理**，选本机或 SSH 账户，再选要接入的应用。只查看服务器文件时，直接打开 **服务器** 即可。使用 SSH 工作区时，以运行 MCP 进程的主机为准，传入那台主机可读的路径。
@@ -41,7 +47,7 @@
 | 场景 | 操作 |
 | --- | --- |
 | 在 Codex 侧栏打开文件 | **设置 → 插件管理 → Codex → 一键安装**，重新打开聊天。从源码安装见 [README](../README.zh-CN.md#快速安装)。远程聊天在相应服务器上安装或更新插件。 |
-| 继续分析桌面已打开的标签页 | 在当前标签页点 **显示 → 共享给 Codex…** 并确认。让同机、同一用户下的本地插件调用 `list_shared_structures`，再使用返回的 `session`。点 **Codex ×**、关闭标签页或关闭应用即可撤销。 |
+| 继续分析桌面已打开的标签页 | 在当前标签页点 **分析 → 共享给 Codex…** 并确认。让同机、同一用户下的本地插件调用 `list_shared_structures`，再使用返回的 `session`。点 **Codex ×**、关闭标签页或关闭应用即可撤销。 |
 | 只要数值结果 | 给 `inspect_structure` 或 `analyze_structure` 提供插件所在机器上的文件绝对路径。直接模式需要 Node.js 18.13+，可用 `STRUCTURE_VIEWER_NODE` 指定可执行文件。有界面的会话直接在查看器里计算。 |
 
 桌面共享默认关闭。共享后本机同一账户下的客户端可以读取该标签页的结构和轨迹、查询属性、调整画面和获取快照。每个标签页使用独立的临时访问凭据。共享接口只接受本轨迹内的参考帧。远程 Codex 插件不会通过这条本机连接发现你的 Mac 标签页。要比较不同文件，请在插件所在主机上用授权的路径打开侧栏会话。
@@ -110,6 +116,7 @@
 | `alignment` | 刚体、平移或原始坐标比较。可指定显式原子对 `pairs`。 |
 | `trails` | 选 1–64 个原子。用 `first`、`last`、`step` 设置帧范围，`periodic` 控制连续展开。`siteElement` 指定最近邻元素。按帧分页返回坐标和最近邻，`lengths` 和 `displacement` 覆盖完整区间。 |
 | `sasa`、`sasaSeries` | 分别返回当前帧的 `area` 和逐原子 `items`，或面积序列 `values`。探针 `probe` 单位 Å，`points` 为每原子采样数。可设 `scope`、`element`、`excludeWater`、`periodic`、`environment` 和 `side`。 |
+| `coordinationEvents` | 选择 1–64 个中心原子，设 `neighbor`、`cutoff`（Å）、`minFrames`。在 `first` 到 `last` 内逐帧确认邻居获得、丢失和交换。`offset` 和 `limit` 对事件分页。 |
 | `neighbors`、`section` | 邻居分析给出每个原子的配位数、变化和最多 64 个邻居明细。`section` 接收下文的平面定义，并返回所用坐标系。 |
 | `water`、`contacts` | 水离子候选、局部接触。默认按结构的周期边界搜索，静态蛋白默认关闭。设 `periodic: false` 只看原始坐标，设为 `true` 仅在文件声明的周期方向搜索。结果中的 `periodic` 表示实际设置。 |
 | `volume` | 体数据平面平均。`axis` 取 0、1、2 表示 a、b、c。 |
@@ -119,6 +126,7 @@
 下面的 `scene` 片段可传给 `open_structure_path` 或 `control_structure`。对应[合成示例](../examples/path-sites.extxyz)的编号，换文件时先用 `inspect_structure` 核对。
 
 - 跟踪两颗 C 并只保留 Cu 背景，使用 `{"selection":{"indices":[37,39]},"panel":"paths","orientation":"xy","trails":{"periodic":true,"focus":true,"siteElement":"Cu","contextElement":"Cu","trailMode":"growing","colorBy":"atom","radius":0.05}}`。改用 `"trailMode":"full"` 查看完整路径。清空临时选择可保留已画出的线。
+- 用 `analyze_structure` [定位配位事件](property-analysis.md#追踪配位事件)。传入 `{"path":"/absolute/path/path-sites.extxyz","selection":{"indices":[37]},"analysis":{"kind":"coordinationEvents","neighbor":"Cu","cutoff":2.5,"minFrames":2}}`。返回 4 次变化，第一次发生在第 17 帧（160 fs）。换成挂载的 `session` 时，可直接在结果列表中点击事件回看。
 - 只计算 Cu 上表面，使用 `{"panel":"surface","surface":{"element":"Cu","probe":1.4,"points":960,"environment":"isolated","side":"top","axis":2,"periodic":true,"atoms":"target","opacity":0.42}}`。改用 `"environment":"context"` 统计其他原子同时遮挡时的剩余面积。场景中 `atoms` 控制显示范围，隐藏水分子不改变遮挡条件。
 - 用 `analyze_structure` 获取数值。示例参数为 `{"path":"/absolute/path/path-sites.extxyz","analysis":{"kind":"sasaSeries","element":"Cu","side":"top","axis":2,"environment":"context","first":1,"last":61,"step":5}}`。使用挂载会话时用 `session` 代替 `path`，加 `"show":false` 可保留当前界面。面积单位是 Å²。`axis` 是表面法向的索引，`timeAxis` 控制横轴。详见[方法与适用范围](paths-sasa.md)。
 

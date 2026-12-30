@@ -3,10 +3,9 @@
 (function(root){
   'use strict';
   const el=id=>document.getElementById('lab-'+id),quick=document.getElementById('trail-selection');
-  const {ui,fmt,hex}=StructureLabCharts;
+  const {ui,fmt,hex,note}=StructureLabCharts;
   const val=id=>el(id).value,number=id=>el(id).valueAsNumber;
   const set=(id,value)=>{el(id).value=value;};
-  const note=(id,value)=>{if(el(id).textContent!==value)el(id).textContent=value;};
   const gradient='linear-gradient(to right,'+StructurePaths.ramp.map(hex).join(',')+')';
   const elementKey='element/';
   function menu(id,choices,value){
@@ -29,10 +28,10 @@
   }
   async function copy(id,text){
     const button=el(id),previous=button.textContent;
-    button.textContent=ui(await StructureAnalysis.copy(text));
+    note(id,ui(await StructureAnalysis.copy(text)));
     clearTimeout(button.restore);
     button.original??=previous;
-    button.restore=setTimeout(()=>{button.textContent=button.original;button.original=null;},1400);
+    button.restore=setTimeout(()=>{note(id,button.original);button.original=null;},1400);
   }
   class MotionSurface{
     constructor(lab){
@@ -45,10 +44,11 @@
         lab.trail={...lab.trail,focus:!lab.trail.focus};
         lab.changed();this.fit();
       };
-      el('trails').onclick=()=>{
+      el('trails').onclick=async()=>{
         if(lab.busy==='trails'){lab.cancel();return;}
         if(!this.app.selection.length&&!lab.trail){this.app.views.setMode('select');return;}
-        this.drawPath();
+        await this.drawPath();
+        if(lab.trail)lab.revealResult('paths');
       };
       for(const id of ['path-mode','path-color','path-radius','path-context'])el(id).onchange=()=>{
         if(!el('path-radius').validity.valid||!val('path-radius'))set('path-radius',lab.trail?.radius??.065);
@@ -73,9 +73,12 @@
         if(lab.trail===trail)note('trail-info',ui(result.saved?'路径已保存':'已取消保存'));
       });
       el('surface-csv').onclick=()=>copy('surface-csv',StructureSASA.csv(this.app.frame,lab.data.surface.result,this.app.index));
-      el('surface-toggle').onclick=()=>{
+      el('surface-toggle').onclick=async()=>{
         if(lab.surface){lab.surface=null;lab.changed();this.app.views.fit();}
-        else this.activateSurface(true);
+        else{
+          await this.activateSurface(true);
+          if(lab.surface)lab.revealResult('surface');
+        }
       };
       for(const id of ['surface-scope','occlusion','surface-side','surface-pbc','probe-radius','samples']){
         el(id).onchange=()=>{
@@ -270,7 +273,8 @@
       for(const id of ['path-csv','path-obj','clear-paths'])el(id).disabled=!trail;
       el('path-obj').disabled=!lab.data?.trail?.some(track=>track.path.length>=2);
       el('trails').disabled=!tracking&&(!!busy||store.count<2||n>64||loading);
-      note('trails',ui(tracking?'取消':!trail&&!n?'选择原子':trail?'更新路径':'绘制路径'));
+      note('trails',ui(tracking?'取消':!trail&&!n?'选择原子':trail?'更新路径':'绘制路径'),
+        tracking?'#i-close':!trail&&!n?'#i-cursor':'#i-path');
       note('trail-info',tracking?lab.progress:loading?ui('正在索引轨迹…'):trail?
         trail.frames.length+' '+ui('个采样点'):n?ui('已选原子')+' · '+n:'');
       el('path-focus').disabled=!trail;
@@ -375,7 +379,7 @@
     drawSurface(){
       this.surfaceControls();
       const lab=this.lab,result=lab.data?.surface?.result,rows=el('surface-rows');
-      note('surface-toggle',ui(lab.surface?'关闭表面':'计算表面'));
+      note('surface-toggle',ui(lab.surface?'关闭表面':'计算表面'),lab.surface?'#i-close':'#i-surface');
       el('surface-toggle').setAttribute('aria-pressed',String(!!lab.surface));
       el('surface-pick').disabled=!result?.exposed;
       el('surface-csv').disabled=!result;

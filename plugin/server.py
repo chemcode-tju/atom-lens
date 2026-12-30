@@ -5,8 +5,10 @@ resource_uri = "ui://structure-viewer/editor.html"
 
 from pathlib import Path
 from typing import Any
+import base64
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -51,6 +53,9 @@ def localization_js() -> str:
 def widget_html() -> str:
     """Inline all assets: no CDN, HTTP server or filesystem access in the UI."""
     html = (plugin_root / "web/index.html").read_text(encoding="utf-8")
+    # Expand only the template. Rescanning the growing document for every
+    # script copies the renderer and the locale catalog dozens of times.
+    assets: dict[str, str] = {}
     for placeholder, filename in [
         ("/*__THEME_JS__*/", "theme.js"),
         ("/*__THEME_CSS__*/", "theme.css"),
@@ -68,10 +73,13 @@ def widget_html() -> str:
         ("/*__PAIRED__*/", "paired.js"),
         ("/*__PROTEIN__*/", "protein.js"),
         ("/*__GZIP_FILE__*/", "gzip-file.js"),
+        ("/*__LINKED_DATA__*/", "linked-data.js"),
         ("/*__IMPORT__*/", "import.js"),
         ("/*__HOST_FILES__*/", "host-files.js"),
         ("/*__METRIC_PANEL__*/", "metric-panel.js"),
         ("/*__VOLUME_PANEL__*/", "volume-panel.js"),
+        ("/*__ENERGY_VIEW__*/", "energy-view.js"),
+        ("/*__LINKED_PLOTS__*/", "linked-plots.js"),
         ("/*__ANALYSIS__*/", "analysis.js"),
         ("/*__STYLE__*/", "style.css"),
         ("/*__I18N__*/", "i18n.js"),
@@ -98,6 +106,7 @@ def widget_html() -> str:
         ("/*__SASA__*/", "sasa.js"),
         ("/*__SURFACE_MESH__*/", "surface-mesh.js"),
         ("/*__PATHS__*/", "paths.js"),
+        ("/*__COORDINATION_EVENTS__*/", "coordination-events.js"),
         ("/*__SERIES__*/", "series.js"),
         ("/*__FIELD_RENDER__*/", "field-render.js"),
         ("/*__LAB_CHARTS__*/", "lab-charts.js"),
@@ -116,18 +125,19 @@ def widget_html() -> str:
         ("/*__ANIMATION__*/", "animation.js"),
         ("/*__STRUCTURE_EXPORT__*/", "structure-export.js"),
     ]:
-        asset = (plugin_root / "web" / filename).read_text(encoding="utf-8")
+        asset = localization_js() if filename == "i18n.js" else (plugin_root / "web" / filename).read_text(encoding="utf-8")
         if filename == "ui-icons.svg":
             asset = asset.replace("<svg ", '<svg aria-hidden="true" style="display:none" ', 1)
-        if filename == "i18n.js":
-            asset = localization_js()
+        if filename == "choices.css":
+            strip = (plugin_root / "web/lighting-previews.png").read_bytes()
+            asset = asset.replace("lighting-previews.png", "data:image/png;base64," + base64.b64encode(strip).decode("ascii"))
         if filename == "app.js":
             asset = asset.replace("__ATOM_LENS_VERSION__", plugin_version)
         if filename == "vendor/3Dmol-min.js":
             from renderer_adapter import resize_safe_renderer, lighting_renderer, transparent_renderer, periodic_renderer
             asset = periodic_renderer(transparent_renderer(lighting_renderer(resize_safe_renderer(asset))))
-        html = html.replace(placeholder, asset.replace("</script", "<\\/script"))
-    return html
+        assets[placeholder] = asset.replace("</script", "<\\/script")
+    return re.sub(r"/\*__[A-Z0-9_]+__\*/|<!--__[A-Z0-9_]+__-->", lambda match: assets[match[0]], html)
 
 
 def tool_descriptor() -> dict[str, Any]:

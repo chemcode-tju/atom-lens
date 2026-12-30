@@ -71,6 +71,13 @@ function draw() {
     row.setAttribute("aria-disabled", String(option.disabled || (group instanceof HTMLOptGroupElement && group.disabled)));
     row.dataset.index = option.index;
     row.textContent = option.label;
+    if (select.id === "theme-palette") {
+      const sample = document.createElement("span");
+      sample.className = "color-sample";
+      sample.dataset.sample = option.value;
+      sample.setAttribute("aria-hidden", "true");
+      row.prepend(sample);
+    }
     if (select.id === "lighting") row.dataset.lighting = option.value;
     if (option.dataset.shortcut) {
       row.classList.add("with-shortcut");
@@ -94,6 +101,7 @@ function open(select) {
   const observer = new MutationObserver(() => { if (current?.select === select) draw(); });
   const resize = new ResizeObserver(place);
   current = {select, observer, resize, search:"", searchTime:0};
+  menu.classList.toggle("palette-menu", select.id === "theme-palette");
   menu.classList.toggle("view-controls-menu", Boolean(select.closest(".view-controls")));
   const label = select.getAttribute("aria-label") || select.title ||
     Array.from(select.labels || [], el => el.innerText.split("\n")[0]).join(" ");

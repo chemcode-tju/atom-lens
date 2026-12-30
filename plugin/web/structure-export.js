@@ -114,9 +114,9 @@
       if(!/^[a-z_][\w.-]*$/i.test(key)||/^(?:lattice|properties|pbc|cell_origin)$/i.test(key))continue;
       const text=String(value).trim();
       const numeric=numericAttribute(text);
-      // The CP2K CELL readers match an unquoted step in the XYZ header.
-      if(key==='i'&&numeric!==null&&/^-?\d+$/.test(numeric)){
-        header.push('i='+numeric);
+      // Preserve both spellings accepted by the XYZ + CELL readers.
+      if((key==='i'||key==='I')&&numeric!==null&&/^-?\d+$/.test(numeric)){
+        header.push(key+'='+numeric);
       }else if(numeric!==null&&(count===frame.atoms.length||
           (!numeric.includes(' ')&&/^(?:step|timestep|time(?:_fs|_ps|_ns)?)$/i.test(key)))){
         header.push(key+'="'+numeric+'"');
@@ -230,6 +230,7 @@
 
   if(node){module.exports={capture,serialize,blocks,hasVolume,filename,suggestedStem};return;}
 
+  root.StructureExportFrame=(frame,number)=>serialize(capture(frame,{number}));
   const get=id=>document.getElementById('structure-'+id);
   const dialog=get('dialog'),form=get('form'),format=get('format'),scope=get('scope');
   const coordinates=get('coordinates'),name=get('name'),save=get('save'),cancel=get('cancel');

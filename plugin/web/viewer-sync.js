@@ -297,6 +297,8 @@ const StructureViewerSync=(()=>{
         for(const [k,to] of Object.entries({first:'start',last:'end',step:'stride',fps:'rate'}))
           if(own(opts,k))set('animation-'+to,opts[k]);
         if(own(opts,'fps'))set('animation-speed',1);
+        // Programmatic values do not fire the input/change events used by the dialog.
+        updateAnimationSummary();
       }else{
         values('snapshot-',opts,['format','legend','dpi','crop','transparent']);
         $('snapshot-transparent').disabled=$('snapshot-format').value!=='png';
@@ -322,10 +324,11 @@ const StructureViewerSync=(()=>{
       if(result.kind==='sasa'){lab.open('surface');views.fit();return;}
     }
     lab.cancel(false);lab.result=lab.hover=lab.plotContext=null;
-    const page=['property','geometry','rdf','sasaSeries'].includes(result.kind);
+    const events=result.kind==='coordinationEvents';
+    const page=events||['property','geometry','rdf','sasaSeries'].includes(result.kind);
     if(page){
-      const group=spec.scope&&spec.scope!=='all';
-      if(group&&spec.scope!=='selected')selected=StructureMetrics.scope(frameData,spec.scope);
+      const group=events||spec.scope&&spec.scope!=='all';
+      if(!events&&group&&spec.scope!=='selected')selected=StructureMetrics.scope(frameData,spec.scope);
       const scope=group?'selected':'all';
       if(result.kind==='property'){
         const old=lab.mapping();
@@ -345,6 +348,10 @@ const StructureViewerSync=(()=>{
       set('lab-first',spec.first??1);set('lab-last',spec.last??doc.count);set('lab-step',spec.step??1);
       $('lab-last').dataset.manual=spec.last?'yes':'';
       set('lab-pbc',spec.periodic??StructureFields.periodic(frameData));
+      if(events){
+        set('lab-event-neighbor',result.neighbor);set('lab-event-cutoff',result.cutoff);
+        set('lab-event-min',result.minFrames);$('lab-event-min').dataset.manual=spec.minFrames?'yes':'';
+      }
       if(result.kind==='rdf'){
         set('lab-a',spec.a||'*');set('lab-b',spec.b||'*');set('lab-bins',spec.bins??100);set('lab-rmax',spec.rMax??5);
         set('lab-selected-centers',!!group);
@@ -391,9 +398,9 @@ const StructureViewerSync=(()=>{
     const frame=(await doc.get(target-1)).frame;
     const reference=args.referenceFile?await external(args.referenceFile):undefined;
     alive(handle);
-    const useSelection=spec&&(spec.scope==='selected'||spec.align==='selected'||['geometry','trails','contacts'].includes(spec.kind));
+    const useSelection=spec&&(spec.scope==='selected'||spec.align==='selected'||['geometry','trails','contacts','coordinationEvents'].includes(spec.kind));
     const selected=!args.selection&&useSelection?StructureMetrics.correspondence(frameData,frame,selection):undefined;
-    const show=spec&&args.show!==false&&['property','geometry','rdf','rmsd','rmsf','trails','sasa','sasaSeries'].includes(spec.kind);
+    const show=spec&&args.show!==false&&(StructureSeries.kinds.includes(spec.kind)||spec.kind==='sasa');
     if(show)stop();
     const result=await StructureQuery.query(doc,{...args,frame:target},{
       sourceName:$('filename').textContent,reference,selected,cancelled:()=>current!==handle,
@@ -463,7 +470,7 @@ const StructureViewerSync=(()=>{
   }
   function shareStatus(active){
     $('stop-sharing').hidden=!active;
-    $('share-tab').textContent=active?'停止共享此标签页':'共享给 Codex…';
+    $('share-tab').querySelector('span').textContent=active?'停止共享此标签页':'共享给 Codex…';
   }
   function enableSharing(){
     const open=$('share-tab'),dialog=$('share-dialog'),accept=$('share-accept');
@@ -494,6 +501,13 @@ const StructureViewerSync=(()=>{
   // shared session or accepting a command supplied by a structure file.
   function guideExample(name){
     const handle={store:doc,example:true};
+    if(name==='co')return control(handle,{
+      frame:31,selection:{indices:[37,39]},measurePbc:true,orientation:'xz',fit:true,cell:false,
+      selectedStyle:{labels:true}
+    });
+    if(name==='events')return control(handle,{
+      frame:1,selection:{indices:[37]},orientation:'xy',fit:true,cell:false,wrap:true
+    });
     if(name==='water')return control(handle,{
       orientation:'xz',fit:true,cell:true,light:'porcelain',
       cellStyle:{color:'#6989a5',width:.07,dashed:true},

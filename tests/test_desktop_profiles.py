@@ -16,7 +16,7 @@ from unittest.mock import patch
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / "native"))
 from desktop_profiles import ProfileStore, ViewerPreferences, normalize_profile, valid_directory
-from desktop_host import DesktopHost
+from desktop_host import DesktopHost, annotate_directory, local_analysis_file
 from desktop_backend import RPCClient
 
 
@@ -26,6 +26,37 @@ class ProfileTests(unittest.TestCase):
         self.addCleanup(temporary.cleanup)
         self.path = Path(temporary.name) / "settings/servers.json"
         self.store = ProfileStore(self.path)
+
+    def test_browser_and_native_picker_agree_on_single_file_routing(self) -> None:
+        structures = ["POSCAR", "CHGCAR", "data.lmp", "run.extxyz.gz", "a.pdb", "curve.lens.json"]
+        results = ["OUTCAR", "COLVAR.3", "unknown.txt", "my_script.py"]
+        entries = [dict(name=name, directory=False) for name in structures + results]
+        entries.append(dict(name="OUTCAR", directory=True))
+        annotate_directory({"entries": entries})
+        self.assertNotIn("structure", entries[-1])
+        for entry in entries[:-1]:
+            path = self.path.parent.parent / entry["name"]
+            path.touch()
+            page = {"file": f"/project/{path.name}"}
+            annotate_directory(page)
+            self.assertEqual(entry["structure"], path.name in structures)
+            self.assertEqual(page["structure"], entry["structure"])
+            self.assertEqual(local_analysis_file(str(path)), path.name in results)
+        self.assertFalse(local_analysis_file(str(self.path)))
+        self.assertFalse(local_analysis_file(str(self.path.parent.parent)))
+        self.assertFalse(local_analysis_file("OUTCAR"))
+
+    def test_remote_path_probe_preserves_directories_and_companions(self) -> None:
+        remote = {"remote": True, "session": "cluster"}
+        with DesktopHost(self.path) as host, patch.object(host.sessions, "call") as probe:
+            self.assertIsNone(host.analysis_file(remote, {"path": "/run/POSCAR"}))
+            self.assertIsNone(host.analysis_file(remote, {"path": "/run/in", "companions": ["/run/data"]}))
+            probe.assert_not_called()
+            probe.return_value = {"entries": []}
+            self.assertIsNone(host.analysis_file(remote, {"path": "/run"}))
+            probe.return_value = {"file": "/run/OUTCAR"}
+            self.assertEqual(host.analysis_file(remote, {"path": "/run/OUTCAR"}), "/run/OUTCAR")
+            probe.assert_called_with("cluster", "atomlens/list-directory", {"path": "/run/OUTCAR", "allowFile": True})
 
     def test_viewer_preferences_survive_restart_and_are_separate_from_ssh(self) -> None:
         path = self.path.with_name("viewer.json")
@@ -38,6 +69,14 @@ class ProfileTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             settings.update(mode="unknown", fontSize=14)
         self.assertEqual(settings.read()["mode"], "dark")
+        for palette in ("prism", "graphite", "ocean", "jade", "pine", "iris", "amber", "clay", "rose",
+                        "github", "catppuccin", "nord", "solarized", "atom-one", "tokyo-night"):
+            with self.subTest(palette=palette):
+                settings.update(uiPalette=palette)
+                self.assertEqual(ViewerPreferences(path).read()["uiPalette"], palette)
+        with self.assertRaises(ValueError):
+            settings.update(uiPalette="unknown")
+        self.assertEqual(settings.read()["uiPalette"], "tokyo-night")
         path.write_text("truncated", encoding="utf-8")
         self.assertEqual(settings.read(), {})
 
@@ -237,6 +276,13 @@ class ProfileTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError):
                 post("player-pin", {"pinned": "false"})
             self.assertEqual(post("state", {})["preferences"], {"mode": "light", "fontSize": 14, "playerPinned": True})
+            post("appearance", {"mode": "dark", "fontSize": 16, "uiPalette": "jade"})
+            with self.assertRaises(urllib.error.HTTPError):
+                post("appearance", {"mode": "light", "fontSize": 14, "uiPalette": "bad"})
+            self.assertEqual(post("state", {})["preferences"], {
+                "mode": "dark", "fontSize": 16, "playerPinned": True, "uiPalette": "jade",
+            })
+            self.assertEqual(post("appearance", {"mode": "light", "fontSize": 14})["uiPalette"], "jade")
             self.assertFalse(post("player-pin", {"pinned": False})["playerPinned"])
             self.assertEqual(post("location", {"session": before["session"]})["directory"], "~")
             post("rpc", {"session": before["session"], "method": "tools/call", "params": {

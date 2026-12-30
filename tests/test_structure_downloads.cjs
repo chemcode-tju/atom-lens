@@ -16,11 +16,11 @@ async function test(folder) {
   const writer = new StructureSaves();
   const target = name => path.join(folder, name);
   const pending = () => fs.readdirSync(folder).filter(name => name.endsWith('.partial'));
-  for (const name of ['.DS_Store', 'foo.exe', 'POSCAR.exe', '../structure.xyz', 'sub\\test.xyz', 'C:Z.xyz',
+  for (const name of ['unsafe.json','report.lens.json.sh','.DS_Store', 'foo.exe', 'POSCAR.exe', '../structure.xyz', 'sub\\test.xyz', 'C:Z.xyz',
                       'test.xyz:ads.txt', 'nul.extxyz', 'CON.XYZ', 'name.gz', 'x.xyz\n']) {
     assert.equal(validName(name, 42), false, name);
   }
-  for (const name of ['POSCAR', 'POSCAR_2', 'POSCAR-slab', 'CONTCAR_opt', '水.XYZ.gz', 'sample.lammpstrj.gz', 'md.trr', 'traj.dump.GZ', 'Cu.vasp']) {
+  for (const name of ['report.lens.json','POSCAR', 'POSCAR_2', 'POSCAR-slab', 'CONTCAR_opt', '水.XYZ.gz', 'sample.lammpstrj.gz', 'md.trr', 'traj.dump.GZ', 'Cu.vasp']) {
     assert.equal(validName(name, 9), true, name);
   }
   const begin = {name:'data.xyz',size:2};
@@ -84,6 +84,9 @@ async function test(folder) {
   malformed = true;
   await assert.rejects(downloads.saveOriginal(),/无效/);
   assert.deepEqual(pending(), []);
+  const report = await downloads.saveStructure('analysis.lens.json','{"format":"atom-lens.analysis/1"}');
+  assert.equal(JSON.parse(fs.readFileSync(report.path)).format,'atom-lens.analysis/1');
+  assert.throws(()=>downloads.saveStructure('analysis.json','{}'));
   choose = false;
   assert.ok((await downloads.saveStructure('water.extxyz','1\n\nH 0 0 0\n')).cancelled);
   choose = true;

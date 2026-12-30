@@ -8,6 +8,7 @@ max_packet = 1024 * 1024
 max_entries = 2000
 page_size = 200
 confirm_bytes = 128 * 1024 * 1024
+analysis_max_files = 512
 
 from contextlib import contextmanager
 from pathlib import Path, PurePosixPath
@@ -301,6 +302,69 @@ class ReadOnlySFTP:
                 stream.close()
             except BrokenPipeError:
                 pass
+
+
+def stage_analysis(source: ReadOnlySFTP, path: str, destination: Path, names: list[str],
+                   cancelled: threading.Event) -> Path:
+    """Stage one file or a literal allowlist, at most one level of numbered folders deep."""
+    def check() -> None:
+        if cancelled.is_set():
+            raise ValueError("Analysis cancelled")
+
+    def entries(directory: PurePosixPath) -> Iterator[dict]:
+        offset = 0
+        while True:
+            check()
+            page = source.directory({"path": str(directory), "offset": offset})
+            if page["path"] != str(directory) or page.get("truncated"):
+                raise ValueError("Choose a smaller, non-linked analysis folder")
+            yield from page["entries"]
+            offset = page["next"]
+            if offset is None:
+                return
+
+    check()
+    root = source.realpath(path)
+    size, mode = source.info(root)
+    destination.mkdir(mode=0o700)
+    files = []
+    if not names:
+        if not stat.S_ISREG(mode):
+            raise ValueError("Select one regular file")
+        result = destination / file_name(root.name)
+        files.append((root, result, size))
+    else:
+        if not stat.S_ISDIR(mode):
+            raise ValueError("Select the directory containing all images")
+        result = destination
+        top = {file_name(name) for name in names if not name.startswith("#/")}
+        nested = {file_name(name[2:]) for name in names if name.startswith("#/")}
+        for item in entries(root):
+            name = item["name"]
+            if not item["directory"] and name in top:
+                files.append((root / name, destination / name, item["size"]))
+            elif nested and item["directory"] and re.fullmatch(r"[0-9]+", name):
+                target = destination / name
+                target.mkdir()
+                for child in entries(root / name):
+                    leaf = child["name"]
+                    if not child["directory"] and leaf in nested:
+                        files.append((root / name / leaf, target / leaf, child["size"]))
+            if len(files) > analysis_max_files:
+                raise ValueError("Select at most 512 analysis files")
+        if not files:
+            raise ValueError("No declared input files found in the selected folder")
+    if any(type(n) is not int or n < 0 for _, _, n in files):
+        raise ValueError("Unknown analysis file size")
+    total = sum(n for _, _, n in files)
+    if total > shutil.disk_usage(destination).free:
+        raise ValueError("Not enough free space for the local analysis copy")
+    for remote, local, length in files:
+        check()
+        if source.realpath(str(remote)) != remote or source.info(remote)[0] != length:
+            raise ValueError(f"Input changed during analysis: {remote.name}")
+        source.download(remote, local, length)
+    return result
 
 
 class SFTPViewer:

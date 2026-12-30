@@ -12,6 +12,8 @@
   const spatial=node?require('./spatial.js'):root.StructureSpatial;
   const sasa=node?require('./sasa.js'):root.StructureSASA;
   const paths=node?require('./paths.js'):root.StructurePaths;
+  const events=node?require('./coordination-events.js'):root.StructureCoordinationEvents;
+  const kinds=['property','geometry','trails','rdf','rmsd','rmsf','sasaSeries','coordinationEvents'];
   const finite=Number.isFinite;
 
   function range(store,spec){
@@ -127,15 +129,16 @@
     const {first,last,step,count}=range(store,spec);
     const pathCount=count+Number((last-first)%step!==0);
     const isMetric=kind==='rmsd'||kind==='rmsf';
-    if(!['property','geometry','trails','rdf','rmsd','rmsf','sasaSeries'].includes(kind))throw Error('不支持的分析类型');
+    if(!kinds.includes(kind))throw Error('不支持的分析类型');
     if(kind==='geometry'&&!(selected.length>=2&&selected.length<=4))throw Error('请按顺序选择 2–4 个原子');
-    const atomScope=['geometry','trails'].includes(kind)?'selected':scope;
+    const atomScope=['geometry','trails','coordinationEvents'].includes(kind)?'selected':scope;
     const subset=atomScope==='all'&&!isMetric?null:metrics.scope(source,atomScope,selected);
     if(subset&&(!subset.length||subset.some(i=>!source.atoms[i])))throw Error('没有可用的分析原子');
     const idMap=subset?metrics.idMap(source.atoms):null;
     const mapTo=frame=>subset?metrics.correspondence(source,frame,subset,idMap):null;
     const radial=kind==='rdf'?new Radial(source,spec):null;
     const trail=kind==='trails'?new paths.Trail(source,subset,pathCount,{...spec,periodic}):null;
+    const tracker=kind==='coordinationEvents'?new events.Tracker(source,subset,idMap,{first,last,count,step},{...spec,periodic}):null;
     const needsRef=isMetric||[field,spec.filter?.field].some(key=>/^@(displacement|gained|lost|deltaCN)(:|$)/.test(key));
     let reference=hooks.reference,metric,measure,align;
     if(needsRef&&!reference){
@@ -170,7 +173,8 @@
         // several cells otherwise changes the direction of the trajectory.
         const keep=(index-first)%(step*trail.stride)===0||index===end;
         trail.add(frame,ids,index,keep,keep?timeOf(frame):null);
-      }else if(radial)radial.add(frame,ids);
+      }else if(tracker)tracker.add(frame,ids,index,timeOf(frame));
+      else if(radial)radial.add(frame,ids);
       else{
         let value=NaN;
         if(kind==='sasaSeries'){
@@ -206,6 +210,7 @@
       }
     }
     if(trail)return trail.result();
+    if(tracker)return tracker.result();
     if(radial)return radial.result();
     if(!values.some(finite))throw Error('没有有效数据点');
     const timed=(spec.timeAxis??spec.axis)!=='frame'&&times.every(({time,unit},k)=>finite(time)&&unit===times[0].unit&&(!k||time>times[k-1].time));
@@ -225,6 +230,7 @@
       axis:timed?times.map(t=>t.time):frames.map(i=>i+1),axisName:timed?'时间':'帧',axisUnit:timed?times[0].unit:'',timed};
   }
   function csv(result){
+    if(result.kind==='coordinationEvents')return events.csv(result);
     const {frames,axis,values,timed,kind}=result;
     const key=result.category==null?result.field:result.field+'='+result.category;
     const name=result.op?result.op+'('+key+')':result.field||result.label;
@@ -235,6 +241,6 @@
     for(let i=0;i<axis.length;i++)lines.push([...(frames?[frames[i]+1]:[]),...(timed||!frames?[axis[i]]:[]),values[i]??''].join(','));
     return lines.join('\n')+'\n';
   }
-  const api={range,timeOf,reduce,radialLimit,analyze,csv};
+  const api={kinds,range,timeOf,reduce,radialLimit,analyze,csv};
   if(node)module.exports=api;else root.StructureSeries=api;
 })(typeof window!=='undefined'?window:globalThis);

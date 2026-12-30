@@ -33,6 +33,15 @@ async function main(){
     StructureSnapshot:{async capture(_views,_options,capture){frames.push(capture.scene.frame.atoms[0].x);assert.equal(capture.scene.options.lighting,Scene.lights.gloss);assert.equal(capture.scene.options.display.resolve(capture.scene.frame.atoms[0],0,{}).style,'stick');assert.deepEqual(capture.view,[1,2,3,4]);return {bytes:new Uint8Array([0])};}},
     render(){throw Error('Export changed the interactive preview');}});
   vm.runInContext(fs.readFileSync('plugin/web/animation.js','utf8'),animation);
+  const plan=()=>animation.animationPlan(store.count);
+  assert.equal(plan().total,5);
+  assert.equal(plan().encodedRate,30);
+  element('animation-stride').value='2';assert.equal(plan().total,3);assert.equal(plan().encodedRate,15);
+  element('animation-stride').value='0';assert.equal(plan(),null);
+  element('animation-stride').value='1';element('animation-format').value='gif';
+  assert.equal(plan().encodedRate,100/3);
+  element('animation-speed').value='10';assert.equal(plan().encodedRate,100);
+  element('animation-speed').value='1';element('animation-format').value='mp4';
   animation.mediaCall=async args=>args.action==='begin'?{id:'test'}:{state:'ready'};
   animation.uploadMedia=async()=>{camera[0]=100;display.reset(initial.frame,[0]);};
   animation.saveMedia=async()=>{};

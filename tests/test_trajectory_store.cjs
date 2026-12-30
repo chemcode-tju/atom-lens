@@ -26,6 +26,22 @@ async function testPrefetchBudget(){
   assert.equal((await one).frame.atoms.length,20);
   assert.equal(await one,await two);
 
+  // A foreground waiter can outlive the read-ahead job it joined. Returning
+  // its large payload must not evict the destination of a newer seek.
+  for(const prefetch of [false,true]){
+    const seek=new FrameStore('seeking.xyz',{count:120,
+      readMany:()=>new Promise(resolve=>{finish=()=>resolve([bulk]);}),
+      read:i=>i===1?new Promise(resolve=>{finish=()=>resolve(bulk);}):Promise.resolve(frame(i))
+    },options);
+    seek.put(0,frame(0));
+    if(prefetch)seek.prefetch(0);
+    const earlier=seek.get(1),destination=await seek.get(87);
+    finish();
+    assert.equal((await earlier).frame.atoms.length,20);
+    assert.equal(seek.cache.get(87),destination);
+    assert.ok(!seek.cache.has(1)&&seek.bytes<=seek.maxBytes);
+  }
+
   const variable=new FrameStore('reverse.xyz',{count:9,
     async readMany(start,n){return Array.from({length:n},(_,i)=>'4\n'+(start+i)+'\n'+'H 1 2 3\n'.repeat(4));}
   },options);

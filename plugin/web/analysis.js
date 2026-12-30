@@ -245,9 +245,9 @@
         }
         const message=await copy(lines.join('\n'));
         if(this.current()!==cn)return;
-        $('cn-copy').textContent=message;
+        $('cn-copy').querySelector('span').textContent=message;
         clearTimeout(this.copyTimer);
-        this.copyTimer=setTimeout(()=>{$('cn-copy').textContent='复制数据';},1600);
+        this.copyTimer=setTimeout(()=>{$('cn-copy').querySelector('span').textContent='复制数据';},1600);
       };
       $('cn-plan').onclick=()=>panel.app.views.setOrientation(['yz','xz','xy'][Number($('cn-axis').value)]);
       $('cn-legend').onclick=()=>panel.open('coordination');
@@ -304,7 +304,7 @@
       const cn=this.current(),side=$('cn-side').value;
       $('cn-axis-field').hidden=['both','all'].includes(side);
       $('cn-bulk-field').hidden=side==='all';
-      $('cn-plan').textContent=['YZ','XZ','XY'][Number($('cn-axis').value)];
+      $('cn-plan').querySelector('span').textContent=['YZ','XZ','XY'][Number($('cn-axis').value)];
       const list=$('cn-distribution');
       list.replaceChildren();
       $('cn-reset').hidden=this.filter==null;
@@ -347,7 +347,8 @@
       this.metrics=new StructureMetricPanel(app);
       this.volume=new StructureVolumePanel(app);
       this.workbench=new StructureWorkbench(this);
-      this.tabs=['workbench','sequence','coordination','metrics','volume'];
+      this.linked=new StructureLinkedPlots(app);
+      this.tabs=['linked','workbench','sequence','coordination','metrics','volume'];
       for(const b of document.querySelectorAll('[data-analysis]'))b.onclick=()=>this.open(b.dataset.analysis);
       $('near-open').onclick=()=>this.enter(app.selection);
       $('near-exit').onclick=()=>this.exit();
@@ -367,6 +368,7 @@
     clear(){
       this.metrics.clear();
       this.workbench.clear();
+      this.linked.clear();
       this.sequence.clear();this.volume.clear();
       this.near=null;this.store=null;
       $('cn-enabled').checked=false;
@@ -378,7 +380,8 @@
     setup(store,frame){
       this.store=store;
       this.workbench.setup(frame);
-      const available={workbench:true,sequence:!!frame.protein,coordination:!frame.protein,
+      if(store.linked)this.linked.install(store.linked,store);
+      const available={linked:!!store.linked,workbench:true,sequence:!!frame.protein,coordination:!frame.protein,
         metrics:store.count>1||!store.complete,volume:!!frame.volume};
       $('analysis-shortcuts').hidden=false;
       for(const tab of this.tabs){

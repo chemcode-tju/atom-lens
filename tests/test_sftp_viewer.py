@@ -7,6 +7,7 @@ from pathlib import Path
 import shlex
 import sys
 import tempfile
+import threading
 import unittest
 from unittest.mock import patch
 
@@ -57,6 +58,39 @@ class SFTPTests(unittest.TestCase):
         command = patch("sftp_viewer.ssh_command", side_effect=lambda *args, **kw: [str(cli)])
         self.hop = command.start()
         self.addCleanup(command.stop)
+
+    def test_selective_analysis_read_and_limits(self) -> None:
+        sessions = DesktopSessions()
+        self.addCleanup(sessions.close)
+        local = sessions.identifier
+        remote = sessions.connect(self.profile)["session"]
+        base = self.home / "example compound"
+        (base / "00").mkdir(parents=True)
+        (base / "00/POSCAR").write_text("structure")
+        (base / "00/CHGCAR").write_text("not requested")
+        (base / "neb.dat").write_text("table")
+        (base / "00/CONTCAR").symlink_to(self.file)
+        (base / "01").symlink_to(self.home, target_is_directory=True)
+        stop = threading.Event()
+        target = self.home / "analysis"
+        names = ["neb.dat", "#/POSCAR", "#/CONTCAR"]
+        folder = sessions.analysis_input(remote, str(base), target, names, stop)
+        self.assertEqual(sorted(str(p.relative_to(folder)) for p in folder.rglob("*")),
+                         ["00", "00/POSCAR", "neb.dat"])
+        file = sessions.analysis_input(remote, str(base/"neb.dat"), self.home/"single", [], stop)
+        self.assertEqual(file.read_text(), "table")
+        with self.assertRaisesRegex(ValueError, "SFTP"):
+            sessions.analysis_profile(remote)
+        with patch("sftp_viewer.shutil.disk_usage") as usage, self.assertRaisesRegex(ValueError, "free space"):
+            usage.return_value.free = 1
+            sessions.analysis_input(remote, str(base), self.home/"limit", names, stop)
+        stop.set()
+        with self.assertRaisesRegex(ValueError, "cancelled"):
+            sessions.analysis_input(remote, str(base), self.home/"stop", names, stop)
+        sessions.disconnect(remote)
+        for identifier in [local, remote]:
+            with self.assertRaisesRegex(ValueError, "连接已关闭"):
+                sessions.analysis_input(identifier, str(base), self.home/"gone", names, stop)
 
     def test_list_download_open_frames_and_cleanup(self) -> None:
         with patch("desktop_backend.installation_payload", side_effect=AssertionError("No deployment allowed")):

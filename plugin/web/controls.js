@@ -37,6 +37,20 @@ const StructureControls=(()=>{
   }
   function draggable(panel){
     const handle=panel.querySelector('h2');let start=null;
+    function position(left,top){
+      panel.style.left=Math.max(0,Math.min(innerWidth-panel.offsetWidth,left))+'px';
+      panel.style.top=Math.max(0,Math.min(innerHeight-panel.offsetHeight,top))+'px';
+      panel.style.right='auto';
+    }
+    function fit(){
+      if(!panel.open||!panel.style.left)return;
+      const {left,top}=panel.getBoundingClientRect();
+      position(left,top);
+    }
+    // Splitting a pane, changing font size and reopening can all shrink the
+    // available area after the last drag.
+    window.addEventListener('resize',fit);
+    new ResizeObserver(fit).observe(panel);
     handle.addEventListener('pointerdown',event=>{
       if(event.button!==0)return;
       const rect=panel.getBoundingClientRect();start={x:event.clientX,y:event.clientY,left:rect.left,top:rect.top};
@@ -44,8 +58,7 @@ const StructureControls=(()=>{
     });
     handle.addEventListener('pointermove',event=>{
       if(!start)return;
-      panel.style.left=Math.max(0,Math.min(innerWidth-panel.offsetWidth,start.left+event.clientX-start.x))+'px';
-      panel.style.top=Math.max(0,Math.min(innerHeight-40,start.top+event.clientY-start.y))+'px';panel.style.right='auto';
+      position(start.left+event.clientX-start.x,start.top+event.clientY-start.y);
     });
     for(const name of ['pointerup','pointercancel'])handle.addEventListener(name,()=>start=null);
   }
